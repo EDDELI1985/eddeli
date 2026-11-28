@@ -454,7 +454,41 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <h1 id="club-eli-title">Club de Fans ELI</h1>
 <div id="fan-identify">
 <p>Accede con tu código privado de socia o activa tu tarjeta con una invitación.</p>
-<form id="fan-recover"><label>Código privado<input name="code" type="password" required autocomplete="off" maxlength="64" pattern="[a-f0-9]{64}"></label><button>Ver mi tarjeta</button></form>
+<form id="fan-recover">
+ <label for="fan-recovery-input">Código privado</label>
+ <div class="fan-code-field">
+  <input id="fan-recovery-input" name="code" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[a-f0-9]{64}">
+  <button type="button" id="fan-recovery-eye" aria-label="Mostrar u ocultar el código escrito" aria-controls="fan-recovery-input" aria-pressed="false" title="Mostrar código" hidden>
+   <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="fan-eye-slash" d="m3 3 18 18"/></svg>
+  </button>
+ </div>
+ <button>Ver mi tarjeta</button>
+</form>
+<style>
+#club-eli .fan-code-field{display:flex;align-items:stretch;gap:.4rem}
+#club-eli .fan-code-field input{flex:1;min-width:0}
+#club-eli #fan-recovery-eye{display:grid;place-items:center;flex:0 0 44px;min-height:44px;margin:0;padding:.3rem}
+#club-eli #fan-recovery-eye[aria-pressed="false"] .fan-eye-slash{display:none}
+</style>
+<script>
+(()=>{
+ const field=document.getElementById('fan-recovery-input');
+ const eye=document.getElementById('fan-recovery-eye');
+ const identify=document.getElementById('fan-identify');
+ const setVisible=visible=>{
+  field.type=visible?'text':'password';
+  eye.setAttribute('aria-pressed',String(visible));
+  eye.title=visible?'Ocultar código':'Mostrar código';
+ };
+ eye.addEventListener('click',()=>setVisible(field.type==='password'));
+ new MutationObserver(()=>{
+  if(!identify.hidden)return;
+  field.value='';
+  setVisible(false);
+ }).observe(identify,{attributes:true,attributeFilter:['hidden']});
+ eye.hidden=false;
+})();
+</script>
 <details><summary>Entrar con contraseña</summary><form id="fan-password-login"><label>Número de socia<input name="member" required inputmode="numeric" pattern="[0-9]+" maxlength="16" autocomplete="username"></label><label>Contraseña<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label><button>Entrar</button></form></details><form id="fan-password-reset" hidden><h2>Restablecer contraseña del Club</h2><label>Nueva contraseña<input type="password" name="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><label>Repite la contraseña<input type="password" name="confirm" required minlength="12" maxlength="72" autocomplete="new-password"></label><button>Guardar contraseña</button></form><details><summary>Tengo una invitación</summary><form id="fan-join"><label>Nombre<input name="given" required maxlength="80" autocomplete="given-name"></label><label>Apellidos<input name="family" required maxlength="80" autocomplete="family-name"></label><label>Foto de perfil<input name="photo" type="file" accept="image/*" required></label><label>Código de invitación<input name="invite" required maxlength="36" pattern="[0-9A-Fa-f\-]{36}" autocomplete="off"></label><button>Activar mi tarjeta</button></form></details>
 </div>
 <section id="fan-member" hidden>
