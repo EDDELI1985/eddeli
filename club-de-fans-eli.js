@@ -234,6 +234,9 @@ submit('fan-request',async fields=>{
  postalFile=new File([file],'Club-ELI-cita-'+saved.reference+'.jpg',{type:file.type});
  postalReference.textContent='Referencia del carnet: '+saved.reference;
  postalUrl=URL.createObjectURL(postalFile);
+ downloadPostal.href=postalUrl;
+ downloadPostal.download=postalFile.name;
+ share.href='https://wa.me/393509537237?text='+encodeURIComponent('Hola, quiero solicitar una cita del Club de Fans ELI. '+postalReference.textContent);
  preview.src=postalUrl;postal.hidden=false;
  say('');
 });
@@ -1051,34 +1054,31 @@ postal.hidden = true;
 const preview = document.createElement('img');
 preview.alt = 'Vista previa del carné de la cita';
 preview.style.cssText = 'display:block;width:min(100%,360px);height:auto;margin:.75rem 0;border-radius:12px';
-const share = document.createElement('button');
-share.type = 'button';
-share.textContent = 'Enviar';
+const share = get('fan-wa');
+share.hidden = false;
+share.target = '_blank';
+share.rel = 'noopener noreferrer';
+share.textContent = 'Enviar cita por WhatsApp';
 const help = document.createElement('p');
-help.textContent = 'Elige WhatsApp y selecciona el chat del salón (+53 5065 5825).';
+help.textContent = 'El chat del salón se abre con la referencia lista para enviar. Si también quieres mandar la imagen, descarga el carnet y adjúntalo en el chat.';
+const downloadPostal=document.createElement('a');
+downloadPostal.textContent='Descargar carnet';
 const postalReference=document.createElement('p');
 const copyReference=clubButton('Copiar referencia',async()=>{
  try{await navigator.clipboard.writeText(postalReference.textContent.slice('Referencia del carnet: '.length));say('Referencia copiada. Pégala junto al carnet en WhatsApp.');}
  catch{say('Selecciona la referencia y cópiala para pegarla en WhatsApp.');}
 });
-postal.append(preview,postalReference,share,copyReference,help);
-get('fan-wa').after(postal);
+share.after(postal);
+postal.append(preview,postalReference,share,copyReference,help,downloadPostal);
 let postalFile;
 let postalUrl;
 function clearPostal(){
  if(postalUrl)URL.revokeObjectURL(postalUrl);
  postalUrl=undefined;postalFile=undefined;postal.hidden=true;preview.removeAttribute('src');
+ share.removeAttribute('href');
+ downloadPostal.removeAttribute('href');
+ downloadPostal.removeAttribute('download');
 }
-share.onclick=async()=>{
- if(!postalFile)return;
- const data={files:[postalFile],text:postalReference.textContent};
- if(!navigator.canShare?.(data)){
-  say('Abre EDDELI desde un teléfono que permita compartir imágenes con WhatsApp.');
-  return;
- }
- try{await navigator.share(data);}
- catch(error){if(error.name!=='AbortError')say('No pudimos compartir el carné. Vuelve a pulsar Enviar.');}
-};
 async function makePostal(socia,service,preference,reward,price,photo){
  const image=new Image();
  image.src=photo;
@@ -1269,7 +1269,7 @@ function installClubHelp(){
  const replies={
   services:'Puedes consultar los servicios y el precio al elegir una opción en Pedir cita desde tu tarjeta.',
   rewards:'Ganas acceso anticipado a turnos con 1 sello, un detalle con 3, un 5 % de descuento con 6 y una decoración especial en dos uñas con 9.',
-  appointment:'Abre tu tarjeta, entra en Pedir cita y elige tu servicio. Después prepara el carné y toca Enviar. El salón confirma el turno.',
+  appointment:'Abre tu tarjeta, entra en Pedir cita y elige tu servicio. Después prepara el carné y toca Enviar cita por WhatsApp. El salón confirma el turno.',
   card:'Si tienes una invitación, abre el enlace y activa tu tarjeta. Para volver a abrirla en otro dispositivo, usa el código privado que guardaste. Si lo perdiste, contacta al salón.',
   restricted:'Puedo orientarte dentro de EDDELI. Para recuperar tu acceso, usa la opción oficial de tu cuenta o contacta al equipo.'
  };

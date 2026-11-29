@@ -75,6 +75,7 @@
     receiptUrl = undefined;
     byId("estudio-imagen").removeAttribute("src");
     byId("estudio-descarga").removeAttribute("href");
+    byId("estudio-whatsapp").removeAttribute("href");
     receipt.hidden = true;
     status.textContent = "";
     form.reset();
@@ -140,6 +141,8 @@
     const download = byId("estudio-descarga");
     download.href = receiptUrl;
     download.download = "carnet-eli-" + row.id + ".png";
+    byId("estudio-whatsapp").href = "https://wa.me/393509537237?text=" +
+      encodeURIComponent("Hola, hice una reserva en Eli Beauty Studio. Referencia de la reserva: " + row.id);
     receipt.hidden = false;
   }
 
@@ -209,7 +212,7 @@
     status.textContent = "Reserva guardada.";
     try {
       await drawCard(saved);
-      byId("estudio-descarga").focus();
+      byId("estudio-whatsapp").focus();
     } catch {
       status.textContent = "La reserva se guardó. Código: " + saved.id + ". El carnet no se pudo generar.";
     }
