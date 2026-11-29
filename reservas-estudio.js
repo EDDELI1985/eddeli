@@ -98,6 +98,11 @@
       ["CATEGORÍA", row.categoria],
       ["SERVICIO", row.servicio]
     ];
+    const title = "ELI BEAUTY STUDIO";
+    const subtitle = "CARNET DE RESERVA";
+    const priceBreakdown = breakdown(row.precio, row.descuento);
+    const total = "= " + money(row.total);
+    const totalLabel = "TOTAL A COBRAR";
     ctx.fillStyle = "#fff8f4";
     ctx.fillRect(0, 0, 840, 1040);
     ctx.strokeStyle = "#bd9953";
@@ -108,9 +113,9 @@
     ctx.fillStyle = "#fff8f4";
     ctx.textAlign = "center";
     ctx.font = "bold 46px Georgia";
-    ctx.fillText("ELI BEAUTY STUDIO", 420, 96, 740);
+    ctx.fillText(title, 420, 96, 740);
     ctx.font = "bold 25px Arial";
-    ctx.fillText("CARNET DE RESERVA", 420, 142);
+    ctx.fillText(subtitle, 420, 142);
     ctx.textAlign = "left";
     rows.forEach(([label, value], index) => {
       const y = 232 + index * 94;
@@ -128,11 +133,11 @@
     ctx.fillStyle = "#742641";
     ctx.textAlign = "center";
     ctx.font = "bold 32px Arial";
-    ctx.fillText(breakdown(row.precio, row.descuento), 420, 852, 706);
+    ctx.fillText(priceBreakdown, 420, 852, 706);
     ctx.font = "bold 60px Georgia";
-    ctx.fillText("= " + money(row.total), 420, 927, 706);
+    ctx.fillText(total, 420, 927, 706);
     ctx.font = "bold 23px Arial";
-    ctx.fillText("TOTAL A COBRAR", 420, 966);
+    ctx.fillText(totalLabel, 420, 966);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("No se pudo crear la imagen.");
     if (receiptUrl) URL.revokeObjectURL(receiptUrl);
@@ -142,7 +147,8 @@
     download.href = receiptUrl;
     download.download = "carnet-eli-" + row.id + ".png";
     byId("estudio-whatsapp").href = "https://wa.me/393509537237?text=" +
-      encodeURIComponent("Hola, hice una reserva en Eli Beauty Studio. Referencia de la reserva: " + row.id);
+      encodeURIComponent([title, subtitle, ...rows.map(([label, value]) => label + ": " + value),
+        priceBreakdown, total, totalLabel].join("\n"));
     receipt.hidden = false;
   }
 

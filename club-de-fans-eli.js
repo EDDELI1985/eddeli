@@ -226,17 +226,17 @@ submit('fan-request',async fields=>{
  clearPostal();
  const saved=await rpc('request_verified',{p_token:requestCardToken,p_id:preparedId,p_service:value,p_preference:preference,p_reward:reward||null});
  if(token!==requestCardToken||requestId!==preparedId)return false;
- let file;
+ let postalCard;
  try {
-  file=await makePostal({name:saved.name,id:saved.member},saved.service.split('|')[1],saved.preference,saved.reward,saved.price,saved.photo);
+  postalCard=await makePostal({name:saved.name,id:saved.member},saved.service.split('|')[1],saved.preference,saved.reward,saved.price,saved.photo);
  } catch { throw Error('La solicitud quedó registrada. Pulsa Preparar solicitud para volver a generar el carnet.'); }
  if(token!==requestCardToken||requestId!==preparedId)return false;
- postalFile=new File([file],'Club-ELI-cita-'+saved.reference+'.jpg',{type:file.type});
+ postalFile=new File([postalCard.blob],'Club-ELI-cita-'+saved.reference+'.jpg',{type:postalCard.blob.type});
  postalReference.textContent='Referencia del carnet: '+saved.reference;
  postalUrl=URL.createObjectURL(postalFile);
  downloadPostal.href=postalUrl;
  downloadPostal.download=postalFile.name;
- share.href='https://wa.me/393509537237?text='+encodeURIComponent('Hola, quiero solicitar una cita del Club de Fans ELI. '+postalReference.textContent);
+ share.href='https://wa.me/393509537237?text='+encodeURIComponent([...postalCard.lines,postalReference.textContent].join('\n'));
  preview.src=postalUrl;postal.hidden=false;
  say('');
 });
@@ -1060,7 +1060,7 @@ share.target = '_blank';
 share.rel = 'noopener noreferrer';
 share.textContent = 'Enviar cita por WhatsApp';
 const help = document.createElement('p');
-help.textContent = 'El chat del salón se abre con la referencia lista para enviar. Si también quieres mandar la imagen, descarga el carnet y adjúntalo en el chat.';
+help.textContent = 'El chat del salón se abre con los datos del carnet listos para enviar. Si también quieres mandar la imagen, descárgala y adjúntala en el chat.';
 const downloadPostal=document.createElement('a');
 downloadPostal.textContent='Descargar carnet';
 const postalReference=document.createElement('p');
@@ -1088,11 +1088,13 @@ async function makePostal(socia,service,preference,reward,price,photo){
  const ctx=canvas.getContext('2d');
  ctx.fillStyle='#fff1f6';ctx.fillRect(0,0,760,900);
  ctx.fillStyle='#74284e';ctx.fillRect(0,0,760,210);
- ctx.fillStyle='#fff4f9';ctx.font='bold 42px Georgia';ctx.fillText('Club de Fans ELI',48,85);
- ctx.font='27px sans-serif';ctx.fillText('Solicitud de cita',48,135);
+ const lines=['Club de Fans ELI','Solicitud de cita'];
+ ctx.fillStyle='#fff4f9';ctx.font='bold 42px Georgia';ctx.fillText(lines[0],48,85);
+ ctx.font='27px sans-serif';ctx.fillText(lines[1],48,135);
  ctx.save();ctx.beginPath();ctx.arc(125,225,68,0,Math.PI*2);ctx.clip();ctx.drawImage(image,57,157,136,136);ctx.restore();
  let y=245;
  function line(value,font,color,x=48,width=664){
+  lines.push(value);
   ctx.font=font;ctx.fillStyle=color;
   let row='';
   for(const word of String(value).split(/\s+/)){
@@ -1121,7 +1123,7 @@ async function makePostal(socia,service,preference,reward,price,photo){
  y+=22;line('Turno pendiente de confirmación por el salón.','23px sans-serif','#694356');
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
  if(!blob)throw Error('No se pudo crear el carné.');
- return new File([blob],'Club-ELI-cita.jpg',{type:'image/jpeg'});
+ return {blob,lines};
 }
 let profileReady = false;
 let profileRevision = 0;
