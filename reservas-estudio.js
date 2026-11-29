@@ -90,11 +90,13 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("El navegador no puede generar el carnet.");
     const [year, month, day] = row.fecha.split("-");
+    const bookingDate = day + "/" + month + "/" + year;
+    const bookingTime = row.hora.slice(0, 5);
     const rows = [
       ["CÓDIGO DE RESERVA", row.id],
       ["CLIENTE", row.nombre],
       ["TELÉFONO", row.telefono],
-      ["FECHA Y HORA", day + "/" + month + "/" + year + " · " + row.hora.slice(0, 5)],
+      ["FECHA Y HORA", bookingDate + " · " + bookingTime],
       ["CATEGORÍA", row.categoria],
       ["SERVICIO", row.servicio]
     ];
@@ -146,9 +148,23 @@
     const download = byId("estudio-descarga");
     download.href = receiptUrl;
     download.download = "carnet-eli-" + row.id + ".png";
-    byId("estudio-whatsapp").href = "https://wa.me/393509537237?text=" +
-      encodeURIComponent([title, subtitle, ...rows.map(([label, value]) => label + ": " + value),
-        priceBreakdown, total, totalLabel].join("\n"));
+    const message = [
+      "✨ *" + title + "*",
+      "🎫 *" + subtitle + "*",
+      "",
+      "🔖 *Código de reserva:* " + row.id,
+      "👤 *Cliente:* " + row.nombre,
+      "📱 *Teléfono:* " + row.telefono,
+      "📅 *Fecha:* " + bookingDate,
+      "🕐 *Hora:* " + bookingTime,
+      "🏷️ *Categoría:* " + row.categoria,
+      "👁️ *Servicio:* " + row.servicio,
+      "",
+      "💰 *Precio original:* " + money(row.precio),
+      "💸 *Descuento (5 %):* " + money(row.descuento),
+      "💳 *Total a cobrar:* " + money(row.total)
+    ].join("\n");
+    byId("estudio-whatsapp").href = "https://wa.me/393509537237?text=" + encodeURIComponent(message);
     receipt.hidden = false;
   }
 
