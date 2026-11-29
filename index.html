@@ -417,33 +417,45 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <button class="learning-card more-card" onclick="go('areas')"><span class="learning-icon">＋</span><span class="learning-name">Y mucho más</span><span class="learning-desc">Nuevas áreas por descubrir</span><span class="learning-arrow">↗</span></button>
 <button class="learning-card beauty-card" id="abrir-reservas-estudio" type="button"><span class="learning-icon" aria-hidden="true">📅</span><span class="learning-name">Reservar cita</span><span class="learning-desc">ELI BEAUTY STUDIO</span><span class="learning-arrow" aria-hidden="true">↗</span></button></div>
 <div class="platform-promise"><div class="promise-symbol">E</div><div><strong>Un solo espacio. Muchas formas de crecer.</strong><p>Aprende a tu ritmo, descubre nuevos intereses y desarrolla habilidades para tu vida.</p></div><button class="primary" onclick="go('areas')">EMPEZAR A EXPLORAR</button></div><div class="home-footer-note"><span>EDDELI</span><span>Mucho más que una academia.</span></div></section>
+<style>
+#reservas-estudio [hidden]{display:none!important}
+#estudio-form{display:grid;gap:14px;max-width:42rem;margin:0 auto}
+#estudio-form label{display:grid;gap:6px}
+#estudio-form input,#estudio-form select{box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid #b69ba7;border-radius:8px;background:#fff;color:#352028}
+#estudio-estado{max-width:42rem;margin:12px auto}
+#estudio-carnet{max-width:32rem;margin:16px auto;text-align:center}
+#estudio-imagen{display:block;width:min(100%,360px);height:auto;margin:0 auto 16px}
+</style>
 <section id="reservas-estudio" class="view" aria-labelledby="reservas-estudio-titulo">
   <div class="page-intro">
     <button class="secondary back" id="volver-inicio-desde-reservas" type="button">← Volver a Inicio</button>
     <h1 id="reservas-estudio-titulo" tabindex="-1">Reservar cita</h1>
-    <p>ELI BEAUTY STUDIO</p>
-    <a href="https://elibeautystudio.blogspot.com/?vista=reservas-eddeli" target="_blank" rel="noopener">Abrir formulario en otra pestaña ↗</a>
+    <p>ELI BEAUTY STUDIO · Martes a domingo, de 09:00 a 17:00 (hora de Cuba)</p>
   </div>
-  <iframe id="formulario-reservas-estudio" data-src="https://elibeautystudio.blogspot.com/?vista=reservas-eddeli"
-    title="Formulario de reservas de ELI BEAUTY STUDIO"
-    style="display:block;width:100%;height:clamp(540px,76vh,820px);border:1px solid #e5d2a8;border-radius:16px;background:#fff8f4"></iframe>
+  <div id="estudio-cuenta" class="card" hidden>
+    <p>Inicia sesión en EDDELI para reservar una cita.</p>
+    <button id="estudio-acceder" class="primary" type="button">Acceder a EDDELI</button>
+  </div>
+  <form id="estudio-form" class="card" hidden>
+    <label>Nombre completo <input id="estudio-nombre" autocomplete="name" required minlength="2" maxlength="100"></label>
+    <label>Teléfono <input id="estudio-telefono" type="tel" autocomplete="tel" required minlength="7" maxlength="24"></label>
+    <label>Categoría <select id="estudio-categoria" required></select></label>
+    <label>Servicio <select id="estudio-servicio" required></select></label>
+    <label>Fecha <input id="estudio-fecha" type="date" required></label>
+    <label>Hora <select id="estudio-hora" required></select></label>
+    <output id="estudio-resumen" aria-live="polite"></output>
+    <button id="estudio-confirmar" class="primary" type="submit" disabled>Confirmar cita</button>
+  </form>
+  <p id="estudio-estado" role="status"></p>
+  <div id="estudio-carnet" class="card" hidden>
+    <img id="estudio-imagen" alt="Carnet con los detalles de la reserva">
+    <p>Descarga el carnet y adjúntalo en el chat del salón.</p>
+    <a id="estudio-descarga" class="primary" download>Descargar carnet</a>
+    <a class="secondary" href="https://wa.me/393509537237" target="_blank" rel="noopener noreferrer">Abrir WhatsApp del salón</a>
+    <button id="estudio-nueva" class="secondary" type="button">Nueva cita</button>
+  </div>
 </section>
-<script>
-(function () {
-  const abrir = document.getElementById("abrir-reservas-estudio");
-  const volver = document.getElementById("volver-inicio-desde-reservas");
-  const formulario = document.getElementById("formulario-reservas-estudio");
-  abrir.addEventListener("click", () => {
-    window.go("reservas-estudio");
-    if (!formulario.hasAttribute("src")) formulario.src = formulario.dataset.src;
-    document.getElementById("reservas-estudio-titulo").focus();
-  });
-  volver.addEventListener("click", () => {
-    window.go("inicio");
-    abrir.focus();
-  });
-})();
-</script>
+<script src="./reservas-estudio.js" defer></script>
 
 <section id="areas" class="view"><div class="page-intro"><span class="eyebrow dark-eyebrow">EL CONOCIMIENTO NO TIENE LÍMITES</span><h1>Explora las áreas de EDDELI</h1><p>Elige una especialidad. Cada área podrá reunir distintas academias, profesores y cursos.</p></div><div class="learning-grid">
 <button type="button" class="learning-card" style="background:#f8dfec;color:#542744;border-color:#dcaac6" onclick="go('club-eli')"><span class="learning-icon" aria-hidden="true">✦</span><span class="learning-name">Club de Fans ELI</span><span class="learning-desc" style="color:#673955">Tarjeta, premios y citas</span></button>
