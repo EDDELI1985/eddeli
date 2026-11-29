@@ -414,8 +414,37 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <button class="learning-card art-card" onclick="openLearningArea('art')"><span class="learning-icon">✎</span><span class="learning-name">Arte y creatividad</span><span class="learning-desc">Expresa tus ideas</span><span class="learning-arrow">↗</span></button>
 <button class="learning-card language-card" onclick="openLearningArea('languages')"><span class="learning-icon">文</span><span class="learning-name">Idiomas</span><span class="learning-desc">Comunícate sin fronteras</span><span class="learning-arrow">↗</span></button>
 <button class="learning-card business-card" onclick="openLearningArea('business')"><span class="learning-icon">↗</span><span class="learning-name">Desarrollo y negocios</span><span class="learning-desc">Impulsa tus proyectos</span><span class="learning-arrow">↗</span></button>
-<button class="learning-card more-card" onclick="go('areas')"><span class="learning-icon">＋</span><span class="learning-name">Y mucho más</span><span class="learning-desc">Nuevas áreas por descubrir</span><span class="learning-arrow">↗</span></button></div>
+<button class="learning-card more-card" onclick="go('areas')"><span class="learning-icon">＋</span><span class="learning-name">Y mucho más</span><span class="learning-desc">Nuevas áreas por descubrir</span><span class="learning-arrow">↗</span></button>
+<button class="learning-card beauty-card" id="abrir-reservas-estudio" type="button"><span class="learning-icon" aria-hidden="true">📅</span><span class="learning-name">Reservar cita</span><span class="learning-desc">ELI BEAUTY STUDIO</span><span class="learning-arrow" aria-hidden="true">↗</span></button></div>
 <div class="platform-promise"><div class="promise-symbol">E</div><div><strong>Un solo espacio. Muchas formas de crecer.</strong><p>Aprende a tu ritmo, descubre nuevos intereses y desarrolla habilidades para tu vida.</p></div><button class="primary" onclick="go('areas')">EMPEZAR A EXPLORAR</button></div><div class="home-footer-note"><span>EDDELI</span><span>Mucho más que una academia.</span></div></section>
+<section id="reservas-estudio" class="view" aria-labelledby="reservas-estudio-titulo">
+  <div class="page-intro">
+    <button class="secondary back" id="volver-inicio-desde-reservas" type="button">← Volver a Inicio</button>
+    <h1 id="reservas-estudio-titulo" tabindex="-1">Reservar cita</h1>
+    <p>ELI BEAUTY STUDIO</p>
+    <a href="https://elibeautystudio.blogspot.com/?vista=reservas-eddeli" target="_blank" rel="noopener">Abrir formulario en otra pestaña ↗</a>
+  </div>
+  <iframe id="formulario-reservas-estudio" data-src="https://elibeautystudio.blogspot.com/?vista=reservas-eddeli"
+    title="Formulario de reservas de ELI BEAUTY STUDIO"
+    style="display:block;width:100%;height:clamp(540px,76vh,820px);border:1px solid #e5d2a8;border-radius:16px;background:#fff8f4"></iframe>
+</section>
+<script>
+(function () {
+  const abrir = document.getElementById("abrir-reservas-estudio");
+  const volver = document.getElementById("volver-inicio-desde-reservas");
+  const formulario = document.getElementById("formulario-reservas-estudio");
+  abrir.addEventListener("click", () => {
+    window.go("reservas-estudio");
+    if (!formulario.hasAttribute("src")) formulario.src = formulario.dataset.src;
+    document.getElementById("reservas-estudio-titulo").focus();
+  });
+  volver.addEventListener("click", () => {
+    window.go("inicio");
+    abrir.focus();
+  });
+})();
+</script>
+
 <section id="areas" class="view"><div class="page-intro"><span class="eyebrow dark-eyebrow">EL CONOCIMIENTO NO TIENE LÍMITES</span><h1>Explora las áreas de EDDELI</h1><p>Elige una especialidad. Cada área podrá reunir distintas academias, profesores y cursos.</p></div><div class="learning-grid">
 <button type="button" class="learning-card" style="background:#f8dfec;color:#542744;border-color:#dcaac6" onclick="go('club-eli')"><span class="learning-icon" aria-hidden="true">✦</span><span class="learning-name">Club de Fans ELI</span><span class="learning-desc" style="color:#673955">Tarjeta, premios y citas</span></button>
 <button class="learning-card beauty-card" onclick="openLearningArea('beauty')"><span class="learning-icon">✿</span><span class="learning-name">Belleza y estética</span><span class="learning-desc">ELI BEAUTY ACADEMY</span></button>
