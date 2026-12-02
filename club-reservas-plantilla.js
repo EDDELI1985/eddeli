@@ -62,7 +62,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     shadow.innerHTML=`<style>
       :host{display:block;color:#59464a;font-family:Arial,sans-serif}
       *{box-sizing:border-box}
-      .eli-reservas{--rosa:#c77c91;--dorado:#bd9953;--dorado-claro:#e5d2a8;max-width:600px;margin:20px auto;padding:24px;background:linear-gradient(145deg,#fffaf7,#fceef1);border:1px solid #e9d8bd;border-radius:22px;box-shadow:0 10px 35px rgba(116,76,72,.12);color:#59464a}
+      .eli-reservas{--rosa:#c77c91;--rosa-oscuro:#a95e76;--dorado:#bd9953;--dorado-claro:#e5d2a8;--texto:#59464a;max-width:600px;margin:20px auto;padding:24px;background:linear-gradient(145deg,#fffaf7,#fceef1);border:1px solid #e9d8bd;border-radius:22px;box-shadow:0 10px 35px rgba(116,76,72,.12);font-family:Arial,sans-serif;color:var(--texto);box-sizing:border-box}
       .eli-header{text-align:center;padding:12px 5px 20px;border-bottom:1px solid var(--dorado-claro);margin-bottom:20px}
       .eli-logo{color:var(--dorado);font-family:Georgia,serif;font-size:30px;margin:5px 0 10px;letter-spacing:1px}
       .eli-subtitulo{color:var(--rosa);font-size:14px;font-weight:bold}
@@ -76,9 +76,10 @@ window.ELIClubBooking = (function createBookingTemplate() {
       .eli-total{border-top:1px solid #eadcc8;padding-top:13px;margin-top:13px;color:var(--rosa);font-family:Georgia,serif;font-size:21px}
       .eli-horario{background:#fff;border:1px solid #eee0d3;border-radius:14px;padding:16px;margin-top:15px;text-align:center;line-height:1.8;font-size:14px;color:#806b60}
       .eli-horario strong{color:var(--dorado)}.status{margin-top:17px;text-align:center;color:#a54f68;font-weight:bold;font-size:14px;line-height:1.5}
-      button,a.action{display:block;width:100%;padding:16px 12px;background:linear-gradient(135deg,#c78b98,#a95e76);color:white;border:1px solid #d9b47b;border-radius:13px;margin-top:17px;font-size:16px;font-weight:bold;cursor:pointer;text-align:center;text-decoration:none}
+      form button{width:100%;padding:16px 12px;background:linear-gradient(135deg,#c78b98,#a95e76);color:white;border:1px solid #d9b47b;border-radius:13px;margin-top:17px;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 5px 14px rgba(169,94,118,.22)}
+      .receipt button,.receipt a.action{display:block;width:100%;text-align:center;padding:11px;border-radius:9px;background:#742641;color:#fff;font-weight:bold;text-decoration:none;border:0;cursor:pointer;font-size:inherit}
       button:disabled{opacity:.65;cursor:not-allowed}.eli-pie{text-align:center;color:#b49a87;font-family:Georgia,serif;font-size:12px;margin-top:20px}
-      .receipt{margin-top:16px;padding:14px;background:#fff8f4;border:1px solid #e5d2a8;border-radius:12px}.receipt img{display:block;width:min(100%,340px);height:auto;margin:0 auto}
+      .receipt{margin-top:16px;padding:14px;background:#fff8f4;border:1px solid #e5d2a8;border-radius:12px;display:grid;gap:10px}.receipt img{display:block;width:min(100%,340px);height:auto;margin:0 auto}
       [hidden]{display:none!important}@media(max-width:480px){.eli-reservas{padding:17px;margin:12px auto}.eli-logo{font-size:26px}}
       </style><section class="eli-reservas"><header class="eli-header"><h2 class="eli-logo">✧ Eli Beauty Studio ✧</h2><p class="eli-subtitulo">♡ Reserva tu momento de belleza ♡</p><p style="color:#a88b68;font-size:13px">🎁 Reserva online y recibe un 5% de descuento</p></header>
       <form><h3 class="eli-seccion-titulo">Información personal</h3><label for="name">Nombre completo</label><input id="name" name="name" required maxlength="160" autocomplete="name" placeholder="Escribe tu nombre completo"><label for="phone">Teléfono</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="20" required placeholder="Tu número de teléfono">
@@ -86,8 +87,8 @@ window.ELIClubBooking = (function createBookingTemplate() {
       <h3 class="eli-seccion-titulo">Fecha y horario</h3><label for="date">Fecha de tu cita</label><input type="date" id="date" name="date" required><label for="hour">Hora disponible</label><select id="hour" name="hour"></select>
       <div class="eli-precios"><h3 style="font-family:Georgia,serif;color:#bd9953;margin:0 0 15px">✧ Resumen de tu reserva ✧</h3><p>💰 Precio original: <strong id="original"></strong></p><p class="eli-descuento">🎁 Descuento del 5%: <strong id="discount"></strong></p><h3 class="eli-total">Total a pagar: <span id="total"></span></h3></div>
       <div class="eli-horario"><strong>🕒 HORARIO DE ATENCIÓN</strong><br>Martes a Domingo<br>9:00 AM a 5:00 PM<br><span style="color:#b75e73">❌ Lunes cerrado</span></div>
-      <button type="submit">♡ CONFIRMAR RESERVA POR WHATSAPP ♡</button></form>
-      <p class="status" role="status" aria-live="polite"></p><div class="receipt" hidden role="group" aria-label="Carnet de reserva"></div><p class="eli-pie">Gracias por elegirnos · Eli Beauty Studio</p></section>`;
+      <div class="status" role="status" aria-live="polite"></div><button type="submit">♡ CONFIRMAR RESERVA POR WHATSAPP ♡</button></form>
+      <div class="receipt" hidden role="group" aria-label="Carnet de reserva"></div><p class="eli-pie">Gracias por elegirnos · Eli Beauty Studio</p></section>`;
     target.append(host);
     const q=s=>shadow.querySelector(s), form=q("form"), fields=form.elements, receipt=q(".receipt"), status=q(".status"), submit=q("button");
     let completed=false, pending=null, saved=null;
@@ -95,7 +96,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     const selectedItem=()=>selected()?.[2].find(i=>i[0]===fields.service.value);
     const refresh=()=>{
       const a=amounts(selectedItem()?.[1]||0);
-      q("#original").textContent=money(a.price);q("#discount").textContent="− "+money(a.discount);q("#total").textContent=money(a.total);
+      q("#original").textContent=a.price.toFixed(2)+" CUP";q("#discount").textContent="- "+a.discount.toFixed(2)+" CUP";q("#total").textContent=a.total.toFixed(2)+" CUP";
     };
     const services=()=>{
       fields.service.replaceChildren(...selected()[2].map(item=>new Option(item[0],item[0])));
@@ -137,7 +138,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
         const offer=document.createElement("p");offer.textContent="ELI: ¿Quieres completar tu perfil y obtener tu tarjeta de beneficios? Es opcional.";
         receipt.append(offer,button("Sí, quiero mi tarjeta",()=>{wa.href="https://wa.me/393509537237?text="+encodeURIComponent(message(row,true));options.onJoin(row);}));
       }
-      receipt.hidden=false;form.hidden=true;
+      receipt.hidden=false;submit.disabled=true;submit.textContent="✓ Reserva registrada";for(const field of fields){if(field!==submit)field.disabled=true;}
     }
     form.addEventListener("submit",async e=>{
       e.preventDefault();if(completed||submit.disabled)return;
