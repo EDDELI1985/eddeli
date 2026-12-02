@@ -500,7 +500,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 #club-eli #fan-public-entry nav button span{display:block;color:#785522;font-size:1.25rem}
 #club-eli.fan-admin-mode #fan-public-entry{display:none!important}
 </style>
-<section id="fan-public-entry" data-build="club-publico-20261203-r2">
+<section id="fan-public-entry" data-build="club-publico-20261203-r3">
  <h2>¡Bienvenida al Club de Fans ELI!</h2><p>Explora nuestros servicios y reserva sin cuenta.</p>
  <nav aria-label="Menú del Club de Fans ELI">
  <button type="button" data-public-club-view="card"><span aria-hidden="true">▦</span>Mi tarjeta</button>
@@ -515,11 +515,11 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
  <button type="button" data-public-club-view="profile"><span aria-hidden="true">◉</span>Mi perfil</button>
  </nav>
  <p id="fan-public-entry-message" role="status"></p><div id="fan-public-entry-booking" hidden></div>
- <small>Acceso público · versión 03.12.2</small>
+ <small>Acceso público · versión 03.12.3</small>
 </section>
 <div id="fan-identify" hidden>
-<p>Accede con tu código privado de socia o activa tu tarjeta con una invitación.</p>
-<form id="fan-recover">
+<h2>Acceso para socias actuales</h2><p>Entra con tu número de socia y contraseña. Si todavía utilizas el código privado anterior, abre la opción de recuperación.</p>
+<details id="fan-legacy-recovery"><summary>Recuperar mi tarjeta con el código anterior</summary><form id="fan-recover">
  <label for="fan-recovery-input">Código privado</label>
  <div class="fan-code-field">
   <input id="fan-recovery-input" name="code" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[a-f0-9]{64}">
@@ -528,7 +528,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
   </button>
  </div>
  <button>Ver mi tarjeta</button>
-</form>
+</form></details>
 <style>
 #club-eli .fan-code-field{display:flex;align-items:stretch;gap:.4rem}
 #club-eli .fan-code-field input{flex:1;min-width:0}
@@ -554,7 +554,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
  eye.hidden=false;
 })();
 </script>
-<details><summary>Entrar con contraseña</summary><form id="fan-password-login"><label>Número de socia<input name="member" required inputmode="numeric" pattern="[0-9]+" maxlength="16" autocomplete="username"></label><label>Contraseña<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label><button>Entrar</button></form></details><form id="fan-password-reset" hidden><h2>Restablecer contraseña del Club</h2><label>Nueva contraseña<input type="password" name="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><label>Repite la contraseña<input type="password" name="confirm" required minlength="12" maxlength="72" autocomplete="new-password"></label><button>Guardar contraseña</button></form><details><summary>Tengo una invitación</summary><form id="fan-join"><label>Nombre<input name="given" required maxlength="80" autocomplete="given-name"></label><label>Apellidos<input name="family" required maxlength="80" autocomplete="family-name"></label><label>Foto de perfil<input name="photo" type="file" accept="image/*" required></label><label>Código de invitación<input name="invite" required maxlength="36" pattern="[0-9A-Fa-f\-]{36}" autocomplete="off"></label><button>Activar mi tarjeta</button></form></details>
+<details id="fan-password-access" open><summary>Entrar con mi número de socia y contraseña</summary><form id="fan-password-login"><label>Número de socia<input name="member" required inputmode="numeric" pattern="[0-9]+" maxlength="16" autocomplete="username"></label><label>Contraseña<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label><button>Entrar</button></form></details><form id="fan-password-reset" hidden><h2>Restablecer contraseña del Club</h2><label>Nueva contraseña<input type="password" name="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><label>Repite la contraseña<input type="password" name="confirm" required minlength="12" maxlength="72" autocomplete="new-password"></label><button>Guardar contraseña</button></form><details><summary>Tengo una invitación anterior del salón</summary><form id="fan-join"><label>Nombre<input name="given" required maxlength="80" autocomplete="given-name"></label><label>Apellidos<input name="family" required maxlength="80" autocomplete="family-name"></label><label>Foto de perfil<input name="photo" type="file" accept="image/*" required></label><label>Código de invitación<input name="invite" required maxlength="36" pattern="[0-9A-Fa-f\-]{36}" autocomplete="off"></label><button>Activar mi tarjeta</button></form></details>
 </div>
 <section id="fan-member" hidden>
 <h2 id="fan-name"></h2><p id="fan-progress"></p><ol id="fan-stamps" aria-label="Tus nueve sellos"></ol><p id="fan-benefits"></p>
@@ -3505,7 +3505,7 @@ if (typeof window.renderLashCurriculum === "function") {
  window.addEventListener('DOMContentLoaded',()=>{if(!window.ELIClubNavigate&&['#club-eli','#citas-club-eli'].includes(location.hash)){window.go?.('club-eli');if(location.hash==='#citas-club-eli')entry.querySelector('[data-public-club-view="appointment"]').click();}});
 })();
 </script>
-<script defer src="./club-reservas-plantilla.js?v=club-publico-20261203-r2"></script>
-<script defer src="./club-de-fans-eli.js?v=club-publico-20261203-r2"></script>
+<script defer src="./club-reservas-plantilla.js?v=club-publico-20261203-r3"></script>
+<script defer src="./club-de-fans-eli.js?v=club-publico-20261203-r3"></script>
 </body>
 </html>
