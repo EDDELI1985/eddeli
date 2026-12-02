@@ -56,6 +56,92 @@ window.ELIClubBooking = (function createBookingTemplate() {
     ctx.font="bold 23px Arial, sans-serif";ctx.fillText("TOTAL A COBRAR",420,966);
     return canvas;
   }
+  const artwork = {
+  "hero": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEh4Lnu4pikOyGjvp_-1g3gs1hKodLu3k_6nUO_ZDpg4OEbuixLjdpy6vzLC5MjLpfz_Nov1XzKYs2YDGUA6eLRFGQAcDfkYIdbo2SgFu6HXoFpvtoJ6-yb7cgWGdUtAZBUX0dRmzvhyphenhyphenMSjs9B-5H9hhtZf_0tEJPBuWdDFVWznQw5coKExvjQGm2ha1fzE/s1600/portada-eli.jpg",
+  "categories": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEie-jJJ0ICtAtSsahMVuP7j8SaYNA4incZOzu2B182y0K4ss6BYNh5b04H82SFJgXUbdApqaqTIuKhMYzGNtnh1Ro5mkiZMJDW4qZdy6IoK1qM6Bzkwus7Uq5h22OaOlLLcDAVQgYzFm9xvapnzG3fFApiPRDgjaLHiYlP00IZqq5jIU-qV2scBql97PW4/s1600/categorias.jpg",
+  "nails": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhJOJTKnfRu6EgEqOx6JU4U2X7qkhAgKrV3PrXGcpNjlsAChBzxTtVfRl6wScxA4g7WphccoE_dS3Ia-qqzt2D1i-RlbEIyPkuSajG9SbRxYOYUuw9rw2jHSDrYMSajlQ1uXbAZB6XDhkVatD-R4hOxGqDeYSYyuadxwntY6Vt0AtOH6CKDWO5JATCA-IA/s1600/unas.jpg",
+  "lashes": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgODoF7b_4eA4pqdpo2D51oQ7NKBNAhNPjGsH08APuqqdOQXPM6LMVagfT1H3NL-2r5FsWmfMFHjcPh5LLxir16YDQ8iAOvBEdto6mLttl0KB5tJMdUAAs1qZJ29O9ASheYL8Hkp3MNMe6wreRHrf_VUpviX6eEIDpyOdCVhyphenhyphen2mQQNq0bjyjCtpyYlUYqU/s1600/pestanas.jpg",
+  "brows": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgZz0q8W7BlWwmiGb_ItxH7oW2FEtFdc1FfzH7aFwC-sraFRHiMeaGQePSJJ_D11RCMgSkh7VGUWI79fs4wTBaAasKA0DxO8lAVxum26LPpixpGKCDpZiZh_6CSt7g1SKQ-p7FH7Im7Z7Q4m8Vg-yDLllX1Hcp4j8Cmu6M95m5ADdThEaO6QbtV8rI41u8/s1600/cejas-depilacion.jpg",
+  "other": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhZ9Jw8UQtc4KHqGvSh4mJNHgsEEQ52aOCrc6rzPBf4-BFn3L5sHTjqpOqhP5xBdXFcQX-9O7fWVM9GworJgzwLqxX9qazs1OvJcdJx3yr0JtwAWl3uFcLwemnkjdQPwE4pDHy02ufkSFmOuki7FUlhBdchXaC5s9ZwX8L3nsM1AtfiOb2bg_z9U_Y1Vo4/s1600/otros.jpg"
+};
+  function insertGallery(root,form,choose,artwork,catalog,money) {
+  const d=root.ownerDocument||document;
+  const make=(tag,cls,text)=>{const el=d.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
+  const action=(cls,text,fn)=>{const el=make("button",cls,text);el.type="button";el.addEventListener("click",fn);return el;};
+  const style=make("style");
+  style.textContent=`
+    .eli-gallery{width:min(100%,880px);margin:0 auto;padding:0 0 26px;color:#62152e;font:1rem/1.4 system-ui,sans-serif;text-align:center}
+    .eli-gallery [hidden]{display:none!important}
+    .eli-gallery h1{color:#67152c;font:700 clamp(2rem,7vw,3.65rem)/1.06 Georgia,serif;letter-spacing:-.035em;margin:0}
+    .eli-gallery .eli-caption{color:#731e36;font:italic clamp(1rem,3.5vw,1.35rem)/1.35 Georgia,serif;margin:.45rem 0 1rem}
+    .eli-gallery .eli-cover{display:block;width:100%;height:auto;border-radius:14px;border:1px solid #d9b475;box-sizing:border-box;max-width:700px;margin:0 auto}
+    .eli-gallery .eli-gallery-title{display:flex;align-items:center;justify-content:center;gap:14px;margin:20px 0 14px;font:700 clamp(1.75rem,5.5vw,2.7rem)/1.14 Georgia,serif;color:#67152c}
+    .eli-gallery-title::before,.eli-gallery-title::after{content:'';height:1px;background:#c19552;flex:1;max-width:160px}
+    .eli-gallery .eli-families{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+    .eli-gallery button.eli-family{display:block;width:100%;padding:0;margin:0;overflow:hidden;border:1px solid #c19552;border-radius:12px;background:#f8dfd8;cursor:pointer;text-align:left;box-shadow:none}
+    .eli-gallery .eli-photo{display:block;width:100%;aspect-ratio:5/3;background-color:#f3d5cd;background-image:var(--eli-foto);background-size:var(--eli-tamano);background-position:var(--eli-pos);background-repeat:no-repeat;position:relative;overflow:hidden}
+    .eli-gallery .eli-family-label{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 10px;color:#69162e;font:700 clamp(.9rem,3.8vw,1.19rem)/1.2 Georgia,serif;text-align:left;overflow-wrap:anywhere}
+    .eli-gallery .eli-family-label::after{content:'›';font:700 1.3em/1 system-ui,sans-serif}
+    .eli-gallery .eli-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));gap:8px;padding:14px 0;text-align:center}
+    .eli-gallery button.eli-option{display:block;width:100%;height:100%;min-width:0;margin:0;padding:0;overflow:hidden;border:1px solid #e5c4aa;border-radius:8px;background:#fff9f4;color:#631a2d;font:inherit;font-size:.92rem;line-height:1.23;box-shadow:none;cursor:pointer}
+    .eli-gallery .eli-option:hover{background:#fce5e8}
+    .eli-gallery .eli-option-name{display:block;padding:7px 5px 2px;font-weight:600;overflow-wrap:anywhere}
+    .eli-gallery .eli-option-price{display:block;padding:3px 5px;color:#631a2d}
+    .eli-gallery .eli-option-action{display:block;padding:0 5px 8px;color:#7f2341;font-size:.82em;font-weight:700}
+    .eli-gallery button.eli-back,.eli-gallery button.eli-book{display:inline-block;width:auto;min-height:44px;padding:8px 14px;margin:8px 0;border:1px solid #ab7426;border-radius:999px;background:#85163f;color:#fff7ed;font:700 .95rem/1.25 system-ui,sans-serif;cursor:pointer;box-shadow:none}
+    .eli-gallery button.eli-book{display:block;width:min(100%,580px);margin:14px auto 16px;font:700 clamp(1.05rem,3.8vw,1.32rem)/1.3 Georgia,serif}
+    .eli-gallery button:focus-visible{outline:3px solid #821d42;outline-offset:-3px}
+    .eli-gallery .eli-detail-header{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;text-align:left}
+    .eli-gallery .eli-detail-header h2{margin:0;color:#67152c;font:700 clamp(1.4rem,5vw,2rem)/1.18 Georgia,serif}
+    @media(prefers-reduced-motion:no-preference){.eli-gallery .eli-family>.eli-photo::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(112deg,transparent 25%,rgba(224,156,48,.18) 40%,rgba(255,212,115,.60) 49%,rgba(255,244,202,.68) 52%,rgba(241,177,72,.26) 58%,transparent 72%);animation:eli-gallery-gold 5s ease-out infinite both;animation-delay:var(--eli-retraso-dorado,0ms)}@keyframes eli-gallery-gold{0%{transform:translateX(-120%);opacity:0}4%,11%{opacity:1}17%,100%{transform:translateX(120%);opacity:0}}}
+  `;
+  const main=make("section","eli-gallery"), home=make("section","eli-home"), detail=make("section","eli-detail"), bookingNav=make("div","eli-booking-nav");
+  const title=make("h1","","Eli Beauty Studio"), caption=make("p","eli-caption","Cabello, uñas y estética");
+  const hero=make("img","eli-cover");hero.src=artwork.hero;hero.alt="La dueña de Eli Beauty Studio junto al letrero dorado original del salón";hero.width=1080;hero.height=867;hero.decoding="async";
+  const familyGrid=make("div","eli-families"), detailTitle=make("h2"), detailGrid=make("div","eli-options");
+  let activeCategory=null, selectedButton=null, previousButton=null;
+  const focus=el=>el?.focus({preventScroll:true});
+  const focusView=el=>{el.tabIndex=-1;focus(el);};
+  function show(view) {
+    home.hidden=view!=="home";detail.hidden=view!=="detail";bookingNav.hidden=view!=="booking";form.hidden=view!=="booking";
+  }
+  function openBooking(category,service,button){
+    previousButton=button;
+    if(category)choose(category,service);
+    show("booking");focusView(bookingNav);
+  }
+  const header=make("div","eli-detail-header");
+  const back=action("eli-back","← Atrás",()=>{show("home");focus(selectedButton);});
+  header.append(back,detailTitle);detail.append(header,detailGrid);
+  bookingNav.append(action("eli-back","← Atrás",()=>{show(activeCategory?"detail":"home");focus(previousButton);}));
+  function photo(src,cols,rows,position,delay=0){
+    const p=make("span","eli-photo");p.setAttribute("aria-hidden","true");p.style.setProperty("--eli-foto","url("+JSON.stringify(src)+")");p.style.setProperty("--eli-tamano",100*cols+"% "+100*rows+"%");
+    p.style.setProperty("--eli-pos",(cols>1?position%cols/(cols-1)*100:0)+"% "+(rows>1?Math.floor(position/cols)/(rows-1)*100:0)+"%");
+    p.style.setProperty("--eli-retraso-dorado",delay+"ms");return p;
+  }
+  const spriteRules={unas:["nails",3,3,0],pestanas:["lashes",3,3,0],cejas:["brows",3,3,0],depilacion:["brows",3,3,5],decoraciones:["other",2,5,0],cabello:["other",2,5,5],podologia:["other",2,5,8],facial:["other",2,5,9]};
+  const cleanLabel=label=>label.replace(/^[^\p{L}]+/u,"");
+  catalog.forEach((cat,index)=>{
+    const [id,label,items]=cat, name=cleanLabel(label);
+    const family=action("eli-family","",()=>{
+      activeCategory=id;selectedButton=family;detailTitle.textContent=name;detailGrid.replaceChildren();
+      const [asset,cols,rows,offset]=spriteRules[id];
+      items.forEach(([service,price],i)=>{
+        const option=action("eli-option","",()=>openBooking(id,service,option));
+        option.setAttribute("aria-label","Pedir cita: "+service+", "+money(price));
+        option.append(photo(artwork[asset],cols,rows,offset+i),make("span","eli-option-name",service),make("span","eli-option-price",money(price)),make("span","eli-option-action","Pedir cita"));
+        detailGrid.append(option);
+      });
+      show("detail");focusView(detailTitle);
+    });
+    family.setAttribute("aria-label","Ver servicios de "+name);
+    family.append(photo(artwork.categories,2,4,index,index*360),make("span","eli-family-label",name));familyGrid.append(family);
+  });
+  const direct=action("eli-book","Reservar citas",()=>{activeCategory=null;openBooking(null,null,direct);});
+  home.append(title,caption,hero,direct,make("h2","eli-gallery-title","Servicios"),familyGrid);
+  main.append(home,detail,bookingNav);root.insertBefore(style,form);root.insertBefore(main,form);show("home");
+  return {show,home,detail,bookingNav};
+}
   function mount(target, options={}) {
     const host=document.createElement("div");host.className="eli-club-booking";
     const shadow=host.attachShadow({mode:"open"});
@@ -113,6 +199,9 @@ window.ELIClubBooking = (function createBookingTemplate() {
       else status.textContent="";
     });
     services();
+    const gallery=insertGallery(q(".eli-reservas"),form,(category,service)=>{
+      fields.category.value=category;services();fields.service.value=service;refresh();
+    },artwork,catalog,money);
     const button=(text,action)=>{
       const b=document.createElement("button");b.type="button";b.textContent=text;b.addEventListener("click",action);return b;
     };
@@ -138,7 +227,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
         const offer=document.createElement("p");offer.textContent="ELI: ¿Quieres completar tu perfil y obtener tu tarjeta de beneficios? Es opcional.";
         receipt.append(offer,button("Sí, quiero mi tarjeta",()=>{wa.href="https://wa.me/393509537237?text="+encodeURIComponent(message(row,true));options.onJoin(row);}));
       }
-      receipt.hidden=false;submit.disabled=true;submit.textContent="✓ Reserva registrada";for(const field of fields){if(field!==submit)field.disabled=true;}
+      receipt.hidden=false;gallery.bookingNav.hidden=true;submit.disabled=true;submit.textContent="✓ Reserva registrada";for(const field of fields){if(field!==submit)field.disabled=true;}
     }
     form.addEventListener("submit",async e=>{
       e.preventDefault();if(completed||submit.disabled)return;
