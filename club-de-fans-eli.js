@@ -110,6 +110,7 @@ function show(data,value){
  card=data;token=value;
  try{localStorage.setItem('eddeli.club.card',value);}catch{}
  get('fan-identify').hidden=true;get('fan-member').hidden=false;
+ updatePublicClub();
  say(data.name+' · Socia n.º '+data.id,'fan-name');
  const total=data.stamps9??data.stamps;
  stampCells.forEach((cell,index)=>{
@@ -127,6 +128,7 @@ function show(data,value){
  cardBenefits.textContent = total >= 1 ? 'Acceso anticipado a turnos. ' + benefits : benefits;
  vipBenefits.textContent = cardBenefits.textContent;
  get('fan-private').value='';refreshPrices();loadPhoto(value);say('Tarjeta actualizada.');
+ if(publicReturn){const next=publicReturn;publicReturn=null;openMemberView(next==='academy'?'menu':next,false);}
 }
 async function load(value){show(await rpc('card',{p_token:value}),value);}
 const recoveryCode = get('fan-recover').elements.code;
@@ -209,7 +211,7 @@ get('fan-signout').onclick=()=>{
  clearTimeout(stampDetailTimer);
  selectCardStamp(null);
  token='';card=null;requestId=undefined;profileRevision++;displayPhoto(null);photoForm.reset();localStorage.removeItem('eddeli.club.card');
- get('fan-member').hidden=true;get('fan-identify').hidden=false;
+ publicReturn=null;get('fan-member').hidden=false;get('fan-identify').hidden=true;updatePublicClub();openMemberView('menu',false);resetPublicBooking();
  get('fan-private').value='';clearPostal();say('');
 };
 get('fan-service').onchange=refreshPrices;
@@ -347,6 +349,27 @@ async function staffLists(){
  requestsForStaff=requests;
  if(!requests.some(request=>request.id===visibleRequestId))visibleRequestId=requests[0]?.id;
  renderStaffRequest();
+ let panel=get('fan-public-requests');
+ if(!panel){panel=document.createElement('section');panel.id='fan-public-requests';get('fan-requests').after(panel);}
+ panel.replaceChildren(clubText('h3','Reservas de la nueva sección'));
+ try{
+  const rows=await rpc('staff_public_bookings',{},access);
+  if(access!==session)return;
+  const list=document.createElement('ul');
+  for(const row of rows){
+   const item=clubText('li',[row.code,row.name,row.phone,row.service.split('|').pop(),row.requested_date,row.requested_time.slice(0,5),Number(row.total).toFixed(2)+' CUP',row.paid?'Pago registrado':'Pendiente de confirmación'].join(' · '));
+   if(row.member_id&&!row.paid){
+    item.append(clubButton('Cargar pago',()=>{
+     const f=get('fan-visit').elements;f.member.value=row.member_id;f.reference.value=row.code;
+     const value=row.service.replace(/^cabello\|/,'peluqueria|');
+     if(!Array.from(f.service.options).some(o=>o.value===value))f.service.add(new Option(row.service.split('|').pop(),value));
+     f.service.value=value;f.reward.value='';f.service.focus();
+    }));
+   }
+   list.append(item);
+  }
+  panel.append(rows.length?list:clubText('p','Sin nuevas reservas.'));
+ }catch{if(access===session)panel.append(clubText('p','No se pudieron consultar las reservas nuevas. Pulsa Actualizar listados.'));}
 }
 submit('fan-login',async fields=>{
  const revision=++staffLoginRevision;
@@ -405,7 +428,7 @@ function closeStaffSession(){
  get('fan-staff-account')?.replaceChildren();
  get('fan-verification')?.replaceChildren();get('fan-verify')?.reset();
  session='';requestsForStaff=[];visibleRequestId=undefined;get('fan-staff').hidden=true;get('fan-login').hidden=false;
- get('fan-members').replaceChildren();get('fan-requests').replaceChildren();get('fan-invite-url').value='';get('fan-visit').reset();say('Sesión cerrada.','fan-admin-status');
+ get('fan-members').replaceChildren();get('fan-requests').replaceChildren();get('fan-public-requests')?.replaceChildren();get('fan-invite-url').value='';get('fan-visit').reset();say('Sesión cerrada.','fan-admin-status');
 }
 get('fan-exit').onclick=()=>{
  closeStaffSession();
@@ -461,6 +484,9 @@ const avatar = profile.querySelector('img');
 avatar.style.cssText = 'object-fit:cover;border-radius:50%;border:2px solid #b887a2';
 const appointment = get('fan-request').closest('details');
 const member = get('fan-member');
+ let publicReturn=null;
+ const publicBooking=document.createElement('div');
+ const publicAccess=get('fan-identify');
 const menu = document.createElement('div');
 menu.className = 'fan-dashboard';
 const title = get('club-eli-title');
@@ -555,6 +581,8 @@ const views = new Map([['menu', menu]]);
 let activeView = 'menu';
 const menuButtons = new Map();
 function openMemberView(name, focus = true) {
+ if(!token&&['card','profile','rewards','offers','academy-status'].includes(name)){openPublicAccess(name);return;}
+ if(name==='appointment'&&!publicBooking.firstChild)resetPublicBooking();
  const previous = activeView;
  if(previous==='card'&&name!=='card'){
   clearTimeout(stampDetailTimer);
@@ -859,7 +887,7 @@ const bookingProfile = clubButton('Ir a Mi perfil',()=>openMemberView('profile')
 bookingHint.append(document.createElement('br'),bookingProfile);
 for (const [name, label, icon, content] of [
  ['card','Mi tarjeta','▦',[detailedCard,nextBenefit,cardBenefits,get('fan-refresh')]],
- ['appointment','Reservar cita','◷',[bookingHint,appointment]],
+ ['appointment','Pedir citas','◷',[publicBooking]],
  ['rewards','Mis premios','✦',[get('fan-benefits')]],
  ['inspiration','Inspiración','❀',[inspiration]],
  ['entertainment','Entretenimiento','☆',[entertainment]],
@@ -998,7 +1026,8 @@ async function getAcademyRegistrationStatus(value){
 }
 
 const academyButton = clubButton('Curso de extensiones de pestañas',async()=>{
- if(!registrationForm||!registrationBack||Object.values(identityFields).some(field=>!field)||!token)return;
+ if(!token){openPublicAccess('academy');return;}
+ if(!registrationForm||!registrationBack||Object.values(identityFields).some(field=>!field))return;
  const value=token;
  academyButton.disabled=true;
  say('Comprobando los datos de tu perfil…');
@@ -1047,6 +1076,44 @@ academyButton.append(clubText('small','ELI Beauty Academy'));
 menuButtons.get('card').after(academyButton);
 menuGrid.after(clubText('p','Usa tus datos reales y mantenlos actualizados en Mi perfil. EDDELI los utiliza para vincular tu inscripción en ELI Beauty Academy con tu cuenta del Club de Fans ELI.'));
 appointment.open = true;
+appointment.hidden=true;
+member.append(appointment);
+const accessBack=clubButton('← Volver al Club',()=>{
+ publicReturn=null;publicAccess.hidden=true;member.hidden=false;openMemberView('menu',false);say('');
+});
+publicAccess.prepend(accessBack);
+const enterMember=clubButton('Ya tengo mi tarjeta · Entrar',()=>openPublicAccess('card'));
+welcome.append(enterMember);
+function updatePublicClub(){
+ const signed=Boolean(token&&card);
+ loyalty.hidden=!signed;
+ get('fan-name').hidden=!signed;
+ get('fan-signout').hidden=!signed;
+ enterMember.hidden=signed;
+ greeting.textContent=signed?'¡Bienvenida, socia!':'¡Bienvenida al Club de Fans ELI!';
+ membership.textContent=signed?'Miembro del Club ELI':'Explora nuestros servicios y reserva sin cuenta.';
+ exclusive.textContent=signed?'✦ Exclusivo para nuestras socias ✦':'✦ Tus citas y beneficios en un solo lugar ✦';
+}
+function openPublicAccess(next){
+ publicReturn=next;
+ member.hidden=true;publicAccess.hidden=false;
+ say('Si ya eres socia, entra con tus datos. Si todavía no tienes tarjeta, solicita primero una cita y contacta con el equipo para activarla.');
+ accessBack.focus({preventScroll:true});
+}
+function resetPublicBooking(){
+ publicBooking.replaceChildren();
+ if(!window.ELIClubBooking){publicBooking.append(clubText('p','No se pudo cargar la nueva sección. Actualiza EDDELI.'));return;}
+ window.ELIClubBooking.mount(publicBooking,{
+  name:card?.name||'',
+  isMember:()=>Boolean(token&&card),
+  registerReservation:async row=>rpc('public_booking',{
+   p_id:row.requestId,p_name:row.name,p_phone:row.phone,
+   p_service:row.categoryId+'|'+row.service,p_date:row.date,p_time:row.hour,p_token:token||null
+  }),
+  onJoin:()=>{say('ELI: Guarda tu carnet y envía la cita al salón. Si deseas la tarjeta, nuestro equipo te ayudará a activarla.');}
+ });
+}
+publicAccess.hidden=true;member.hidden=false;updatePublicClub();
 openMemberView('menu',false);
 
 const postal = document.createElement('div');
@@ -1133,8 +1200,8 @@ function displayPhoto(photo,complete=false) {
  photoForm.hidden = profileReady;
  photoForm.elements.photo.required = !photo;
  photoForm.elements.photo.closest('label').hidden = Boolean(photo);
- appointment.hidden = !profileReady;
- bookingHint.hidden = profileReady;
+ appointment.hidden = true;
+ bookingHint.hidden = true;
  if (photo) avatar.src = photo;
  else avatar.removeAttribute('src');
 }
@@ -1269,9 +1336,9 @@ function installClubHelp(){
   if(event.key==='Escape'&&!panel.hidden){event.stopPropagation();setOpen(false);}
  });
  const replies={
-  services:'Puedes consultar los servicios y el precio al elegir una opción en Pedir cita desde tu tarjeta.',
+  services:'En el panel público del Club, abre Pedir citas para ver las fotos, tratamientos y precios.',
   rewards:'Ganas acceso anticipado a turnos con 1 sello, un detalle con 3, un 5 % de descuento con 6 y una decoración especial en dos uñas con 9.',
-  appointment:'Abre tu tarjeta, entra en Pedir cita y elige tu servicio. Después prepara el carné y toca Enviar cita por WhatsApp. El salón confirma el turno.',
+  appointment:'Entra al Club y pulsa Pedir citas; no necesitas tarjeta. Elige un tratamiento, fecha y hora. Guarda tu carnet y toca Enviar cita por WhatsApp. El salón confirma el turno.',
   card:'Si tienes una invitación, abre el enlace y activa tu tarjeta. Para volver a abrirla en otro dispositivo, usa el código privado que guardaste. Si lo perdiste, contacta al salón.',
   restricted:'Puedo orientarte dentro de EDDELI. Para recuperar tu acceso, usa la opción oficial de tu cuenta o contacta al equipo.'
  };
@@ -1281,7 +1348,7 @@ function installClubHelp(){
   inicio:['Inicio','Desde Inicio puedes explorar las áreas, entrar a la academia o abrir el Club de Fans ELI.'],
   areas:['Explorar áreas','Toca una casilla para abrir el área. Las que indican Próximamente están en preparación.'],
   cocina:['Cocina y gastronomía','El curso de Cocina está en preparación. Por ahora su vista está reservada a administración.'],
-  'club-eli':['Club de Fans ELI','Desde tu tarjeta puedes consultar los sellos y premios o pedir una cita.'],
+  'club-eli':['Club de Fans ELI','El panel es público. En Pedir citas puedes reservar sin cuenta. Tu perfil, tarjeta y premios son privados.'],
   acceso:access,'login-alumno':access,registro:access,
   'login-admin':['Acceso de administración','Usa tu cuenta administrativa autorizada para abrir el panel.'],
   admin:['Administración','Desde el panel puedes abrir Alumnos, Cursos, Exámenes, Certificados, Cocina y Club de Fans ELI.'],
@@ -1541,7 +1608,7 @@ async function showOwnerMember(member,opener,notice=''){
 function invitationEntry(){
  const hash=location.hash.match(/^#inscripcion-club=([0-9a-f-]{36})$/i);
  if(!hash||typeof window.go!=='function')return false;
- window.go('club-eli');get('fan-identify').hidden=false;get('fan-join').parentElement.open=true;
+ window.go('club-eli');openPublicAccess('card');get('fan-join').parentElement.open=true;
  get('fan-join').elements.invite.value=hash[1];history.replaceState(null,'',location.pathname+location.search);return true;
 }
 function passwordResetEntry(){
@@ -1549,10 +1616,13 @@ function passwordResetEntry(){
  const form=get('fan-password-reset');
  if(!match||!form||typeof window.go!=='function')return false;
  resetCredentials={p_member:match[1],p_reset:match[2]};
- window.go('club-eli');
+ window.go('club-eli');openPublicAccess('card');
  form.hidden=false;
  history.replaceState(null,'',location.pathname+location.search);
  return true;
+}
+if(location.hash==='#citas-club-eli'){
+ window.go('club-eli');openMemberView('appointment',false);
 }
 if(!passwordResetEntry()&&!invitationEntry()){
  try{const saved=localStorage.getItem('eddeli.club.card');if(saved)load(saved).catch(error=>say(error.message));}catch{}
