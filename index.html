@@ -373,7 +373,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
   <div class="side-label">MENÚ PRINCIPAL</div>
   <button class="navbtn active" data-page="inicio" onclick="go('inicio')"><span class="navicon">⌂</span> Inicio</button>
   <button class="navbtn" data-page="areas" onclick="go('areas')"><span class="navicon">✧</span> Explorar áreas</button>
-  <button class="navbtn" data-page="club-eli" onclick="go('club-eli')"><span class="navicon" aria-hidden="true">✦</span> Club de Fans ELI</button>
+  <button class="navbtn" data-page="club-eli" onclick="window.openClubHome ? window.openClubHome() : go('club-eli')"><span class="navicon" aria-hidden="true">✦</span> Club de Fans ELI</button>
   <button class="navbtn" data-page="academia" onclick="go('academia')"><span class="navicon">🎓</span> Academia</button>
   <button class="navbtn" data-page="cursos" onclick="go('cursos')"><span class="navicon">▤</span> Cursos</button>
   <button class="navbtn" data-page="biblioteca" onclick="go('biblioteca')"><span class="navicon">▣</span> Biblioteca</button>
@@ -405,7 +405,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 </div>
 <div class="home-heading"><div><span class="eyebrow dark-eyebrow">DESCUBRE TU PRÓXIMO PASO</span><h2 class="section-title">¿Qué te gustaría aprender?</h2><p>Explora nuestras áreas de conocimiento y encuentra el camino que va contigo.</p></div><button class="text-action" onclick="go('areas')">Ver todas las áreas →</button></div>
 <div class="learning-grid">
-<button type="button" class="learning-card" style="background:#f8dfec;color:#542744;border-color:#dcaac6" onclick="go('club-eli')"><span class="learning-icon" aria-hidden="true">✦</span><span class="learning-name">Club de Fans ELI</span><span class="learning-desc" style="color:#673955">Tarjeta, premios y citas</span></button>
+<button type="button" class="learning-card" style="background:#f8dfec;color:#542744;border-color:#dcaac6" onclick="window.openClubHome ? window.openClubHome() : go('club-eli')"><span class="learning-icon" aria-hidden="true">✦</span><span class="learning-name">Club de Fans ELI</span><span class="learning-desc" style="color:#673955">Tarjeta, premios y citas</span></button>
 <button class="learning-card beauty-card" onclick="openLearningArea('beauty')"><span class="learning-icon">✿</span><span class="learning-name">Belleza y estética</span><span class="learning-desc">ELI BEAUTY ACADEMY</span><span class="learning-arrow">↗</span></button>
 <button class="learning-card food-card" onclick="openLearningArea('food')"><span class="learning-icon">♨</span><span class="learning-name">Cocina y gastronomía</span><span class="learning-desc">Sabores y técnicas</span><span class="learning-arrow">↗</span></button>
 <button class="learning-card professional-card" onclick="openLearningArea('professional')"><span class="learning-icon">✧</span><span class="learning-name">Academia y cursos</span><span class="learning-desc">Formación profesional</span><span class="learning-arrow">↗</span></button>
@@ -458,7 +458,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <script src="./reservas-estudio.js?v=carnet-simbolos-whatsapp-20261129" defer></script>
 
 <section id="areas" class="view"><div class="page-intro"><span class="eyebrow dark-eyebrow">EL CONOCIMIENTO NO TIENE LÍMITES</span><h1>Explora las áreas de EDDELI</h1><p>Elige una especialidad. Cada área podrá reunir distintas academias, profesores y cursos.</p></div><div class="learning-grid">
-<button type="button" class="learning-card" style="background:#f8dfec;color:#542744;border-color:#dcaac6" onclick="go('club-eli')"><span class="learning-icon" aria-hidden="true">✦</span><span class="learning-name">Club de Fans ELI</span><span class="learning-desc" style="color:#673955">Tarjeta, premios y citas</span></button>
+<button type="button" class="learning-card" style="background:#f8dfec;color:#542744;border-color:#dcaac6" onclick="window.openClubHome ? window.openClubHome() : go('club-eli')"><span class="learning-icon" aria-hidden="true">✦</span><span class="learning-name">Club de Fans ELI</span><span class="learning-desc" style="color:#673955">Tarjeta, premios y citas</span></button>
 <button class="learning-card beauty-card" onclick="openLearningArea('beauty')"><span class="learning-icon">✿</span><span class="learning-name">Belleza y estética</span><span class="learning-desc">ELI BEAUTY ACADEMY</span></button>
 <button class="learning-card food-card" onclick="openLearningArea('food')"><span class="learning-icon">♨</span><span class="learning-name">Cocina y gastronomía</span><span class="learning-desc">Sabores y técnicas</span></button>
 <button class="learning-card professional-card" onclick="openLearningArea('professional')"><span class="learning-icon">✧</span><span class="learning-name">Academia y cursos</span><span class="learning-desc">Formación profesional</span></button>
@@ -493,7 +493,31 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <div class="fan-shell">
 <button type="button" onclick="go('areas')">Volver a las áreas</button>
 <h1 id="club-eli-title">Club de Fans ELI</h1>
-<div id="fan-identify">
+<style>
+#club-eli #fan-public-entry{background:#fffafd;border:1px solid #e8c5d6;padding:1rem;border-radius:15px;margin:.8rem 0}
+#club-eli #fan-public-entry nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,1.4vw,10px)}
+#club-eli #fan-public-entry nav button{min-width:0;min-height:4.25rem;padding:.35rem .15rem;margin:0;background:#fff6fa;border:1px solid #deb7c8;color:#632846;font-size:.85rem;overflow-wrap:anywhere;line-height:1.2}
+#club-eli #fan-public-entry nav button span{display:block;color:#785522;font-size:1.25rem}
+#club-eli.fan-admin-mode #fan-public-entry{display:none!important}
+</style>
+<section id="fan-public-entry" data-build="club-publico-20261203-r2">
+ <h2>¡Bienvenida al Club de Fans ELI!</h2><p>Explora nuestros servicios y reserva sin cuenta.</p>
+ <nav aria-label="Menú del Club de Fans ELI">
+ <button type="button" data-public-club-view="card"><span aria-hidden="true">▦</span>Mi tarjeta</button>
+ <button type="button" data-public-club-view="academy"><span aria-hidden="true">🎓</span>ELI Beauty Academy</button>
+ <button type="button" data-public-club-view="appointment"><span aria-hidden="true">◷</span>Pedir citas</button>
+ <button type="button" data-public-club-view="rewards"><span aria-hidden="true">✦</span>Mis premios</button>
+ <button type="button" data-public-club-view="inspiration"><span aria-hidden="true">❀</span>Inspiración</button>
+ <button type="button" data-public-club-view="entertainment"><span aria-hidden="true">☆</span>Entretenimiento</button>
+ <button type="button" data-public-club-view="offers"><span aria-hidden="true">♕</span>Ofertas VIP</button>
+ <button type="button" data-public-club-view="advice"><span aria-hidden="true">☼</span>Consejos</button>
+ <button type="button" data-public-club-view="community"><span aria-hidden="true">♡</span>Comunidad</button>
+ <button type="button" data-public-club-view="profile"><span aria-hidden="true">◉</span>Mi perfil</button>
+ </nav>
+ <p id="fan-public-entry-message" role="status"></p><div id="fan-public-entry-booking" hidden></div>
+ <small>Acceso público · versión 03.12.2</small>
+</section>
+<div id="fan-identify" hidden>
 <p>Accede con tu código privado de socia o activa tu tarjeta con una invitación.</p>
 <form id="fan-recover">
  <label for="fan-recovery-input">Código privado</label>
@@ -3459,7 +3483,29 @@ if (typeof window.renderLashCurriculum === "function") {
 })();
 </script>
 
-<script defer src="./club-reservas-plantilla.js?v=club-publico-20261203"></script>
-<script defer src="./club-de-fans-eli.js?v=club-publico-20261203"></script>
+<script>
+(()=>{
+ const entry=document.getElementById('fan-public-entry');
+ const booking=document.getElementById('fan-public-entry-booking');
+ const msg=document.getElementById('fan-public-entry-message');
+ entry.addEventListener('click',event=>{
+  const button=event.target.closest('[data-public-club-view]');
+  if(!button)return;
+  if(window.ELIClubNavigate){window.ELIClubNavigate(button.dataset.publicClubView);return;}
+  if(button.dataset.publicClubView!=='appointment'){msg.textContent='Si el menú no termina de cargar, actualiza la página para abrir esta sección.';return;}
+  if(!window.ELIClubBooking){msg.textContent='No se pudo cargar la galería. Comprueba tu conexión y actualiza la página.';return;}
+  entry.querySelector('nav').hidden=true;booking.hidden=false;msg.textContent='';
+  if(booking.childNodes.length)return;
+  const back=document.createElement('button');back.type='button';back.textContent='← Volver al Club';back.onclick=()=>{booking.hidden=true;entry.querySelector('nav').hidden=false;};booking.append(back);
+  window.ELIClubBooking.mount(booking,{isMember:false,registerReservation:async row=>{
+   const response=await fetch('https://zhqgtbbcnycsieqzbpro.supabase.co/rest/v1/rpc/club_public_booking',{method:'POST',headers:{apikey:'sb_publishable_d3KzzBG8sXIz_p9YJ1jR4A_2x6xbKJb','Content-Type':'application/json'},body:JSON.stringify({p_id:row.requestId,p_name:row.name,p_phone:row.phone,p_service:row.categoryId+'|'+row.service,p_date:row.date,p_time:row.hour,p_token:null})});
+   const data=await response.json();if(!response.ok)throw Error(data.message||'No se pudo registrar la cita.');return data;
+  },onJoin:()=>{msg.textContent='ELI: Envía tu carnet al salón para solicitar tu tarjeta.';}});
+ });
+ window.addEventListener('DOMContentLoaded',()=>{if(!window.ELIClubNavigate&&['#club-eli','#citas-club-eli'].includes(location.hash)){window.go?.('club-eli');if(location.hash==='#citas-club-eli')entry.querySelector('[data-public-club-view="appointment"]').click();}});
+})();
+</script>
+<script defer src="./club-reservas-plantilla.js?v=club-publico-20261203-r2"></script>
+<script defer src="./club-de-fans-eli.js?v=club-publico-20261203-r2"></script>
 </body>
 </html>

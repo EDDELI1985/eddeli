@@ -1621,8 +1621,25 @@ function passwordResetEntry(){
  history.replaceState(null,'',location.pathname+location.search);
  return true;
 }
+window.ELIClubNavigate=(view)=>{
+ if(view==='academy'){academyButton.click();return;}
+ publicAccess.hidden=true;member.hidden=false;
+ openMemberView(view,false);
+};
+window.openClubHome=()=>{
+ const result=window.go('club-eli');
+ if(!root.classList.contains('active'))return result;
+ publicReturn=null;publicAccess.hidden=true;member.hidden=false;updatePublicClub();openMemberView('menu',false);
+ return result;
+};
+const fallbackEntry=get('fan-public-entry');
+if(fallbackEntry)fallbackEntry.hidden=true;
+const build=clubText('small','Acceso público · versión 03.12.2');
+build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
+menu.append(build);
+if(location.hash==='#club-eli')window.openClubHome();
 if(location.hash==='#citas-club-eli'){
- window.go('club-eli');openMemberView('appointment',false);
+ window.openClubHome();openMemberView('appointment',false);
 }
 if(!passwordResetEntry()&&!invitationEntry()){
  try{const saved=localStorage.getItem('eddeli.club.card');if(saved)load(saved).catch(error=>say(error.message));}catch{}
