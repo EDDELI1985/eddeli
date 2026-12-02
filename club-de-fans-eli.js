@@ -584,6 +584,8 @@ function openMemberView(name, focus = true) {
  if(!token&&['card','profile','rewards','offers','academy-status','academy'].includes(name)){name='guest-'+(name==='academy-status'?'academy':name);}
  if(name.startsWith('guest-')&&token){name=name.slice(6);if(name==='academy'){academyButton.click();return;}}
  if(name==='guest-profile')updateGuestProfile();
+ if(!views.has(name))return;
+ publicAccess.hidden=true;member.hidden=false;
  if(name==='appointment'&&!publicBooking.firstChild)resetPublicBooking();
  const previous = activeView;
  if(previous==='card'&&name!=='card'){
@@ -594,7 +596,8 @@ function openMemberView(name, focus = true) {
  for (const [key, view] of views) view.hidden = key !== name;
  back.hidden = name === 'menu';
  if (!focus) return;
- const target = name === 'menu' ? (previous==='academy-status'?academyButton:menuButtons.get(previous)) : views.get(name).firstElementChild;
+ const priorMenu=previous.replace(/^guest-/,'');
+ const target = name === 'menu' ? (['academy','academy-status'].includes(priorMenu)?academyButton:menuButtons.get(priorMenu)) : views.get(name).firstElementChild;
  target?.focus({preventScroll:true});
 }
 back.onclick = () => openMemberView('menu');
@@ -1084,6 +1087,7 @@ const accessBack=clubButton('← Volver al Club',()=>{
  publicReturn=null;publicAccess.hidden=true;member.hidden=false;openMemberView('menu',false);say('');
 });
 publicAccess.prepend(accessBack);
+ get('fan-legacy-toggle').onclick=()=>{const legacy=get('fan-legacy-recovery');legacy.hidden=!legacy.hidden;legacy.open=!legacy.hidden;if(!legacy.hidden)recoveryCode.focus({preventScroll:true});};
 const enterMember=clubButton('Ya soy socia · Entrar con mi cuenta',()=>openPublicAccess('card'));
 welcome.append(enterMember);
 let latestGuestBooking=null;
@@ -1093,18 +1097,25 @@ guestContinue.hidden=true;
 const guestProfileInfo=clubText('p','Para obtener tu tarjeta, primero solicita una cita. Tu perfil personal solo se crea con tu autorización; nunca necesitas un código para explorar el Club.');
 const guestProfileRequest=clubText('p','');
 const guestProfileActions=document.createElement('div');
+ const guestRequestLink=clubText('a','Solicitar mi tarjeta al equipo por WhatsApp');
+ guestRequestLink.target='_blank';guestRequestLink.rel='noopener noreferrer';guestRequestLink.hidden=true;
+ guestRequestLink.style.cssText='display:block;margin:.6rem 0;text-decoration:underline;font-weight:700;color:#74284e';
+ guestProfileActions.append(guestRequestLink);
 function updateGuestProfile(){
  const hasBooking=Boolean(latestGuestBooking);
  guestContinue.hidden=!hasBooking;
  guestBookingNotice.textContent=hasBooking?'Tu solicitud de cita está registrada.':'Todavía no has solicitado una cita en esta visita.';
- guestProfileRequest.textContent=hasBooking?'Desde tu carnet, envía tu solicitud al salón y pide la activación de tu tarjeta. La activación automática aún no está disponible.':'Entra en Pedir citas para elegir tu servicio con un 5 % de descuento.';
+ guestProfileRequest.textContent=hasBooking?'Puedes solicitar tu tarjeta directamente al equipo, sin introducir un código. La tarjeta estará pendiente de activación hasta que el equipo confirme tu alta.':'Entra en Pedir citas para elegir tu servicio con un 5 % de descuento.';
+ guestRequestLink.hidden=!hasBooking;
+ if(hasBooking)guestRequestLink.href='https://wa.me/393509537237?text='+encodeURIComponent('Hola, ELI BEAUTY STUDIO. He solicitado una cita desde EDDELI (referencia '+latestGuestBooking.code+'). Quiero obtener mi tarjeta del Club de Fans ELI y completar mi perfil.');
+ else guestRequestLink.removeAttribute('href');
 }
 function newGuestView(id,title,description,extras=[]){
  const page=document.createElement('section');page.hidden=true;
  const heading=clubText('h3',title);heading.tabIndex=-1;
  page.append(heading,clubText('p',description),...extras,
-  clubButton('Pedir citas · 5 % de descuento',()=>openMemberView('appointment')),
-  clubButton('Ya soy socia · Entrar',()=>openPublicAccess(id)));
+  clubButton('Pedir citas · 5 % de descuento',()=>openMemberView('appointment')));
+ if(['card','profile','rewards'].includes(id))page.append(clubButton('Ya tengo tarjeta · Entrar con mi cuenta',()=>openPublicAccess(id)));
  views.set('guest-'+id,page);member.append(page);
  return page;
 }
@@ -1116,7 +1127,7 @@ for(const [count,description] of Object.entries(milestones))rewardInfo.append(cl
 newGuestView('rewards','Mis premios','Descubre los beneficios del Club. Los premios personales se consultan desde una tarjeta activa.',[rewardInfo,clubButton('Quiero mi tarjeta',()=>openMemberView('profile'))]);
 newGuestView('offers','Ofertas VIP','Todas las clientas reciben un 5 % de descuento al solicitar su cita online. Los beneficios adicionales son exclusivos de las socias con tarjeta activa.',[clubButton('Conocer los premios',()=>openMemberView('rewards'))]);
 newGuestView('profile','Mi perfil','Tus datos personales y tu foto son privados. No necesitas un código para solicitar una cita.',[guestProfileInfo,guestBookingNotice,guestProfileRequest,guestContinue,guestProfileActions]);
-newGuestView('academy','ELI Beauty Academy','Conoce el curso Especialista en Extensiones de Pestañas: higiene, herramientas, adhesivos, técnica clásica, diseño, volumen, mantenimiento y evaluación. El acceso al contenido del curso requiere una inscripción aprobada.',[clubButton('Ver información de la Academia',()=>window.go('areas')),clubButton('Ya soy estudiante · Entrar',()=>window.go('login-alumno'))]);
+newGuestView('academy','ELI Beauty Academy','Conoce el curso Especialista en Extensiones de Pestañas: higiene, herramientas, adhesivos, técnica clásica, diseño, volumen, mantenimiento y evaluación. El acceso al contenido del curso requiere una inscripción aprobada.',[clubButton('Solicitar información del curso',()=>window.open('https://wa.me/393509537237?text='+encodeURIComponent('Hola, me interesa el curso de Extensiones de Pestañas de ELI Beauty Academy.'),'_blank','noopener,noreferrer')),clubButton('Ya soy estudiante · Entrar',()=>window.go('login-alumno'))]);
 function updatePublicClub(){
  const signed=Boolean(token&&card);
  loyalty.hidden=!signed;
@@ -1132,7 +1143,8 @@ function openPublicAccess(next){
  member.hidden=true;publicAccess.hidden=false;
  say('Acceso privado para socias actuales. Las nuevas clientas pueden explorar el Club y pedir citas sin código.');
  const login=get('fan-password-access');if(login){login.open=true;publicAccess.insertBefore(login,get('fan-legacy-recovery'));}
- const legacy=get('fan-legacy-recovery');if(legacy)legacy.open=false;
+ const legacy=get('fan-legacy-recovery');if(legacy){legacy.open=false;legacy.hidden=true;}
+ const invite=get('fan-legacy-invite');if(invite){invite.open=false;invite.hidden=true;}
  accessBack.focus({preventScroll:true});
 }
 function resetPublicBooking(){
@@ -1145,7 +1157,8 @@ function resetPublicBooking(){
    p_id:row.requestId,p_name:row.name,p_phone:row.phone,
    p_service:row.categoryId+'|'+row.service,p_date:row.date,p_time:row.hour,p_token:token||null
   }),
-  onJoin:row=>{latestGuestBooking={code:row.code};openMemberView('profile');say('ELI: Tu cita ya está registrada. Tu tarjeta todavía no está activada. Vuelve al carnet para contactar con el equipo.');}
+  onRegistered:row=>{if(!token)latestGuestBooking={code:row.code};},
+  onJoin:row=>{latestGuestBooking={code:row.code};openMemberView('profile');say('ELI: Tu cita está registrada. Puedes solicitar tu tarjeta al equipo sin escribir un código.');}
  });
 }
 publicAccess.hidden=true;member.hidden=false;updatePublicClub();
@@ -1374,7 +1387,7 @@ function installClubHelp(){
   services:'En el panel público del Club, abre Pedir citas para ver las fotos, tratamientos y precios.',
   rewards:'Ganas acceso anticipado a turnos con 1 sello, un detalle con 3, un 5 % de descuento con 6 y una decoración especial en dos uñas con 9.',
   appointment:'Entra al Club y pulsa Pedir citas; no necesitas tarjeta. Elige un tratamiento, fecha y hora. Guarda tu carnet y toca Enviar cita por WhatsApp. El salón confirma el turno.',
-  card:'Entra en Mi tarjeta para conocer los beneficios sin código. Si ya eres socia, accede con tu número y contraseña o recupera tu tarjeta anterior. Si eres nueva, pide una cita y solicita tu tarjeta desde el carnet.',
+  card:'Entra en Mi tarjeta para conocer los beneficios sin código. Si ya eres socia, accede con tu número y contraseña. Solo si necesitas recuperar una tarjeta antigua tendrás la opción de utilizar tu código previo. Si eres nueva, pide una cita y solicita tu tarjeta desde el carnet.',
   restricted:'Puedo orientarte dentro de EDDELI. Para recuperar tu acceso, usa la opción oficial de tu cuenta o contacta al equipo.'
  };
  const academy=['Academia','Abre Academia para ver las etapas de ELI Beauty Academy. Los módulos se desbloquean según tu progreso.'];
@@ -1643,7 +1656,7 @@ async function showOwnerMember(member,opener,notice=''){
 function invitationEntry(){
  const hash=location.hash.match(/^#inscripcion-club=([0-9a-f-]{36})$/i);
  if(!hash||typeof window.go!=='function')return false;
- window.go('club-eli');openPublicAccess('card');get('fan-join').parentElement.open=true;
+ window.go('club-eli');openPublicAccess('card');get('fan-join').parentElement.hidden=false;get('fan-join').parentElement.open=true;
  get('fan-join').elements.invite.value=hash[1];history.replaceState(null,'',location.pathname+location.search);return true;
 }
 function passwordResetEntry(){
@@ -1669,7 +1682,7 @@ window.openClubHome=()=>{
 };
 const fallbackEntry=get('fan-public-entry');
 if(fallbackEntry)fallbackEntry.hidden=true;
-const build=clubText('small','Acceso público · versión 03.12.3');
+const build=clubText('small','Acceso público · versión 03.12.4');
 build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
 menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
