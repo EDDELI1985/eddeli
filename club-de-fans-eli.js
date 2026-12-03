@@ -1436,20 +1436,29 @@ function installClubHelp(){
 #fan-eli-help input{display:block;box-sizing:border-box;width:100%;padding:8px;margin-top:4px;border:1px solid #b887a2;border-radius:8px;font:inherit;background:white;color:#51263e}
 #fan-eli-answer{display:grid;gap:7px;max-height:210px;overflow:auto}
 #fan-eli-answer p{max-width:92%;box-sizing:border-box;margin:0;padding:8px 10px;border-radius:12px;background:white;overflow-wrap:anywhere}
-#fan-eli-answer p[data-speaker="Tú"]{justify-self:end;background:#f1d9e6}
-#fan-eli-answer strong{display:block;font-size:.78rem}
-</style><button class="eli-orb" type="button" aria-label="Pregúntale a ELI" title="Pregúntale a ELI" aria-expanded="false" aria-controls="fan-eli-help">e</button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. ¿Qué gano con seis sellos?" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
+#fan-eli-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+#fan-eli-answer button{display:block;margin-top:.5rem}
+</style><button class="eli-orb" type="button" aria-label="Pregúntale a ELI" title="Pregúntale a ELI" aria-expanded="false" aria-controls="fan-eli-help">e</button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
  document.body.append(entry);
  const toggle=entry.querySelector('.eli-orb');
  const panel=entry.querySelector('#fan-eli-help');
  const greeting=panel.querySelector('#fan-eli-greeting');
+ const actions=panel.querySelector('#fan-eli-actions');
  const answer=panel.querySelector('#fan-eli-answer');
  const form=panel.querySelector('form');
  const close=panel.querySelector('[data-close]');
+ let conversation=0;
  function setOpen(open){
   panel.hidden=!open;
   toggle.setAttribute('aria-expanded',String(open));
-  if(!open){if(listening)recognition.abort();toggle.focus();return;}
+  if(!open){
+   conversation++;
+   if(listening)recognition.abort();
+   answer.replaceChildren();
+   form.reset();
+   toggle.focus();
+   return;
+  }
   refreshContext();
   form.reset();
   close.focus();
@@ -1464,7 +1473,7 @@ function installClubHelp(){
   rewards:'Ganas acceso anticipado a turnos con 1 sello, un detalle con 3, un 5 % de descuento con 6 y una decoración especial en dos uñas con 9.',
   appointment:'Entra al Club y pulsa Pedir citas; no necesitas tarjeta. Elige un tratamiento, fecha y hora. Guarda tu carnet y toca Enviar cita por WhatsApp. El salón confirma el turno.',
   card:'Entra en Mi tarjeta para conocer los beneficios sin código. Si ya eres socia, accede con tu número y contraseña. Solo si necesitas recuperar una tarjeta antigua tendrás la opción de utilizar tu código previo. Si eres nueva, pide una cita y completa Mi perfil para activar tu tarjeta.',
-  restricted:'Puedo orientarte dentro de EDDELI. Para recuperar tu acceso, usa la opción oficial de tu cuenta o contacta al equipo.'
+  restricted:'Para proteger tus datos, consulta tu información personal en Mi perfil o utiliza el formulario oficial de acceso.'
  };
  const academy=['Academia','Abre Academia para ver las etapas de ELI Beauty Academy. Los módulos se desbloquean según tu progreso.'];
  const access=['Acceso y registro','Si eres estudiante, entra con tu cuenta aprobada. Si todavía no tienes cuenta, usa Solicitar registro desde Acceso.'];
@@ -1489,26 +1498,47 @@ function installClubHelp(){
   notificaciones:['Notificaciones','Aquí puedes consultar tus avisos de EDDELI.'],
   perfil:['Mi perfil','Aquí puedes revisar tu cuenta y la información disponible para tu perfil.']
  };
- const questionTopics=[
-  [/\b(cocina|gastronomia|recetas)\b/,'cocina'],
-  [/\b(biblioteca|materiales de estudio)\b/,'biblioteca'],
-  [/\b(notificaciones?|avisos?)\b/,'notificaciones'],
-  [/\b(registr\w*|matricul\w*|iniciar sesion)\b/,'acceso'],
-  [/\b(certificados?|acreditaciones?)\b/,'admin-certificados'],
-  [/\b(academia|etapas?|lecciones?|modulos?|estudiar)\b/,'academia'],
-  [/\b(cursos?|formacion|progreso)\b/,'cursos'],
-  [/\b(perfil|cuenta)\b/,'perfil']
+ const catalogTopics=[
+  [/\b(belleza|estetica|pestanas)\b/,'beauty'],
+  [/\b(cocina|gastronomia|recetas)\b/,'food'],
+  [/\b(salud|bienestar)\b/,'health'],
+  [/\b(tecnologia|informatica|innovacion|digital)\b/,'technology'],
+  [/\b(arte|creatividad|fotografia|diseno)\b/,'art'],
+  [/\b(idiomas?|ingles|italiano|frances)\b/,'languages'],
+  [/\b(negocios|emprendimiento|desarrollo personal|productividad|liderazgo)\b/,'business'],
+  [/\b(formacion profesional|academias)\b/,'professional'],
+  [/\b(nuevas areas|mas areas)\b/,'more']
  ];
- function addMessage(speaker,message){
-  const row=document.createElement('p');
-  row.dataset.speaker=speaker;
-  const author=document.createElement('strong');
-  author.textContent=speaker;
-  row.append(author,document.createTextNode(message));answer.append(row);
-  if(answer.children.length>20)answer.firstElementChild.remove();
+ const adminTopics=[
+  [/\b(socias?|invitaciones|pagos?|visitas?)\b|\bcitas? del club\b/,'club'],
+  [/\b(alumn[oa]s?|estudiantes?|inscripciones?|matriculas?|solicitudes?)\b/,'admin-alumnos'],
+  [/\b(examen(?:es)?|evaluaciones?|preguntas)\b/,'admin-examenes'],
+  [/\b(certificados?|acreditaciones?)\b/,'admin-certificados'],
+  [/\b(cursos?|modulos?|lecciones?)\b/,'admin-cursos'],
+  [/\b(ajustes|configuracion)\b/,'admin-config']
+ ];
+ const openPage=(page,label,allowed)=>[label,()=>window.go(page),allowed];
+ function clubAction(label,view){
+  return [label,()=>{window.openClubHome();window.ELIClubNavigate(view);}];
+ }
+ function actionButton([label,activate,allowed]){
+  return clubButton(label,()=>{
+   if(allowed&&!allowed()){
+    syncSession();
+    respond('Vuelve a entrar con la cuenta autorizada para abrir esta sección.');
+    return;
+   }
+   setOpen(false);
+   activate();
+  });
+ }
+ function respond(message,action){
+  const row=clubText('p',message);
+  if(action)row.append(actionButton(action));
+  answer.append(row);
+  if(answer.children.length>12)answer.firstElementChild.remove();
   answer.scrollTop=answer.scrollHeight;
  }
- function respond(message){addMessage('ELI',message);}
  function normalize(value){return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
  function locationContext(){
   const page=document.querySelector('main.content > .view.active')?.id||'inicio';
@@ -1516,35 +1546,157 @@ function installClubHelp(){
   const heading=page==='areas'&&detail&&!detail.hidden?detail.querySelector('h2')?.textContent:null;
   return heading?[page,heading,'Esta área está en preparación. Puedes volver a la cuadrícula para explorar las áreas disponibles.']:[page,...(contexts[page]||contexts.inicio)];
  }
- let previousContext='';
- function verifiedEddeliAdmin(){
-  if(typeof currentUser==='undefined'||typeof currentProfile==='undefined')return false;
-  return Boolean(currentUser?.email_confirmed_at&&currentProfile?.id===currentUser.id&&currentProfile.role==='admin'&&currentProfile.approval_status==='approved');
+ function accountRole(){
+  if(typeof currentUser==='undefined'||typeof currentProfile==='undefined')return '';
+  if(!currentUser?.email_confirmed_at||currentProfile?.id!==currentUser.id||currentProfile.approval_status!=='approved')return '';
+  return currentProfile.role;
  }
+ const verifiedEddeliAdmin=()=>accountRole()==='admin';
+ const verifiedStudent=()=>accountRole()==='student';
+ const privateSession=()=>({
+  user:typeof currentUser==='undefined'?null:currentUser?.id,
+  role:accountRole(),
+  member:token
+ });
+ let lastSession=privateSession();
+ function sameSession(snapshot){
+  const now=privateSession();
+  return now.user===snapshot.user&&now.role===snapshot.role&&now.member===snapshot.member;
+ }
+ function syncSession(){
+  if(!sameSession(lastSession)){
+   answer.replaceChildren();
+   form.reset();
+   lastSession=privateSession();
+  }
+ }
+ const exploreAction=openPage('areas','Explorar áreas');
+ const registerAction=clubAction('Registro del curso','academy');
+ const bookingAction=clubAction('Pedir cita','appointment');
+ const trainingAction=openPage('estudiante','Abrir Mi formación',verifiedStudent);
+ const libraryAction=openPage('biblioteca','Abrir Biblioteca',()=>Boolean(accountRole()));
+ const signInAction=openPage('login-alumno','Acceder a EDDELI');
+ const adminAction=openPage('admin','Abrir Administración',verifiedEddeliAdmin);
  function refreshContext(){
-  const [page,area,hint]=locationContext();
-  const profile=typeof currentUser!=='undefined'&&currentUser&&typeof currentProfile!=='undefined'?currentProfile:null;
-  const name=(profile?.full_name||(page==='club-eli'?card?.name:'')||'').trim().split(/\s+/)[0];
-  greeting.textContent=name?'Hola, '+name+'. ¿En qué te puedo ayudar?':'Hola, soy ELI. ¿En qué te puedo ayudar?';
-  const admin=verifiedEddeliAdmin();
-  panel.querySelector('#fan-eli-context').textContent=(admin?'Sesión de administración de EDDELI · ':'')+'Estás en '+area+'.';
-  const contextKey=page+'|'+area+'|'+name+'|'+admin;
-  if(contextKey===previousContext)return;
-  previousContext=contextKey;
-
+  syncSession();
+  const [,area]=locationContext();
+  greeting.textContent='Hola, soy ELI. ¿En qué te puedo ayudar?';
+  panel.querySelector('#fan-eli-context').textContent='Estás en '+area+'.';
+  const shortcuts=[exploreAction,bookingAction,verifiedStudent()?trainingAction:registerAction];
+  if(verifiedEddeliAdmin())shortcuts.push(adminAction);
+  actions.replaceChildren(...shortcuts.map(actionButton));
  }
  const main=root.parentElement;
  const observer=new MutationObserver(()=>{if(!panel.hidden)refreshContext();});
  for(const view of main.querySelectorAll(':scope > .view'))observer.observe(view,{attributes:true,attributeFilter:['class','hidden']});
  const areaDetail=document.getElementById('area-detail');
  if(areaDetail)observer.observe(areaDetail,{attributes:true,attributeFilter:['hidden'],childList:true});
+ observer.observe(get('fan-signout'),{attributes:true,attributeFilter:['hidden']});
+ if(typeof supabaseClient!=='undefined'){
+  supabaseClient.auth.onAuthStateChange(()=>{if(!panel.hidden)queueMicrotask(refreshContext);});
+ }
+ function answerArea(key){
+  const area=typeof learningAreas==='undefined'?null:learningAreas[key];
+  if(!area)return false;
+  if(key==='beauty'){
+   respond(area.description,accountRole()?openPage('academia','Abrir Academia',()=>Boolean(accountRole())):registerAction);
+   return true;
+  }
+  if(key==='food'&&verifiedEddeliAdmin()){
+   respond('Puedes abrir el curso de Cocina desde tu sesión de administración.',
+    ['Abrir Cocina',()=>window.openLearningArea('food'),verifiedEddeliAdmin]);
+   return true;
+  }
+  respond(area.name+' · '+area.status+'. '+area.description,['Ver esta área',()=>{
+   if(window.go('areas'))window.openLearningArea(key);
+  }]);
+  return true;
+ }
+ function answerAdmin(question){
+  if(!verifiedEddeliAdmin()){
+   respond('Para gestionar EDDELI, abre una sesión de administración autorizada.',signInAction);
+   return;
+  }
+  const route=adminTopics.find(([pattern])=>pattern.test(question))?.[1];
+  if(route==='club'){
+   respond('Abre la gestión del Club para verificar reservas, confirmar pagos o consultar solicitudes.',
+    ['Administrar el Club',()=>window.openClubAdministration(),verifiedEddeliAdmin]);
+   return;
+  }
+  if(route){
+   respond(contexts[route][1],openPage(route,'Abrir '+contexts[route][0].toLowerCase(),verifiedEddeliAdmin));
+   return;
+  }
+  respond('Desde Administración puedes gestionar la Academia, Cocina y el Club.',adminAction);
+ }
+ async function answerStamps(){
+  const sessionAtRequest=privateSession();
+  if(!sessionAtRequest.member){
+   respond('Abre tu tarjeta para consultar tus sellos y el próximo beneficio.',clubAction('Abrir Mi tarjeta','card'));
+   return;
+  }
+  const conversationAtRequest=conversation;
+  try{
+   const current=await rpc('card',{p_token:sessionAtRequest.member});
+   if(!panel.hidden&&conversationAtRequest===conversation&&sameSession(sessionAtRequest)){
+    respond(current?eliStampProgress(current):'Vuelve a entrar en tu tarjeta para consultar el progreso.');
+   }
+  }catch{
+   if(!panel.hidden&&conversationAtRequest===conversation&&sameSession(sessionAtRequest))respond('No pude consultar tus sellos. Intenta de nuevo.');
+  }
+ }
+ async function answerOwnStudies(){
+  if(!verifiedStudent()){
+   respond('Entra con tu cuenta de estudiante para consultar tu progreso.',signInAction);
+   return;
+  }
+  const sessionAtRequest=privateSession();
+  const conversationAtRequest=conversation;
+  const stillOpen=()=>!panel.hidden&&conversationAtRequest===conversation&&sameSession(sessionAtRequest);
+  try{
+   const [modules,progress]=await Promise.all([
+    supabaseClient.from('academy_modules').select('id').eq('published',true),
+    supabaseClient.from('module_progress').select('module_id').eq('student_id',sessionAtRequest.user).eq('completed',true)
+   ]);
+   if(!stillOpen())return;
+   if(modules.error||progress.error)throw Error();
+   const completed=new Set(progress.data.map(step=>step.module_id));
+   const total=modules.data.length;
+   const done=modules.data.filter(step=>completed.has(step.id)).length;
+   respond(total?done+' de '+total+' etapas aprobadas.':'El progreso de tus etapas todavía no está disponible.',trainingAction);
+  }catch{
+   if(stillOpen())respond('No pude consultar tu progreso. Puedes volver a intentarlo.',trainingAction);
+  }
+ }
+ async function answerOwnRegistration(){
+  const sessionAtRequest=privateSession();
+  if(!sessionAtRequest.member){
+   respond('Puedes enviar una solicitud o consultar tu cuenta desde el registro del curso.',registerAction);
+   return;
+  }
+  const conversationAtRequest=conversation;
+  const stillOpen=()=>!panel.hidden&&conversationAtRequest===conversation&&sameSession(sessionAtRequest);
+  try{
+   const state=await getAcademyRegistrationStatus(sessionAtRequest.member);
+   if(!stillOpen())return;
+   respond({
+    not_registered:'Todavía no tienes una solicitud registrada para el curso.',
+    confirm_email:'Tu solicitud está pendiente de confirmar tu correo desde el enlace del registro.',
+    pending:'Tu solicitud está pendiente de que la administración la revise.',
+    approved:'Tu solicitud fue aprobada. Puedes acceder a la Academia con tu cuenta de estudiante.'
+   }[state],registerAction);
+  }catch{
+   if(stillOpen())respond('No pude consultar el estado de tu inscripción. Puedes revisarlo desde el curso.',registerAction);
+  }
+ }
  const voice=panel.querySelector('[data-eli-voice]');
  const voiceStatus=panel.querySelector('[data-eli-voice-status]');
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- const recognition=Recognition?new Recognition():null;
+ const recognition=Recognition&&'processLocally' in Recognition.prototype?new Recognition():null;
  let listening=false;
  if(!recognition){voice.hidden=true;voiceStatus.textContent='Puedes escribir tu pregunta en este navegador.';}
  else{
+  recognition.processLocally=true;
   recognition.lang='es-ES';
   recognition.interimResults=false;
   function showListening(active){
@@ -1571,50 +1723,69 @@ function installClubHelp(){
  form.onsubmit=event=>{
   event.preventDefault();
   const input=form.elements.question;
-  const typed=input.value.trim();
-  if(!typed)return;
-  const question=typed.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const privateQuestion=/\b(contrasenas?|claves?|pin|codigos?)\b/.test(question);
+  const question=normalize(input.value.trim());
+  if(!question)return;
+  syncSession();
   input.value='';voiceStatus.textContent='';
-  addMessage('Tú',privateQuestion?'Consulta sobre acceso':typed);
-  if(/\b(contrasenas?|claves?|pin|codigos?)\b/.test(question)){respond(replies.restricted);return;}
-  const [page,area,hint]=locationContext();
-  if(/\b(administrador(?:a|es)?|administracion|administrar|gestionar|mis permisos)\b/.test(question)){
-   if(!verifiedEddeliAdmin()){respond('Para acceder a Administración, inicia sesión con una cuenta administrativa aprobada de EDDELI.');return;}
-   respond(page.startsWith('admin')?'Tu sesión de administración de EDDELI está activa. '+hint:'Tu sesión de administración de EDDELI está activa. Abre Administración para gestionar alumnos, cursos, exámenes y certificados, o para acceder a Cocina y al Club de Fans ELI.');return;
+  if(/\b(contrasenas?|claves?|pin|tokens?|credenciales?|datos privados?|correos?|telefonos?|direcciones?)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ .-]?){7,}/.test(question)){
+   respond(replies.restricted,openPage('perfil','Abrir Mi perfil'));
+   return;
+  }
+  const [page,,hint]=locationContext();
+  const management=/\b(administr\w*|gestion\w*|aprob\w*|rechaz\w*|bloqu\w*|borr\w*|elimin\w*|emitir|expedir|edit\w*|modific\w*|confirmar pago|registrar pago)\b/;
+  if(management.test(question)||page.startsWith('admin')&&adminTopics.some(([pattern])=>pattern.test(question))){
+   if(/\b(cocina|gastronomia)\b/.test(question)&&answerArea('food'))return;
+   answerAdmin(question);return;
   }
   if(/\b(ayuda|donde estoy|que puedo hacer)\b/.test(question)){respond(hint);return;}
-  const areaMatch=Object.values(typeof learningAreas==='undefined'?{}:learningAreas).find(item=>normalize(item.name).length>8&&question.includes(normalize(item.name)));
-  if(areaMatch&&areaMatch.status!=='Disponible'&&!/\bcocina\b/.test(question)){respond(areaMatch.description+' Esta área está en preparación.');return;}
-  const routed=questionTopics.find(([pattern])=>pattern.test(question));
-  if(routed&&!/\b(club|sellos?|premios?|citas?)\b/.test(question)){
-   const key=routed[1];
-   respond(key==='admin-certificados'&& !page.startsWith('admin')?'Consulta tus certificados desde Mi perfil.':contexts[key][1]);return;
+  if(/\b(qr|escanear|escaneo)\b/.test(question)){
+   respond('Escanea el QR del salón después de que confirmen el pago. Si has iniciado sesión, EDDELI puede acreditar el sello de esa visita.',clubAction('Abrir Mi tarjeta','card'));return;
   }
-  if(/\b(precios?|cuesta|coste)\b/.test(question)){
-   const service=[...prices.entries()].find(([key])=>question.includes(normalize(key.split('|')[1])));
-   if(service){respond(service[0].split('|')[1]+': '+service[1].toFixed(2)+' CUP. Con el 5 % de descuento por reserva, el total es '+(service[1]*.95).toFixed(2)+' CUP.');return;}
-  }
-  if(/\b(sellos?|premios?|descuento|gano)\b/.test(question)){
+  if(/\b(sellos?|premios?|beneficios?|descuento|gano)\b/.test(question)){
    if(/\b(cuantos?|falt\w*|proxim\w*|mis sellos|mi tarjeta)\b/.test(question)&&/\bsellos?\b/.test(question)){
-    const access=token;
-    if(!access){respond('Entra en tu tarjeta y podré decirte cuántos sellos llevas y qué te falta.');return;}
-    rpc('card',{p_token:access}).then(current=>{
-     if(access===token)respond(current?eliStampProgress(current):'Vuelve a entrar en tu tarjeta para consultar tu progreso.');
-    }).catch(()=>{if(access===token)respond('No pude consultar tu progreso. Intenta de nuevo.');});
-    return;
+    void answerStamps();return;
    }
    const match=question.match(/\b(1|3|6|9|uno|un|tres|seis|nueve)\s+sellos?\b/);
    const count=match&&({uno:1,un:1,tres:3,seis:6,nueve:9}[match[1]]||Number(match[1]));
-   respond(count?'Con '+count+(count===1?' sello desbloqueas ':' sellos desbloqueas ')+milestones[count]+'.':replies.rewards);
+   respond(count?'Con '+count+(count===1?' sello desbloqueas ':' sellos desbloqueas ')+milestones[count]+'.':replies.rewards,clubAction('Ver premios','rewards'));
    return;
   }
-  if(/\b(qr|escanear|escaneo)\b/.test(question)){respond('Después de pagar, pide al salón que confirme tu cita y escanea su QR con tu teléfono. Entra en tu tarjeta para desbloquear el sello.');return;}
-  if(/\b(correo|avisos?)\b/.test(question)&&page==='club-eli'){respond('Por ahora puedes consultar tus sellos y tu próximo beneficio desde Mi tarjeta.');return;}
-  if(/\b(citas?|turnos?|reserv\w*)\b/.test(question)){respond(replies.appointment);return;}
-  if(/\b(precios?|servicios?|cuesta|coste)\b/.test(question)){respond(replies.services);return;}
-  if(/\b(tarjetas?|acceso|invitacion|activar)\b/.test(question)){respond(replies.card);return;}
-  respond('No tengo una respuesta confirmada para esa pregunta. '+hint);
+  if(/\b(precios?|cuesta|coste)\b/.test(question)){
+   const service=[...prices.entries()].find(([key])=>question.includes(normalize(key.split('|')[1])));
+   if(service){
+    respond(service[0].split('|')[1]+': '+service[1].toFixed(2)+' CUP. Con el 5 % de descuento por reserva, el total es '+(service[1]*.95).toFixed(2)+' CUP.',bookingAction);return;
+   }
+  }
+  if(/\b(citas?|turnos?|reserv\w*|servicios?|precios?)\b/.test(question)){respond(replies.appointment,bookingAction);return;}
+  if(/\b(tarjetas?|socia|invitacion)\b/.test(question)){respond(replies.card,clubAction('Abrir Mi tarjeta','card'));return;}
+  if(/\b(club|mis premios)\b/.test(question)){respond(contexts['club-eli'][1],['Abrir Club de Fans ELI',()=>window.openClubHome()]);return;}
+  if(/\b(estado|como va|pendiente)\b/.test(question)&&/\b(inscripcion|registro|matricula|solicitud)\b/.test(question)){
+   void answerOwnRegistration();return;
+  }
+  if(/\b(matricul\w*|inscrib\w*|inscripcion|registr\w*)\b/.test(question)){
+   respond('Abre el registro del curso. La administración revisará tu solicitud.',registerAction);return;
+  }
+  if(/\b(certificados?|acreditaciones?)\b/.test(question)){
+   respond('Tus certificados se consultan desde el perfil de estudiante.',verifiedStudent()?openPage('perfil','Ver mis certificados',verifiedStudent):signInAction);return;
+  }
+  if(/\b(mi progreso|cuantas etapas|cuantos modulos)\b/.test(question)){void answerOwnStudies();return;}
+  if(/\b(examen(?:es)?|evaluaciones?|calificaciones?|progreso|mi formacion|mis cursos|continuar)\b/.test(question)){
+   respond('En Mi formación encontrarás el siguiente paso de tu curso, tu progreso y tus exámenes.',verifiedStudent()?trainingAction:signInAction);return;
+  }
+  if(/\b(biblioteca|materiales de estudio)\b/.test(question)){
+   respond('La Biblioteca tiene recursos de tu academia.',accountRole()?libraryAction:signInAction);return;
+  }
+  if(/\b(notificaciones?|avisos?)\b/.test(question)){
+   respond('Consulta los avisos de EDDELI.',openPage('notificaciones','Abrir Notificaciones'));return;
+  }
+  if(/\b(perfil|mi cuenta)\b/.test(question)){
+   respond('Puedes consultar y actualizar tu perfil en su pantalla privada.',page==='club-eli'?clubAction('Abrir Mi perfil del Club','profile'):openPage('perfil','Abrir Mi perfil'));return;
+  }
+  if(/\b(acceso|entrar|iniciar sesion)\b/.test(question)){respond(access[1],signInAction);return;}
+  const area=catalogTopics.find(([pattern])=>pattern.test(question))?.[1];
+  if(area&&answerArea(area))return;
+  if(/\b(academia|estudiar|cursos?|modulos?|lecciones?)\b/.test(question)){answerArea('beauty');return;}
+  respond('Puedo ayudarte a encontrar una función de EDDELI. '+hint,exploreAction);
  };
 }
 installClubHelp();
@@ -1768,7 +1939,7 @@ window.openClubHome=()=>{
 };
 const fallbackEntry=get('fan-public-entry');
 if(fallbackEntry)fallbackEntry.hidden=true;
-const build=clubText('small','Acceso público · versión 03.12.6');
+const build=clubText('small','Acceso público · versión 03.12.7');
 build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
 menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
