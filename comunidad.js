@@ -36,18 +36,19 @@
   const videoLimit = 20 * 1024 * 1024;
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
-  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'editar-perfil', 'moderacion', 'normas'];
-  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules'];
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'editar-perfil', 'moderacion', 'normas'];
+  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry'];
   const urls = new Set();
 
   let account;
   let profile;
   let moderator = false;
-  let creating = true;
   let pageVersion = 0;
   let sessionVersion = 0;
   let pageOffset = 0;
   let connected = false;
+  let connecting;
+  let sessionFailed = false;
   const following = new Set();
 
   function result(response) {
@@ -79,9 +80,9 @@
     const details = String(error?.message ?? '');
     if (/correo|foto|imagen|video|nombre visible|selecciona/i.test(details) && error instanceof Error) return details;
     if (error?.code === '23505') return 'Esta acción ya está registrada.';
-    if (error?.code === 'invalid_credentials') return 'Verifica el correo y la contraseña.';
+    if (error?.code === 'invalid_credentials') return 'Revisa el correo y la contraseña que usaste al crear tu perfil de Comunidad.';
     if (error?.code === 'email_not_confirmed') return 'Si tu registro anterior quedó pendiente, usa «Crear perfil» para activarlo en la Comunidad.';
-    if (error?.code === 'account_exists') return 'Ya existe un perfil de la Comunidad con ese correo. Pulsa «Ya tengo cuenta» para entrar.';
+    if (error?.code === 'account_exists') return 'Ya existe un perfil de la Comunidad con ese correo. Entra con la contraseña que elegiste.';
     if (error?.code === 'signup_limit' || error?.status === 429) return 'Hay demasiados intentos. Espera un poco y vuelve a intentarlo.';
     if (error?.code === 'weak_password') return 'Elige una contraseña distinta con al menos ocho caracteres.';
     if (error?.code === 'invalid_profile') return 'Revisa tu nombre, apellidos, correo y contraseña.';
@@ -741,7 +742,7 @@
   }
 
   async function render() {
-    if (!connected && location.hash !== '#normas') return;
+    if (!connected && !sessionFailed && location.hash !== '#normas') return;
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
@@ -762,9 +763,18 @@
         show('rules');
         return;
       }
-      if (!account && ['perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+      if (sessionFailed && ['perfil', 'crear-perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+        show('session-retry');
+        return;
+      }
+      if (!account && ['perfil', 'crear-perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+        setCreating(page === 'crear-perfil');
         show('access');
         if (page === 'perfil') void showCardPhoto(get('card-photo-access'), version);
+        return;
+      }
+      if (page === 'crear-perfil') {
+        location.hash = 'perfil';
         return;
       }
       if (page === 'editar-perfil' || (!profile && ['perfil', 'publicar', 'siguiendo'].includes(page))) {
@@ -845,15 +855,37 @@
     }
   }
 
-  async function connect(session) {
+  function connect(session) {
     const next = session?.user ?? null;
-    if (connected && next?.id === account?.id) return;
+    const userId = next?.id ?? null;
+    if (connecting?.userId === userId) return connecting.promise;
+    if (connected && userId === (account?.id ?? null)) return Promise.resolve();
     const version = ++sessionVersion;
+    connected = false;
+    sessionFailed = false;
+    const promise = loadSession(next, version).catch(async () => {
+      if (version !== sessionVersion) return;
+      sessionFailed = true;
+      account = null;
+      profile = null;
+      moderator = false;
+      following.clear();
+      await render();
+      if (location.hash !== '#normas') notify('No pudimos cargar los datos de tu perfil. Vuelve a intentarlo.');
+    }).finally(() => {
+      if (version === sessionVersion) connecting = null;
+    });
+    connecting = { userId, promise };
+    return promise;
+  }
+
+  async function loadSession(next, version) {
+    ++pageVersion;
     account = next;
     profile = null;
     moderator = false;
     following.clear();
-    show(null);
+    if (location.hash !== '#normas') show(null);
     if (account) {
       const [person, people, staff] = await Promise.all([
         profiles().select(profileFields).eq('id', account.id).maybeSingle(),
@@ -885,15 +917,16 @@
   }
 
   function setCreating(value) {
-    creating = value;
     const fields = get('account-form').elements;
-    get('signup-names').hidden = !creating;
-    get('account-submit').textContent = creating ? 'Crear perfil' : 'Entrar';
-    get('switch-account').textContent = creating ? 'Ya tengo cuenta' : 'Crear un perfil';
-    fields.given_name.required = creating;
-    fields.family_name.required = creating;
-    fields.password.minLength = creating ? 8 : 1;
-    fields.password.autocomplete = creating ? 'new-password' : 'current-password';
+    get('access-title').textContent = value ? 'Crear mi perfil' : 'Entrar a mi perfil';
+    get('signup-names').hidden = !value;
+    get('account-submit').textContent = value ? 'Crear perfil' : 'Entrar';
+    get('switch-account').textContent = value ? 'Ya tengo cuenta' : 'Crear un perfil';
+    get('switch-account').setAttribute('href', value ? '#perfil' : '#crear-perfil');
+    fields.given_name.required = value;
+    fields.family_name.required = value;
+    fields.password.minLength = value ? 8 : 1;
+    fields.password.autocomplete = value ? 'new-password' : 'current-password';
   }
 
   async function communityLogin(email) {
@@ -928,15 +961,22 @@
     }
   }
 
-  get('join').onclick = () => { if (!account) setCreating(true); };
-  get('switch-account').onclick = () => {
-    notify('');
-    setCreating(!creating);
+  get('join').href = '#crear-perfil';
+  get('show-account-password').onclick = event => {
+    const input = get('community-password');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    event.currentTarget.textContent = input.type === 'password' ? 'Mostrar' : 'Ocultar';
+  };
+  get('retry-session').onclick = event => {
+    void perform(event.currentTarget, async () => {
+      const { session } = result(await client.auth.getSession());
+      await connect(session);
+    });
   };
   get('account-form').onsubmit = event => {
     event.preventDefault();
     const fields = event.currentTarget.elements;
-    const registering = creating;
+    const registering = route().page === 'crear-perfil';
     void perform(event.submitter, async () => {
       const email = fields.email.value.trim().toLowerCase();
       const password = fields.password.value;
@@ -952,18 +992,23 @@
         });
         if (error) {
           const reply = await error.context?.json?.().catch(() => null);
-          if (reply?.code === 'account_exists') setCreating(false);
+          if (reply?.code === 'account_exists') {
+            history.replaceState(null, '', '#perfil');
+            await render();
+          }
           throw reply || error;
         }
       }
       const local = await client.auth.signInWithPassword({ email: alias, password });
-      if (!registering && local.error?.code === 'invalid_credentials' && !email.endsWith('@comunidad.eddeli1985.github.io')) {
-        result(await client.auth.signInWithPassword({ email, password }));
-      } else {
-        result(local);
-      }
+      const credentials = !registering && local.error?.code === 'invalid_credentials' && !email.endsWith('@comunidad.eddeli1985.github.io')
+        ? await client.auth.signInWithPassword({ email, password })
+        : local;
+      const { session } = result(credentials);
       fields.password.value = '';
-      location.hash = 'perfil';
+      fields.password.type = 'password';
+      get('show-account-password').textContent = 'Mostrar';
+      history.replaceState(null, '', '#perfil');
+      await connect(session);
     });
   };
 
@@ -1038,7 +1083,8 @@
   get('signout').onclick = event => {
     void perform(event.currentTarget, async () => {
       result(await client.auth.signOut({ scope: 'local' }));
-      location.hash = 'descubrir';
+      history.replaceState(null, '', '#perfil');
+      await connect(null);
     });
   };
 

@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#311a2c">
   <title>Comunidad · Club de Fans ELI</title>
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./comunidad.css?v=normas-1">
+  <link rel="stylesheet" href="./comunidad.css?v=acceso-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=normas-1"></script>
+  <script defer src="./comunidad.js?v=acceso-1"></script>
 </head>
 <body>
   <header class="top">
@@ -58,21 +58,32 @@
     </section>
 
     <section id="access" class="box" hidden>
-      <h2>Tu cuenta de la comunidad</h2>
-      <p>Crea un perfil para publicar fotos y seguir a otras personas.</p>
+      <h2 id="access-title">Entrar a mi perfil</h2>
       <div id="card-photo-access"></div>
       <form id="account-form">
-        <div id="signup-names">
-          <label>Nombre<input name="given_name" required autocomplete="given-name" maxlength="35"></label>
-          <label>Apellidos<input name="family_name" required autocomplete="family-name" maxlength="40"></label>
+        <div id="signup-names" hidden>
+          <label>Nombre<input name="given_name" autocomplete="given-name" maxlength="35"></label>
+          <label>Apellidos<input name="family_name" autocomplete="family-name" maxlength="40"></label>
         </div>
-        <label>Correo electrónico<input name="email" type="email" required autocomplete="email" maxlength="254"></label>
-        <label>Contraseña<input name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="72"></label>
-        <button id="account-submit" type="submit">Crear perfil</button>
-        <button id="switch-account" type="button" class="secondary">Ya tengo cuenta</button>
+        <label>Correo electrónico<input name="email" type="email" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+        <label for="community-password">Contraseña</label>
+        <div class="password-row">
+          <input id="community-password" name="password" type="password" required autocomplete="current-password" maxlength="72">
+          <button id="show-account-password" class="secondary" type="button" aria-controls="community-password">Mostrar</button>
+        </div>
+        <div class="account-actions">
+          <button id="account-submit" type="submit">Entrar</button>
+          <a id="switch-account" href="#crear-perfil">Crear un perfil</a>
+        </div>
       </form>
       <p><a href="#normas">Leer las normas de la Comunidad</a></p>
-      <p><a href="./#datos-tarjeta-club-eli">Datos de mi tarjeta del Club</a></p>
+      <p><a href="./#datos-tarjeta-club-eli">Entrar con mi número de socia</a></p>
+    </section>
+
+    <section id="session-retry" class="box" hidden>
+      <h2>No pudimos cargar tu perfil</h2>
+      <button id="retry-session" type="button">Volver a intentar</button>
+      <a class="secondary button" href="#descubrir">Descubrir</a>
     </section>
 
     <section id="profile" class="box" hidden>
