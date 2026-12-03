@@ -1455,12 +1455,30 @@ function installClubHelp(){
 #eli-floating-help{--eli-offset:calc(88px + env(safe-area-inset-bottom,0px));position:fixed;right:max(16px,env(safe-area-inset-right));bottom:var(--eli-offset);z-index:1200;color:#51263e;font:15px/1.45 system-ui,sans-serif}
 @media(min-width:901px){#eli-floating-help{--eli-offset:24px}}
 #eli-floating-help button{font:inherit;cursor:pointer}
-#eli-floating-help .eli-orb{position:relative;isolation:isolate;display:grid;place-items:center;margin-left:auto;width:58px;height:58px;padding:0;border:0;background:transparent;color:#ffe0a0;font:700 34px/1 system-ui,sans-serif;text-transform:none;text-shadow:0 0 8px #ffd69576;filter:drop-shadow(0 5px 8px #5624415c)}
-#eli-floating-help .eli-orb::before,#eli-floating-help .eli-orb::after{content:"";position:absolute;inset:0;clip-path:path("M 22 5 Q 29 -2 36 5 Q 43 13 53 22 Q 60 29 53 36 Q 43 45 36 53 Q 29 60 22 53 Q 15 45 5 36 Q -2 29 5 22 Q 15 13 22 5 Z");pointer-events:none}
-#eli-floating-help .eli-orb::before{z-index:-2;background:linear-gradient(135deg,#fff1c6,#ffbdab 42%,#b97069 72%,#ffdfaf)}
-#eli-floating-help .eli-orb::after{z-index:-1;transform:scale(.94);background:radial-gradient(ellipse at 25% 12%,#db7c9b 0%,#9c305e 34%,#591433 78%,#8b254c)}
-@keyframes eli-attention{0%,8%,100%{transform:translateX(0) rotate(0)}2%{transform:translateX(-2px) rotate(-6deg)}4%{transform:translateX(2px) rotate(6deg)}6%{transform:translateX(-1px) rotate(-3deg)}}
-@media(prefers-reduced-motion:no-preference){#eli-floating-help .eli-orb[aria-expanded="false"]:not(:hover):not(:focus-visible){animation:eli-attention 9s 2s infinite}}
+#eli-floating-help .eli-orb{display:grid;place-items:center;margin-left:auto;width:60px;height:60px;padding:0;border:1px solid #dcb771;border-radius:20px;background:#101827;box-shadow:0 6px 20px #10182755;transition:border-color .2s,box-shadow .2s}
+#eli-floating-help .eli-orb:hover,#eli-floating-help .eli-orb[aria-expanded="true"]{border-color:#ffe9ad;box-shadow:0 6px 20px #10182755,0 0 0 3px #dcb77145}
+#eli-floating-help .eli-logo{display:block;width:52px;height:52px;overflow:visible;pointer-events:none}
+#eli-floating-help .eli-fragment{transform-origin:32px 32px}
+#eli-floating-help .eli-fragment:nth-child(1){--eli-x:5px;--eli-y:-6px;--eli-spin:67deg}
+#eli-floating-help .eli-fragment:nth-child(2){--eli-x:-7px;--eli-y:0px;--eli-spin:-52deg}
+#eli-floating-help .eli-fragment:nth-child(3){--eli-x:5px;--eli-y:6px;--eli-spin:69deg}
+#eli-floating-help .eli-scan{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ #eli-floating-help .is-animating .eli-fragment{animation:eli-fragment-orbit 1.65s ease-in-out}
+ #eli-floating-help .is-animating .eli-scan{animation:eli-logo-scan 1.65s ease-in-out}
+ #eli-floating-help .is-analyzing .eli-fragment,#eli-floating-help .is-analyzing .eli-scan{animation-iteration-count:infinite}
+}
+@keyframes eli-fragment-orbit{
+ 0%,100%{transform:none}
+ 26%{transform:translate(var(--eli-x),var(--eli-y)) rotate(0deg)}
+ 67%{transform:rotate(var(--eli-spin)) translate(var(--eli-x),var(--eli-y))}
+}
+@keyframes eli-logo-scan{
+ 0%,18%,86%,100%{opacity:0}
+ 18%{transform:translateY(-13px)}
+ 29%,69%{opacity:.9}
+ 86%,100%{transform:translateY(13px)}
+}
 #eli-floating-help button:focus-visible,#eli-floating-help input:focus-visible{outline:2px solid #8e3e65;outline-offset:3px}
 #fan-eli-help{position:absolute;right:0;bottom:70px;width:min(350px,calc(100vw - 32px));max-height:max(130px,calc(100dvh - var(--eli-offset) - 86px));overflow:auto;box-sizing:border-box;padding:16px;border:1px solid #c58ba8;border-radius:18px;background:#fff4f8;box-shadow:0 10px 32px #41213c36}
 #fan-eli-help[hidden]{display:none!important}
@@ -1473,37 +1491,41 @@ function installClubHelp(){
 #fan-eli-answer p{max-width:92%;box-sizing:border-box;margin:0;padding:8px 10px;border-radius:12px;background:white;overflow-wrap:anywhere}
 #fan-eli-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
 #fan-eli-answer button{display:block;margin-top:.5rem}
-#fan-eli-welcome{position:absolute;right:0;bottom:68px;width:min(345px,calc(100vw - 32px));box-sizing:border-box;padding:12px 14px;border:1px solid #c58ba8;border-radius:16px;background:#fff4f8;box-shadow:0 10px 24px #41213c2a}
-#fan-eli-welcome[hidden]{display:none}
-#fan-eli-welcome header{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
-#fan-eli-welcome header strong{font:700 19px Georgia,serif}
-#fan-eli-welcome p{margin:.25rem 0 .55rem}
-#fan-eli-welcome-actions{display:flex;flex-wrap:wrap;gap:.4rem}
-#fan-eli-welcome button{min-height:40px;padding:.3rem .6rem;border:1px solid #a65c81;border-radius:9px;background:#84375d;color:#fff}
-#fan-eli-welcome [data-welcome-close]{padding:0 .55rem;border-color:transparent;background:transparent;color:#51263e;font-size:1.35rem}
-
-</style><section id="fan-eli-welcome" aria-label="Bienvenida de ELI" hidden>
-<header><strong>Hola, soy ELI</strong><button type="button" aria-label="Cerrar bienvenida" data-welcome-close>×</button></header>
-<p id="fan-eli-welcome-text" role="status"></p><div id="fan-eli-welcome-actions"></div>
-</section><button class="eli-orb" type="button" aria-label="Pregúntale a ELI" title="Pregúntale a ELI" aria-expanded="false" aria-controls="fan-eli-help">e</button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
+</style><button class="eli-orb" type="button" aria-label="Abrir asistente ELI" aria-expanded="false" aria-controls="fan-eli-help">
+<svg class="eli-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+ <defs>
+  <linearGradient id="eddeli-eli-gold" x2="1" y2="1">
+   <stop stop-color="#fff2c4"/><stop offset=".48" stop-color="#dfbd78"/><stop offset="1" stop-color="#a97830"/>
+  </linearGradient>
+  <linearGradient id="eddeli-eli-scan">
+   <stop stop-color="#ffd786" stop-opacity="0"/><stop offset=".5" stop-color="#fff2c4"/><stop offset="1" stop-color="#ffd786" stop-opacity="0"/>
+  </linearGradient>
+ </defs>
+ <rect x="10" y="10" width="44" height="44" rx="6" fill="none" stroke="url(#eddeli-eli-gold)" stroke-width="1.25"/>
+ <g fill="#f3ce80">
+  <path class="eli-fragment" d="M24 20h17v3H27v5h-3z"/>
+  <path class="eli-fragment" d="M24 28h3v2.5h11v3H27V36h-3z"/>
+  <path class="eli-fragment" d="M24 36h3v5h14v3H24z"/>
+ </g>
+ <path class="eli-scan" d="M12 32h40" stroke="url(#eddeli-eli-scan)" stroke-width="1.5"/>
+</svg></button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
  document.body.append(entry);
  const toggle=entry.querySelector('.eli-orb');
  const panel=entry.querySelector('#fan-eli-help');
- const welcomeCard=entry.querySelector('#fan-eli-welcome');
- const welcomeText=entry.querySelector('#fan-eli-welcome-text');
- const welcomeActions=entry.querySelector('#fan-eli-welcome-actions');
- const welcomeClose=entry.querySelector('[data-welcome-close]');
- const welcomeKey='eddeli.eli.welcome-seen';
- let welcomeHandled=false;
- function dismissWelcome(){
-  welcomeHandled=true;
-  welcomeCard.hidden=true;
-  document.removeEventListener('pointerdown',dismissOutsideWelcome);
+ function playLogo(){
+  toggle.classList.remove('is-animating');
+  void toggle.offsetWidth;
+  toggle.classList.add('is-animating');
  }
- function dismissOutsideWelcome(event){
-  if(!entry.contains(event.target))dismissWelcome();
+ let pendingReplies=0;
+ async function analyzeReply(reply){
+  pendingReplies++;
+  toggle.classList.add('is-analyzing');
+  try{await reply();}
+  finally{
+   if(--pendingReplies===0)toggle.classList.remove('is-analyzing');
+  }
  }
- welcomeClose.onclick=dismissWelcome;
  const greeting=panel.querySelector('#fan-eli-greeting');
  const actions=panel.querySelector('#fan-eli-actions');
  const answer=panel.querySelector('#fan-eli-answer');
@@ -1511,7 +1533,6 @@ function installClubHelp(){
  const close=panel.querySelector('[data-close]');
  let conversation=0;
  function setOpen(open){
-  dismissWelcome();
   panel.hidden=!open;
   toggle.setAttribute('aria-expanded',String(open));
   if(!open){
@@ -1522,6 +1543,7 @@ function installClubHelp(){
    toggle.focus();
    return;
   }
+  playLogo();
   refreshContext();
   form.reset();
   close.focus();
@@ -1531,7 +1553,6 @@ function installClubHelp(){
  entry.addEventListener('keydown',event=>{
   if(event.key!=='Escape')return;
   if(!panel.hidden){event.stopPropagation();setOpen(false);}
-  else if(!welcomeCard.hidden){event.stopPropagation();dismissWelcome();toggle.focus();}
  });
  const replies={
   services:'En el panel público del Club, abre Pedir citas para ver las fotos, tratamientos y precios.',
@@ -1642,44 +1663,15 @@ function installClubHelp(){
  const libraryAction=openPage('biblioteca','Abrir Biblioteca',()=>Boolean(accountRole()));
  const signInAction=openPage('login-alumno','Acceder a EDDELI');
  const adminAction=openPage('admin','Abrir Administración',verifiedEddeliAdmin);
- function welcomeGuide(){
-  const [page,,hint]=locationContext();
-  if(page==='club-eli'){
-   if(location.hash==='#club-sello'||isStampEntry)return ['Si ya tienes tarjeta, entra para acreditar el sello de tu cita de hoy. Si aún no tienes, puedes pedir una cita desde aquí.'];
-   if(activeView==='appointment')return ['Elige el servicio, el día y la hora. Al registrar tu cita, podrás seguir los pasos para activar tu tarjeta.'];
-   return ['Bienvenida al Club de Fans ELI. Puedo ayudarte a pedir una cita o a conocer cómo activar tu tarjeta.',bookingAction];
-  }
-  if(page==='inicio'||page==='areas'){
-   return ['Te ayudo a encontrar lo que buscas en EDDELI. Puedes explorar las áreas o pedir una cita en el Club.',page==='inicio'?exploreAction:bookingAction];
-  }
-  if(verifiedStudent()&&['estudiante','cursos','academia'].includes(page)){
-   return ['Te ayudo a continuar el curso, consultar tu progreso o encontrar tus certificados.'];
-  }
-  return [hint];
- }
- function showWelcome(){
-  if(welcomeHandled||!panel.hidden)return;
-  try{
-   if(sessionStorage.getItem(welcomeKey))return;
-   sessionStorage.setItem(welcomeKey,'1');
-  }catch{}
-  const [message,action]=welcomeGuide();
-  welcomeCard.hidden=false;
-  welcomeText.textContent=message;
-  const chat=clubButton('Guíame, ELI',()=>{
-   setOpen(true);
-   respond(message);
-  });
-  welcomeActions.replaceChildren(...(action?[actionButton(action)]:[]),chat);
-  document.addEventListener('pointerdown',dismissOutsideWelcome);
- }
-
  function refreshContext(){
   syncSession();
-  const [,area]=locationContext();
+  const [page,area]=locationContext();
   greeting.textContent='Hola, soy ELI. ¿En qué te puedo ayudar?';
   panel.querySelector('#fan-eli-context').textContent='Estás en '+area+'.';
-  const shortcuts=[exploreAction,bookingAction,verifiedStudent()?trainingAction:registerAction];
+  const course=verifiedStudent()?trainingAction:registerAction;
+  const shortcuts=page==='club-eli'
+   ?[bookingAction,clubAction('Mi tarjeta','card'),course]
+   :[exploreAction,bookingAction,course];
   if(verifiedEddeliAdmin())shortcuts.push(adminAction);
   actions.replaceChildren(...shortcuts.map(actionButton));
  }
@@ -1817,12 +1809,13 @@ function installClubHelp(){
    catch{voiceStatus.textContent='El micrófono ya está en uso. Espera un momento o escribe tu pregunta.';}
   };
  }
- requestAnimationFrame(showWelcome);
+ playLogo();
  form.onsubmit=event=>{
   event.preventDefault();
   const input=form.elements.question;
   const question=normalize(input.value.trim());
   if(!question)return;
+  playLogo();
   syncSession();
   input.value='';voiceStatus.textContent='';
   if(/\b(contrasenas?|claves?|pin|tokens?|credenciales?|datos privados?|correos?|telefonos?|direcciones?)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ .-]?){7,}/.test(question)){
@@ -1841,7 +1834,7 @@ function installClubHelp(){
   }
   if(/\b(sellos?|premios?|beneficios?|descuento|gano)\b/.test(question)){
    if(/\b(cuantos?|falt\w*|proxim\w*|mis sellos|mi tarjeta)\b/.test(question)&&/\bsellos?\b/.test(question)){
-    void answerStamps();return;
+    void analyzeReply(answerStamps);return;
    }
    const match=question.match(/\b(1|3|6|9|uno|un|tres|seis|nueve)\s+sellos?\b/);
    const count=match&&({uno:1,un:1,tres:3,seis:6,nueve:9}[match[1]]||Number(match[1]));
@@ -1858,7 +1851,7 @@ function installClubHelp(){
   if(/\b(tarjetas?|socia|invitacion)\b/.test(question)){respond(replies.card,clubAction('Abrir Mi tarjeta','card'));return;}
   if(/\b(club|mis premios)\b/.test(question)){respond(contexts['club-eli'][1],['Abrir Club de Fans ELI',()=>window.openClubHome()]);return;}
   if(/\b(estado|como va|pendiente)\b/.test(question)&&/\b(inscripcion|registro|matricula|solicitud)\b/.test(question)){
-   void answerOwnRegistration();return;
+   void analyzeReply(answerOwnRegistration);return;
   }
   if(/\b(matricul\w*|inscrib\w*|inscripcion|registr\w*)\b/.test(question)){
    respond('Para solicitar el curso, completa tu perfil del Club con foto y solicita una cita. La administración revisará tu inscripción.',registerAction);return;
@@ -1866,7 +1859,7 @@ function installClubHelp(){
   if(/\b(certificados?|acreditaciones?)\b/.test(question)){
    respond('Tus certificados se consultan desde el perfil de estudiante.',verifiedStudent()?openPage('perfil','Ver mis certificados',verifiedStudent):signInAction);return;
   }
-  if(/\b(mi progreso|cuantas etapas|cuantos modulos)\b/.test(question)){void answerOwnStudies();return;}
+  if(/\b(mi progreso|cuantas etapas|cuantos modulos)\b/.test(question)){void analyzeReply(answerOwnStudies);return;}
   if(/\b(examen(?:es)?|evaluaciones?|calificaciones?|progreso|mi formacion|mis cursos|continuar)\b/.test(question)){
    respond('En Mi formación encontrarás el siguiente paso de tu curso, tu progreso y tus exámenes.',verifiedStudent()?trainingAction:signInAction);return;
   }
