@@ -27,7 +27,9 @@
   let account;
   let profile;
   let moderator = false;
-  let creating = false;
+  let usePassword = false;
+  let emailSentAt = 0;
+  let lastEmail = '';
   let pageVersion = 0;
   let sessionVersion = 0;
   let pageOffset = 0;
@@ -64,11 +66,13 @@
     if (/correo|foto|imagen|nombre visible|selecciona/i.test(details) && error instanceof Error) return details;
     if (error?.code === '23505') return 'Esta acción ya está registrada.';
     if (error?.code === 'invalid_credentials') return 'Verifica el correo y la contraseña.';
-    if (error?.code === 'email_not_confirmed') return 'Confirma tu correo para poder entrar.';
+    if (error?.code === 'email_not_confirmed') return 'Usa «Enviarme un enlace» para confirmar tu correo y entrar.';
     if (error?.code === 'email_address_not_authorized' || /smtp|sending confirmation|email address.*not authorized/i.test(details)) {
-      return 'El registro público necesita que el Club active el envío de correos de confirmación.';
+      return 'El Club todavía no puede enviar enlaces a este correo. El administrador debe revisar el remitente.';
     }
-    if (error?.code === 'over_email_send_rate_limit') return 'Espera un momento antes de solicitar otro correo.';
+    if (error?.code === 'over_email_send_rate_limit' || error?.status === 429) {
+      return 'El servicio de correo alcanzó su límite. Si ya solicitaste un enlace, revisa tu bandeja y la carpeta de correo no deseado.';
+    }
     return 'No se pudo completar la acción. Revisa la conexión e inténtalo de nuevo.';
   }
 
@@ -424,15 +428,14 @@
     await render();
   }
 
-  function setCreating(value) {
-    creating = value;
+  function setPasswordMode(value) {
+    usePassword = value;
     const fields = get('account-form').elements;
-    get('signup-name').hidden = !creating;
-    get('account-submit').textContent = creating ? 'Crear cuenta' : 'Entrar';
-    get('switch-account').textContent = creating ? 'Ya tengo cuenta' : 'Crear cuenta';
-    fields.display_name.required = creating;
-    fields.password.minLength = creating ? 8 : 1;
-    fields.password.autocomplete = creating ? 'new-password' : 'current-password';
+    get('legacy-password').hidden = !usePassword;
+    get('account-submit').textContent = usePassword ? 'Entrar' : 'Enviarme un enlace';
+    get('switch-account').textContent = usePassword ? 'Entrar con un enlace' : 'Entrar con mi contraseña anterior';
+    fields.password.required = usePassword;
+    if (!usePassword) fields.password.value = '';
   }
 
   async function preparePicture(file, max) {
@@ -461,30 +464,27 @@
     }
   }
 
-  get('join').onclick = () => { if (!account) setCreating(true); };
-  get('switch-account').onclick = () => setCreating(!creating);
+  get('join').onclick = () => { if (!account) setPasswordMode(false); };
+  get('switch-account').onclick = () => setPasswordMode(!usePassword);
   get('account-form').onsubmit = event => {
     event.preventDefault();
     const fields = event.currentTarget.elements;
     void perform(event.submitter, async () => {
-      const email = fields.email.value.trim();
-      const password = fields.password.value;
-      if (creating) {
-        const name = fields.display_name.value.trim();
-        if (name.length < 2) throw Error('Escribe un nombre visible de al menos dos caracteres.');
-        const callback = new URL('./comunidad.html#perfil', location.href).href;
-        const response = result(await client.auth.signUp({
-          email, password, options: { data: { community_display_name: name }, emailRedirectTo: callback }
-        }));
+      const email = fields.email.value.trim().toLowerCase();
+      if (usePassword) {
+        result(await client.auth.signInWithPassword({ email, password: fields.password.value }));
         fields.password.value = '';
-        if (!response.session) {
-          setCreating(false);
-          notify('Revisa tu correo para confirmar tu cuenta. Después vuelve aquí y pulsa Entrar.');
-        }
-      } else {
-        result(await client.auth.signInWithPassword({ email, password }));
-        fields.password.value = '';
+        return;
       }
+      if (email === lastEmail && Date.now() - emailSentAt < 60_000) {
+        notify('Ya solicitaste un enlace. Revisa tu bandeja y la carpeta de correo no deseado.');
+        return;
+      }
+      const emailRedirectTo = new URL('./comunidad.html?entrada=correo', location.href).href;
+      result(await client.auth.signInWithOtp({ email, options: { emailRedirectTo } }));
+      lastEmail = email;
+      emailSentAt = Date.now();
+      notify('Revisa tu correo y abre el enlace para entrar. Si no lo ves, revisa la carpeta de correo no deseado.');
     });
   };
 
@@ -565,6 +565,14 @@
   window.addEventListener('hashchange', render);
   window.addEventListener('pagehide', event => { if (!event.persisted) clearImages(); });
   client.auth.onAuthStateChange((_event, session) => {
-    setTimeout(() => { void connect(session).catch(error => notify(failure(error))); }, 0);
+    setTimeout(() => {
+      if (session && new URLSearchParams(location.search).get('entrada') === 'correo') {
+        const url = new URL(location.href);
+        url.searchParams.delete('entrada');
+        url.hash = 'perfil';
+        history.replaceState(null, '', url);
+      }
+      void connect(session).catch(error => notify(failure(error)));
+    }, 0);
   });
 })();

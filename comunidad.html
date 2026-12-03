@@ -8,7 +8,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./comunidad.css">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js"></script>
+  <script defer src="./comunidad.js?v=correo-1"></script>
 </head>
 <body>
   <header class="top">
@@ -43,13 +43,12 @@
 
     <section id="access" class="box" hidden>
       <h2>Tu cuenta de la comunidad</h2>
-      <p>Crea tu perfil para publicar fotos y seguir a otras personas.</p>
+      <p>Escribe tu correo y abre el enlace que te enviemos. Después podrás completar tu perfil.</p>
       <form id="account-form">
-        <label id="signup-name" hidden>Nombre visible<input name="display_name" maxlength="50" minlength="2" autocomplete="nickname"></label>
         <label>Correo electrónico<input name="email" type="email" required autocomplete="email" maxlength="254"></label>
-        <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
-        <button id="account-submit" type="submit">Entrar</button>
-        <button id="switch-account" type="button" class="secondary">Crear cuenta</button>
+        <label id="legacy-password" hidden>Contraseña<input name="password" type="password" autocomplete="current-password"></label>
+        <button id="account-submit" type="submit">Enviarme un enlace</button>
+        <button id="switch-account" type="button" class="secondary">Entrar con mi contraseña anterior</button>
       </form>
     </section>
 
