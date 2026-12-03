@@ -8,7 +8,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./comunidad.css?v=acceso-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=acceso-1"></script>
+  <script defer src="./comunidad.js?v=recuperacion-1"></script>
 </head>
 <body>
   <header class="top">
@@ -76,8 +76,22 @@
           <a id="switch-account" href="#crear-perfil">Crear un perfil</a>
         </div>
       </form>
+      <p><a id="recovery-link" href="#recuperar-perfil">Olvidé mi contraseña</a></p>
       <p><a href="#normas">Leer las normas de la Comunidad</a></p>
       <p><a href="./#datos-tarjeta-club-eli">Entrar con mi número de socia</a></p>
+    </section>
+
+    <section id="recovery" class="box" hidden>
+      <h2>Recuperar mi perfil</h2>
+      <form id="recovery-form">
+        <div id="recovery-credentials">
+          <label>Correo de tu perfil<input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+          <label>Código de recuperación<input name="code" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="80"></label>
+        </div>
+        <label>Nueva contraseña<input name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="72"></label>
+        <button type="submit">Guardar nueva contraseña</button>
+      </form>
+      <p><a href="#perfil">Volver a mi perfil</a></p>
     </section>
 
     <section id="session-retry" class="box" hidden>
@@ -117,6 +131,12 @@
       </details>
       <details class="profile-option" id="edit-account" name="profile-editor">
         <summary>Cuenta</summary>
+        <form id="recovery-code-form" hidden>
+          <p>Guarda el código con tu correo para recuperar el perfil si olvidas tu contraseña. Cada código sustituye al anterior.</p>
+          <label>Correo de tu perfil<input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+          <button type="submit">Generar código de recuperación</button>
+          <label id="recovery-code-result" hidden>Código de un solo uso<input readonly spellcheck="false"></label>
+        </form>
         <div class="account-actions"><button type="button" class="secondary" id="signout">Cerrar sesión</button></div>
       </details>
       <p><a href="#perfil" id="back-to-profile" hidden>Volver a mi perfil</a></p>

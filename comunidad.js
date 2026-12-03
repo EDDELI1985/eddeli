@@ -36,8 +36,8 @@
   const videoLimit = 20 * 1024 * 1024;
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
-  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'editar-perfil', 'moderacion', 'normas'];
-  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry'];
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
+  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery'];
   const urls = new Set();
 
   let account;
@@ -86,6 +86,9 @@
     if (error?.code === 'signup_limit' || error?.status === 429) return 'Hay demasiados intentos. Espera un poco y vuelve a intentarlo.';
     if (error?.code === 'weak_password') return 'Elige una contraseña distinta con al menos ocho caracteres.';
     if (error?.code === 'invalid_profile') return 'Revisa tu nombre, apellidos, correo y contraseña.';
+    if (error?.code === 'recovery_invalid') return 'Revisa el correo y el código de recuperación. Cada código se usa una vez.';
+    if (error?.code === 'recovery_email') return 'Escribe el mismo correo que usas para entrar a tu perfil.';
+    if (error?.code === 'recovery_signin') return 'Vuelve a entrar a tu perfil para generar el código.';
     return 'No se pudo completar la acción. Revisa la conexión e inténtalo de nuevo.';
   }
 
@@ -749,6 +752,8 @@
     const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
     get('publish-link').hidden = ownProfile || page === 'publicar';
     clearImages();
+    get('recovery-code-result').hidden = true;
+    get('recovery-code-result').querySelector('input').value = '';
     get('card-photo-access').replaceChildren();
     get('card-photo-edit').replaceChildren();
     notify('');
@@ -761,6 +766,14 @@
     try {
       if (page === 'normas') {
         show('rules');
+        return;
+      }
+      if (page === 'recuperar-perfil') {
+        const form = get('recovery-form');
+        get('recovery-credentials').hidden = Boolean(account);
+        form.elements.email.required = !account;
+        form.elements.code.required = !account;
+        show('recovery');
         return;
       }
       if (sessionFailed && ['perfil', 'crear-perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
@@ -786,6 +799,7 @@
         get('cover-form').reset();
         get('edit-avatar').hidden = !profile;
         get('edit-cover').hidden = !profile;
+        get('recovery-code-form').hidden = account.app_metadata?.community_signup !== true;
         if (!profile) get('edit-description').open = true;
         get('remove-avatar').hidden = !profile?.avatar_path;
         get('remove-cover').hidden = !profile?.cover_path;
@@ -921,6 +935,7 @@
     get('access-title').textContent = value ? 'Crear mi perfil' : 'Entrar a mi perfil';
     get('signup-names').hidden = !value;
     get('account-submit').textContent = value ? 'Crear perfil' : 'Entrar';
+    get('recovery-link').hidden = value;
     get('switch-account').textContent = value ? 'Ya tengo cuenta' : 'Crear un perfil';
     get('switch-account').setAttribute('href', value ? '#perfil' : '#crear-perfil');
     fields.given_name.required = value;
@@ -971,6 +986,47 @@
     void perform(event.currentTarget, async () => {
       const { session } = result(await client.auth.getSession());
       await connect(session);
+    });
+  };
+  async function recoveryRequest(body) {
+    const reply = await client.functions.invoke('club-community-recovery', { body });
+    if (reply.error) throw (await reply.error.context?.json?.().catch(() => null)) || reply.error;
+    return reply.data;
+  }
+
+  get('recovery-code-form').onsubmit = event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const userId = account?.id;
+    void perform(event.submitter, async () => {
+      const { recoveryCode } = await recoveryRequest({ action: 'issue', email: form.elements.email.value });
+      if (account?.id !== userId || !['perfil', 'editar-perfil'].includes(route().page)) return;
+      const output = get('recovery-code-result');
+      output.querySelector('input').value = recoveryCode;
+      output.hidden = false;
+      notify('Guarda tu código en un lugar privado.');
+    });
+  };
+
+  get('recovery-form').onsubmit = event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = form.elements;
+    const password = fields.password.value;
+    void perform(event.submitter, async () => {
+      if (new TextEncoder().encode(password).length > 72) throw { code: 'weak_password' };
+      if (!(await client.auth.getSession()).data.session) {
+        const { recoveryToken } = await recoveryRequest({
+          action: 'redeem', email: fields.email.value, code: fields.code.value,
+        });
+        result(await client.auth.verifyOtp({ token_hash: recoveryToken, type: 'recovery' }));
+        fields.code.value = '';
+      }
+      result(await client.auth.updateUser({ password }));
+      form.reset();
+      history.replaceState(null, '', '#perfil');
+      await render();
+      notify('Contraseña actualizada. Genera un nuevo código en Editar perfil, en Cuenta.');
     });
   };
   get('account-form').onsubmit = event => {
