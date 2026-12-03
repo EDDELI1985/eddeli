@@ -745,10 +745,9 @@ function showProfileDetails(details,value){
  contact.hidden=false;
  recovery.hidden=!details.has_recovery_code;
  recoveryCodeField.value=details.has_recovery_code?value:'';
- const available=new Date(details.password_ready);
- createPassword.hidden=details.has_password||available>Date.now();
+ createPassword.hidden=details.has_password;
  passwordInfo.textContent=details.has_password?'Ya tienes una contraseña. Si la olvidas, contacta al equipo del Club.':
- createPassword.hidden?'Podrás crear tu contraseña el '+available.toLocaleString('es',{dateStyle:'medium',timeStyle:'short'})+'.':'Crea una contraseña de al menos 12 caracteres.';
+ 'Crea tu propia contraseña de al menos 12 caracteres. La usarás con tu número de socia.';
 }
 const bookingHint = document.createElement('p');
 bookingHint.textContent = 'Para reservar, completa tu nombre, apellidos y foto en Mi perfil.';
@@ -1174,7 +1173,7 @@ const guestProfileInfo=clubText('p','Para obtener tu tarjeta, primero solicita u
 const activationForm=document.createElement('form');
 activationForm.id='fan-activate-booking-card';
 activationForm.hidden=true;
-activationForm.innerHTML='<label>Nombre<input name="given" required maxlength="80" autocomplete="given-name"></label><label>Apellidos<input name="family" required maxlength="80" autocomplete="family-name"></label><label>Teléfono de la cita<input name="phone" type="tel" required maxlength="20" autocomplete="tel"></label><label>Correo electrónico<input name="email" type="email" required maxlength="254" autocomplete="email"></label><label>Contraseña (mínimo 12 caracteres)<input type="password" name="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><label>Foto de perfil<input name="photo" type="file" accept="image/*" required></label><button>Activar mi tarjeta</button>';
+activationForm.innerHTML='<label>Nombre<input name="given" required maxlength="80" autocomplete="given-name"></label><label>Apellidos<input name="family" required maxlength="80" autocomplete="family-name"></label><label>Teléfono de la cita<input name="phone" type="tel" required maxlength="20" autocomplete="tel"></label><label>Correo electrónico<input name="email" type="email" required maxlength="254" autocomplete="email"></label><label>Crea tu contraseña (mínimo 12 caracteres)<input type="password" name="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><label>Repite tu contraseña<input type="password" name="confirm" required minlength="12" maxlength="72" autocomplete="new-password"></label><label>Foto de perfil<input name="photo" type="file" accept="image/*" required></label><button>Activar mi tarjeta</button>';
 const activationStatus=clubStatus();
 activationForm.addEventListener('submit',async event=>{
  event.preventDefault();
@@ -1182,6 +1181,12 @@ activationForm.addEventListener('submit',async event=>{
  const fields=activationForm.elements;
  const button=activationForm.querySelector('button');
  if(!booking||button.disabled)return;
+ const chosenPassword=fields.password.value;
+ if(chosenPassword!==fields.confirm.value){
+  activationStatus.textContent='Las contraseñas deben coincidir.';
+  fields.confirm.focus();
+  return;
+ }
  button.disabled=true;activationStatus.textContent='Creando tu tarjeta…';
  try{
   const photo=await prepareProfilePhoto(fields.photo.files[0]);
@@ -1189,13 +1194,13 @@ activationForm.addEventListener('submit',async event=>{
   rememberGuestBooking({...booking,token:access});
   const result=await rpc('activate_booking_card',{
    p_id:booking.id,p_proof:booking.proof,p_given:fields.given.value,p_family:fields.family.value,
-   p_phone:fields.phone.value,p_email:fields.email.value,p_password:fields.password.value,
+   p_phone:fields.phone.value,p_email:fields.email.value,p_password:chosenPassword,
    p_photo:photo,p_token:access
   });
   activationForm.reset();
   rememberGuestBooking(null);
   show(result,access);openMemberView('card');
-  say('Tarjeta activada. Tu número de socia es '+result.id+'.');
+  say('Tarjeta activada. Tu número de socia es '+result.id+'. Podrás entrar con ese número y la contraseña que elegiste.');
   if(isStampEntry)await claimSalonStamp();
  }catch(error){activationStatus.textContent=error.message;}
  finally{button.disabled=false;}
@@ -2037,7 +2042,7 @@ window.openClubHome=()=>{
 };
 const fallbackEntry=get('fan-public-entry');
 if(fallbackEntry)fallbackEntry.hidden=true;
-const build=clubText('small','Acceso público · versión 03.12.11');
+const build=clubText('small','Acceso público · versión 03.12.12');
 build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
 menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
