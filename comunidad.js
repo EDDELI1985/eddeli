@@ -17,6 +17,8 @@
   const posts = () => client.from('club_community_posts');
   const follows = () => client.from('club_community_follows');
   const reports = () => client.from('club_community_reports');
+  const likes = () => client.from('club_community_likes');
+  const comments = () => client.from('club_community_comments');
   const pictures = client.storage.from('club-community');
   const videos = client.storage.from('club-community-videos');
   const profileFields = 'id,display_name,bio,avatar_path,cover_path';
@@ -28,7 +30,7 @@
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
   const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'editar-perfil', 'moderacion'];
-  const sections = ['feed', 'access', 'profile', 'composer', 'moderation'];
+  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation'];
   const urls = new Set();
 
   let account;
@@ -97,10 +99,10 @@
     const hash = location.hash.slice(1);
     const [main, section] = hash.split('/');
     const tab = Object.hasOwn(profileTabs, section) ? section : 'publicaciones';
-    const match = /^persona-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
-    if (match) return { page: 'persona', id: match[1].toLowerCase(), tab };
+    const match = /^(persona|publicacion)-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
+    if (match) return { page: match[1].toLowerCase(), id: match[2].toLowerCase(), tab };
     if (main === 'perfil') return { page: 'perfil', id: account?.id, tab };
-    if (main === 'publicar') return { page: 'publicar', media: section === 'video' ? 'video' : 'photo' };
+    if (main === 'publicar') return { page: 'publicar', media: { foto: 'photo', video: 'video' }[section] || null };
     return { page: pageNames.includes(hash) ? hash : 'descubrir' };
   }
 
@@ -233,14 +235,14 @@
     counts.className = 'profile-counts';
     counts.append(link(`${followersCount.count} seguidores`, base + '/seguidores'), ' · ',
       link(`${followingCount.count} seguidos`, base + '/seguidos'));
+    if (connectionTabs.has(state.tab)) counts.querySelector('a[href$="/' + state.tab + '"]').setAttribute('aria-current', 'page');
     const actions = el('div');
     actions.className = 'account-actions';
     if (person.id === account?.id) {
-      const controls = [['Publicar foto', '#publicar/foto'], ['Publicar video', '#publicar/video'],
-        ['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]];
+      const controls = [['Publicar', '#publicar'], ['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]];
       for (const [label, href] of controls) {
         const shortcut = link(label, href);
-        shortcut.className = href.startsWith('#publicar/') ? 'button' : 'button secondary';
+        shortcut.className = href === '#publicar' ? 'button' : 'button secondary';
         actions.append(shortcut);
       }
     } else {
@@ -257,6 +259,7 @@
     tabs.className = 'profile-tabs';
     tabs.setAttribute('aria-label', 'Contenido del perfil');
     for (const [key, label] of Object.entries(profileTabs)) {
+      if (connectionTabs.has(key)) continue;
       const tab = link(label, key === 'publicaciones' ? base : base + '/' + key);
       if (key === state.tab) tab.setAttribute('aria-current', 'page');
       tabs.append(tab);
@@ -323,7 +326,158 @@
     return details;
   }
 
-  function postCard(post, person, report) {
+  async function postCounts(ids) {
+    if (!ids.length) return new Map();
+    const response = await client.rpc('club_community_post_counts', { p_posts: ids });
+    return new Map((response.data || []).map(row => [row.post_id, row]));
+  }
+
+  function commentThread(post, onChanged) {
+    const details = el('details');
+    const summary = el('summary', 'Comentarios');
+    const panel = el('div');
+    panel.className = 'comment-thread';
+    const list = el('div');
+    const showMore = action('Ver más comentarios', () => load(false));
+    showMore.hidden = true;
+    let offset = 0;
+    let loading = false;
+    let ready = false;
+
+    async function load(reset) {
+      if (loading) return;
+      loading = true;
+      try {
+        if (reset) offset = 0;
+        const page = result(await comments().select('id,author_id,body').eq('post_id', post.id)
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 20));
+        if (!details.isConnected) return;
+        const visible = page.slice(0, 20);
+        const authors = visible.length
+          ? result(await profiles().select(profileFields).in('id', [...new Set(visible.map(item => item.author_id))]))
+          : [];
+        if (!details.isConnected) return;
+        const people = new Map(authors.map(person => [person.id, person]));
+        if (reset) list.replaceChildren();
+        if (!offset && !visible.length) list.append(el('p', 'Aún no hay comentarios.'));
+        for (const comment of visible) {
+          const author = people.get(comment.author_id);
+          if (!author) continue;
+          const row = el('article');
+          row.className = 'post-comment';
+          row.append(link(author.display_name, '#persona-' + author.id), el('p', comment.body));
+          if (comment.author_id === account?.id) {
+            row.append(action('Eliminar mi comentario', async () => {
+              if (!window.confirm('¿Eliminar este comentario?')) return;
+              result(await comments().delete().eq('id', comment.id).select('id').single());
+              await load(true);
+              await onChanged();
+            }));
+          }
+          list.append(row);
+        }
+        offset += visible.length;
+        showMore.hidden = page.length <= 20;
+        ready = true;
+      } finally {
+        loading = false;
+      }
+    }
+
+    panel.append(list, showMore);
+    if (profile) {
+      const form = el('form');
+      const label = el('label', 'Escribe un comentario');
+      const field = el('textarea');
+      field.rows = 2;
+      field.maxLength = 500;
+      field.required = true;
+      label.append(field);
+      const submit = el('button', 'Enviar');
+      form.append(label, submit);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const body = field.value.trim();
+        if (!body) return;
+        void perform(submit, async () => {
+          result(await comments().insert({ post_id: post.id, body }));
+          field.value = '';
+          await load(true);
+          await onChanged();
+        });
+      };
+      panel.append(form);
+    } else {
+      panel.append(link('Entra para comentar', '#perfil'));
+    }
+    details.append(summary, panel);
+    details.addEventListener('toggle', () => {
+      if (details.open && !ready) void load(true).catch(error => notify(failure(error)));
+    });
+    return { details, summary };
+  }
+
+  function sharePost(post) {
+    const url = new URL(location.pathname, location.origin);
+    url.hash = 'publicacion-' + post.id;
+    const fallback = el('input');
+    fallback.type = 'url';
+    fallback.readOnly = true;
+    fallback.hidden = true;
+    fallback.value = url.href;
+    fallback.setAttribute('aria-label', 'Enlace de la publicación');
+    const button = action('Compartir', async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Publicación · Club de Fans ELI', url: url.href });
+          return;
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+        }
+      }
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(url.href);
+          notify('Enlace copiado.');
+          return;
+        } catch {}
+      }
+      fallback.hidden = false;
+      fallback.select();
+      notify('Enlace listo para copiar.');
+    });
+    return [button, fallback];
+  }
+
+  function postInteractions(post, counts) {
+    const controls = el('div');
+    controls.className = 'post-interactions';
+    const thread = commentThread(post, refresh);
+    const like = action('Me gusta', async () => {
+      if (!profile) {
+        location.hash = 'perfil';
+        return;
+      }
+      if (counts?.liked) result(await likes().delete().eq('post_id', post.id).eq('member_id', account.id));
+      else result(await likes().upsert({ post_id: post.id }, { onConflict: 'post_id,member_id', ignoreDuplicates: true }));
+      await refresh();
+    });
+    function paint() {
+      like.textContent = 'Me gusta' + (counts?.likes ? ' · ' + counts.likes : '');
+      like.setAttribute('aria-pressed', String(Boolean(counts?.liked)));
+      thread.summary.textContent = 'Comentarios' + (counts?.comments ? ' · ' + counts.comments : '');
+    }
+    async function refresh() {
+      counts = (await postCounts([post.id])).get(post.id);
+      paint();
+    }
+    controls.append(like, thread.details);
+    if (post.visibility !== 'private') controls.append(...sharePost(post));
+    paint();
+    return controls;
+  }
+
+  function postCard(post, person, report, counts) {
     const card = el('article');
     card.className = 'post';
     card.append(identity(person));
@@ -354,8 +508,11 @@
       select.setAttribute('aria-label', 'Quién puede ver esta publicación');
       for (const [value, name] of Object.entries(viewers)) select.add(new Option(name, value));
       select.value = post.visibility;
-      buttons.append(select, action('Guardar visibilidad', async () => {
+      const ownerOptions = el('details');
+      ownerOptions.append(el('summary', 'Opciones'));
+      ownerOptions.append(select, action('Guardar visibilidad', async () => {
         result(await posts().update({ visibility: select.value }).eq('id', post.id).select('id').single());
+        await render();
         notify('Visibilidad actualizada.');
       }), action('Eliminar publicación', async () => {
         if (!window.confirm('¿Eliminar esta publicación?')) return;
@@ -365,13 +522,30 @@
         await render();
         notify('Publicación eliminada.');
       }));
+      buttons.append(ownerOptions);
       if (post.moderated_at) buttons.append(el('p', 'Oculta por moderación.'));
     } else {
       buttons.append(followButton(person));
       if (profile) buttons.append(reportForm(post));
     }
+    if (!report && !post.moderated_at) card.append(postInteractions(post, counts));
     card.append(buttons);
     return card;
+  }
+
+  async function openPost(id, version) {
+    const post = result(await posts().select(postFields).eq('id', id).is('moderated_at', null).maybeSingle());
+    if (version !== pageVersion) return;
+    if (!post) {
+      notify('Esta publicación no está disponible para tu cuenta.');
+      return;
+    }
+    const [author, counts] = await Promise.all([
+      profiles().select(profileFields).eq('id', post.author_id).single(), postCounts([post.id])
+    ]);
+    if (version !== pageVersion) return;
+    get('gallery').classList.add('profile-timeline');
+    get('gallery').append(postCard(post, result(author), null, counts.get(post.id)));
   }
 
   async function loadConnections(state, version) {
@@ -434,12 +608,16 @@
     }
     const visible = items.slice(0, pageSize);
     if (visible.length) {
-      const authors = result(await profiles().select(profileFields).in('id', [...new Set(visible.map(item => item.author_id))]));
+      const [authorResponse, counts] = await Promise.all([
+        profiles().select(profileFields).in('id', [...new Set(visible.map(item => item.author_id))]),
+        postCounts(visible.map(item => item.id))
+      ]);
+      const authors = result(authorResponse);
       if (version !== pageVersion) return;
       const byId = new Map(authors.map(person => [person.id, person]));
       for (const post of visible) {
         const person = byId.get(post.author_id);
-        if (person) gallery.append(postCard(post, person));
+        if (person) gallery.append(postCard(post, person, null, counts.get(post.id)));
       }
     }
     pageOffset += visible.length;
@@ -503,6 +681,8 @@
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
+    const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
+    get('publish-link').hidden = ownProfile || page === 'publicar';
     clearImages();
     get('card-photo-access').replaceChildren();
     get('card-photo-edit').replaceChildren();
@@ -524,23 +704,32 @@
         const fields = get('profile-form').elements;
         fields.display_name.value = profile?.display_name || account.user_metadata?.community_display_name || '';
         fields.bio.value = profile?.bio || '';
-        fields.avatar.value = '';
-        fields.cover.value = '';
+        get('avatar-form').reset();
+        get('cover-form').reset();
+        get('edit-avatar').hidden = !profile;
+        get('edit-cover').hidden = !profile;
+        if (!profile) get('edit-description').open = true;
         get('remove-avatar').hidden = !profile?.avatar_path;
         get('remove-cover').hidden = !profile?.cover_path;
         get('back-to-profile').hidden = !profile;
-        if (profile) void showCardPhoto(get('card-photo-edit'), version, true);
+        for (const kind of ['avatar', 'cover']) {
+          get('current-' + kind).replaceChildren();
+          if (profile && get('edit-' + kind).open) refreshEditorImage(kind, version);
+        }
         if (!profile && page !== 'perfil') notify('Guarda tu nombre visible para participar.');
         return;
       }
       if (page === 'publicar') {
+        if (!state.media) {
+          show('publication-options');
+          return;
+        }
         const isVideo = state.media === 'video';
         const field = get('post-form').elements.image;
         field.value = '';
         field.accept = isVideo ? 'video/mp4,video/webm,.mp4,.webm' : 'image/jpeg,image/png,image/webp';
-        get('composer-title').textContent = isVideo ? 'Publicar un video' : 'Publicar una foto';
+        get('composer-title').textContent = isVideo ? 'Nuevo video' : 'Nueva foto';
         get('post-file-label').textContent = isVideo ? 'Video' : 'Foto';
-        get('publish-button').textContent = isVideo ? 'Publicar video' : 'Publicar foto';
         get('video-limit').hidden = !isVideo;
         show('composer');
         return;
@@ -562,9 +751,15 @@
       get('join').hidden = page !== 'descubrir' || Boolean(profile);
       pageOffset = 0;
       const isProfile = page === 'persona' || page === 'perfil';
+      get('feed-title').classList.toggle('profile-feed-title', isProfile);
       get('gallery').classList.toggle('profile-timeline', isProfile && ['publicaciones', 'seguidores', 'seguidos'].includes(state.tab));
       get('more').textContent = isProfile && connectionTabs.has(state.tab) ? 'Ver más personas' : 'Ver más publicaciones';
       get('feed-title').textContent = isProfile ? profileTabs[state.tab] : page === 'siguiendo' ? 'Siguiendo' : 'Descubrir';
+      if (page === 'publicacion') {
+        get('feed-title').textContent = 'Publicación';
+        await openPost(id, version);
+        return;
+      }
       if (isProfile) {
         const person = id === profile?.id ? profile : result(await profiles().select(profileFields).eq('id', id).maybeSingle());
         if (version !== pageVersion) return;
@@ -721,6 +916,17 @@
     if (old) await pictures.remove([old]);
   }
 
+  function refreshEditorImage(kind, version) {
+    const holder = get('current-' + kind);
+    if (profile?.[kind + '_path'] && !holder.childNodes.length) {
+      const placeholder = el('div');
+      placeholder.className = 'editor-preview';
+      holder.append(placeholder);
+      void image(profile[kind + '_path'], kind === 'cover' ? 'Portada actual' : 'Foto de perfil actual', placeholder);
+    }
+    if (kind === 'avatar') void showCardPhoto(get('card-photo-edit'), version, true);
+  }
+
   get('profile-form').onsubmit = event => {
     event.preventDefault();
     const fields = event.currentTarget.elements;
@@ -728,14 +934,8 @@
       const user = account.id;
       const data = { display_name: fields.display_name.value.trim(), bio: fields.bio.value.trim() };
       if (data.display_name.length < 2) throw Error('Escribe un nombre visible de al menos dos caracteres.');
-      const [avatar, cover] = await Promise.all([
-        fields.avatar.files[0] && preparePicture(fields.avatar.files[0], 320),
-        fields.cover.files[0] && preparePicture(fields.cover.files[0], 1280)
-      ]);
       const record = profile ? profiles().update(data).eq('id', user) : profiles().insert(data);
       profile = result(await record.select(profileFields).single());
-      if (avatar) await saveProfileImage(user, 'avatar', avatar);
-      if (cover) await saveProfileImage(user, 'cover', cover);
       history.replaceState(null, '', '#perfil');
       await render();
       notify('Perfil guardado.');
@@ -743,6 +943,21 @@
   };
 
   for (const [kind, message] of [['avatar', 'Foto de perfil retirada.'], ['cover', 'Portada retirada.']]) {
+    const option = get('edit-' + kind);
+    option.addEventListener('toggle', () => {
+      if (option.open && !get('profile').hidden) refreshEditorImage(kind, pageVersion);
+    });
+    get(kind + '-form').onsubmit = event => {
+      event.preventDefault();
+      const file = event.currentTarget.elements.image.files[0];
+      void perform(event.submitter, async () => {
+        const user = account.id;
+        const picture = await preparePicture(file, kind === 'avatar' ? 320 : 1280);
+        await saveProfileImage(user, kind, picture);
+        await render();
+        notify(kind === 'avatar' ? 'Foto guardada.' : 'Portada guardada.');
+      });
+    };
     get('remove-' + kind).onclick = event => {
       void perform(event.currentTarget, async () => {
         await saveProfileImage(account.id, kind, null);

@@ -67,5 +67,23 @@ button:disabled { opacity: .65; cursor: wait; }
 .card-photo-preview { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; padding: .75rem; background: #fff7fb; border: 1px solid var(--line); border-radius: .75rem; }
 .card-photo-preview img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
 .card-photo-preview p { margin: 0; }
+.profile-option { margin: .55rem 0; padding: 0 .85rem .05rem; border: 1px solid var(--line); border-radius: .75rem; background: #fff9fc; }
+.profile-option summary { cursor: pointer; min-height: 44px; padding: .65rem 0; font-weight: 680; }
+.profile-option[open] { padding-bottom: .85rem; }
+.profile-option form { margin-top: .5rem; }
+.publication-choices { display: flex; flex-wrap: wrap; gap: .6rem; }
+.publication-choices a { min-width: 90px; justify-content: center; }
+.editor-preview { display: block; width: min(100%, 340px); aspect-ratio: 3 / 1; object-fit: cover; border-radius: .65rem; background: #efdae7; }
+#current-avatar .editor-preview { width: 76px; aspect-ratio: 1; border-radius: 50%; }
+.profile-feed-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.profile-counts a[aria-current] { font-weight: 750; text-decoration-thickness: 2px; }
+.post-interactions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .45rem; margin-top: .75rem; }
+.post-interactions details[open] { flex-basis: 100%; }
+.post-interactions summary, .post-controls summary { display: flex; align-items: center; min-height: 42px; border: 1px solid var(--accent); border-radius: .65rem; padding: .5rem .75rem; color: var(--accent); cursor: pointer; font-weight: 650; }
+.post-interactions button[aria-pressed="true"] { background: #f3dfeb; border-color: #9c3e70; color: #5a2542; }
+.comment-thread { margin-top: .55rem; }
+.post-comment { margin: .5rem 0; padding: .6rem .75rem; border-radius: .6rem; background: #faf0f5; }
+.post-comment > a { font-weight: 720; }
+.post-comment p { white-space: pre-wrap; }
 #join { margin: 0 0 .45rem; }
 #more { margin-top: 1rem; }
