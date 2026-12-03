@@ -30,7 +30,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
       "🏷️ *Categoría:* "+row.category,"👁️ *Servicio:* "+row.service,"",
       "💰 *Precio original:* "+money(row.price),"💸 *Descuento (5 %):* "+money(row.discount),
       "💳 *Total a cobrar:* "+money(row.total),
-      ...(reminder?["","🔐 Recuerda escanear tu QR después del pago con nuestra administradora para desbloquear tu próximo sello."]:[])
+      ...(reminder?["","🔐 Escanea el QR del salón el día de tu cita para acreditar tu próximo sello."]:[])
     ].join("\n");
   }
   function drawReceipt(row) {

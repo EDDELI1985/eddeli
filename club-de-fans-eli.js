@@ -134,12 +134,13 @@ async function load(value){show(await rpc('card',{p_token:value}),value);}
 const recoveryCode = get('fan-recover').elements.code;
 recoveryCode.removeAttribute('pattern');
 recoveryCode.removeAttribute('maxlength');
-submit('fan-recover', fields => {
+submit('fan-recover', async fields => {
  const code = fields.code.value.replace(/\s/g, '').toLowerCase();
  if (!/^[0-9a-f]{64}$/.test(code)) {
   throw Error('Pega el código privado de 64 caracteres que guardaste desde tu tarjeta. Si tienes una invitación, abre «Tengo una invitación».');
  }
- return load(code);
+ await load(code);
+ await finishClubAccess(code);
 });
 const invitationInput=get('fan-join').elements.invite;
 invitationInput.removeAttribute('pattern');
@@ -166,13 +167,21 @@ submit('fan-password-login',async fields=>{
  fields.password.value='';
  if(!value)throw Error('Revisa el número de socia y la contraseña. Si has hecho varios intentos, espera 15 minutos.');
  await load(value);
- if(isStampEntry){await claimSalonStamp();return;}
- if(latestGuestBooking){
-  const booking=latestGuestBooking;
-  await rpc('link_booking_card',{p_id:booking.id,p_proof:booking.proof,p_token:value});
-  rememberGuestBooking(null);
- }
+ await finishClubAccess(value);
 });
+async function finishClubAccess(value){
+ const booking=latestGuestBooking;
+ if(booking){
+  try{
+   await rpc('link_booking_card',{p_id:booking.id,p_proof:booking.proof,p_token:value});
+   if(booking===latestGuestBooking)rememberGuestBooking(null);
+  }catch(error){
+   if(token!==value)return;
+   if(!isStampEntry){say(error.message);return;}
+  }
+ }
+ if(token===value&&isStampEntry)await claimSalonStamp();
+}
 let resetCredentials;
 submit('fan-password-reset',async fields=>{
  if(!resetCredentials)throw Error('El enlace ya no está disponible.');
@@ -363,20 +372,10 @@ async function staffLists(){
   if(access!==session)return;
   const list=document.createElement('ul');
   for(const row of rows){
-   const item=clubText('li',[row.code,row.name,row.phone,row.service.split('|').pop(),row.requested_date,row.requested_time.slice(0,5),Number(row.total).toFixed(2)+' CUP',row.paid?'Sello acreditado':row.stamp_approved?'Pago confirmado · sello listo para escanear':'Pendiente de confirmación'].join(' · '));
-   if(row.member_id&&!row.paid){
-    const confirm=clubButton('Confirmar pago para el QR',async ()=>{
-     if(access!==session||!window.confirm('¿El servicio de esta cita ya se pagó y puede recibir el sello?'))return;
-     confirm.disabled=true;
-     try{
-      await rpc('approve_booking_stamp',{p_id:row.id},access);
-      if(access!==session)return;
-      say('Pago confirmado. La clienta ya puede escanear el QR del salón.','fan-admin-status');
-      await staffLists();
-     }catch(error){if(access===session)say(error.message,'fan-admin-status');}
-     finally{confirm.disabled=false;}
-    });
-    if(!row.stamp_approved)item.append(confirm);
+   const stampStatus=row.stamp_scanned?'Sello acreditado por QR':row.paid?'Sello acreditado':
+    row.member_id?'Sello pendiente de escaneo':'Pendiente de vincular a una tarjeta';
+   const item=clubText('li',[row.code,row.name,row.phone,row.service.split('|').pop(),row.requested_date,row.requested_time.slice(0,5),Number(row.total).toFixed(2)+' CUP',stampStatus].join(' · '));
+   if(row.member_id&&!row.paid&&!row.stamp_scanned){
     item.append(clubButton('Cargar pago manual',()=>{
      const f=get('fan-visit').elements;f.member.value=row.member_id;f.reference.value=row.code;
      const value=row.service.replace(/^cabello\|/,'peluqueria|');
@@ -390,7 +389,7 @@ async function staffLists(){
  qr.src='./club-qr-salon.svg';qr.alt='QR para desbloquear un sello en EDDELI';qr.width=180;qr.height=180;
  const qrLink=clubText('a','Abrir QR para imprimir');
  qrLink.href=qr.src;qrLink.target='_blank';qrLink.rel='noopener';
- panel.append(clubText('p','Confirma el pago y pide a la clienta que escanee este QR con su teléfono.'),qr,qrLink,
+ panel.append(clubText('p','Pide a la clienta que escanee este QR con su teléfono el día de su cita para acreditar el sello.'),qr,qrLink,
   rows.length?list:clubText('p','Sin nuevas reservas.'));
  }catch{if(access===session)panel.append(clubText('p','No se pudieron consultar las reservas nuevas. Pulsa Actualizar listados.'));}
 }
@@ -1118,7 +1117,12 @@ member.append(appointment);
 const accessBack=clubButton('← Volver al Club',()=>{
  publicReturn=null;publicAccess.hidden=true;member.hidden=false;openMemberView('menu',false);say('');
 });
-publicAccess.prepend(accessBack);
+const stampGuestAction=clubButton('Pedir cita y activar mi tarjeta',()=>{
+ openMemberView(latestGuestBooking?'profile':'appointment');
+ say('');
+});
+stampGuestAction.hidden=true;
+publicAccess.prepend(accessBack,stampGuestAction);
  get('fan-legacy-toggle').onclick=()=>{const legacy=get('fan-legacy-recovery');legacy.hidden=!legacy.hidden;legacy.open=!legacy.hidden;if(!legacy.hidden)recoveryCode.focus({preventScroll:true});};
 const enterMember=clubButton('Ya soy socia · Entrar con mi cuenta',()=>openPublicAccess('card'));
 welcome.append(enterMember);
@@ -1169,6 +1173,7 @@ activationForm.addEventListener('submit',async event=>{
   rememberGuestBooking(null);
   show(result,access);openMemberView('card');
   say('Tarjeta activada. Tu número de socia es '+result.id+'.');
+  if(isStampEntry)await claimSalonStamp();
  }catch(error){activationStatus.textContent=error.message;}
  finally{button.disabled=false;}
 });
@@ -1210,6 +1215,8 @@ function updatePublicClub(){
 function openPublicAccess(next){
  publicReturn=next;
  member.hidden=true;publicAccess.hidden=false;
+ stampGuestAction.hidden=!isStampEntry;
+ stampGuestAction.textContent=latestGuestBooking?'Completar mi perfil y activar mi tarjeta':'Pedir cita y activar mi tarjeta';
  say('Acceso privado para socias actuales. Las nuevas clientas pueden explorar el Club y pedir citas sin código.');
  const login=get('fan-password-access');if(login){login.open=true;publicAccess.insertBefore(login,get('fan-legacy-recovery'));}
  const legacy=get('fan-legacy-recovery');if(legacy){legacy.open=false;legacy.hidden=true;}
@@ -1739,7 +1746,7 @@ function installClubHelp(){
   }
   if(/\b(ayuda|donde estoy|que puedo hacer)\b/.test(question)){respond(hint);return;}
   if(/\b(qr|escanear|escaneo)\b/.test(question)){
-   respond('Escanea el QR del salón después de que confirmen el pago. Si has iniciado sesión, EDDELI puede acreditar el sello de esa visita.',clubAction('Abrir Mi tarjeta','card'));return;
+   respond('Escanea el QR del salón el día de tu cita. EDDELI acreditará el sello en tu tarjeta de forma automática.',clubAction('Abrir Mi tarjeta','card'));return;
   }
   if(/\b(sellos?|premios?|beneficios?|descuento|gano)\b/.test(question)){
    if(/\b(cuantos?|falt\w*|proxim\w*|mis sellos|mi tarjeta)\b/.test(question)&&/\bsellos?\b/.test(question)){
@@ -1939,7 +1946,7 @@ window.openClubHome=()=>{
 };
 const fallbackEntry=get('fan-public-entry');
 if(fallbackEntry)fallbackEntry.hidden=true;
-const build=clubText('small','Acceso público · versión 03.12.7');
+const build=clubText('small','Acceso público · versión 03.12.8');
 build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
 menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
@@ -1949,8 +1956,8 @@ if(location.hash==='#citas-club-eli'){
 function eliStampProgress(data){
  const total=data.stamps9??data.stamps;
  return 'Tienes '+total+' de 9 sellos. '+(total===9
-  ?'Completaste tu tarjeta. Tu próxima visita pagada y validada abre una tarjeta nueva.'
-  :'Te falta 1 visita pagada y validada en el salón para desbloquear el sello '+(total+1)+'.');
+  ?'Completaste tu tarjeta. Tu próxima cita acreditada abre una tarjeta nueva.'
+  :'Escanea el QR del salón el día de tu próxima cita para desbloquear el sello '+(total+1)+'.');
 }
 let claimingStamp=false;
 async function claimSalonStamp(){
@@ -1963,7 +1970,8 @@ async function claimSalonStamp(){
   isStampEntry=false;
   history.replaceState(null,'',location.pathname+location.search+'#club-eli');
   show(result.card,access);openMemberView('card');
-  say((result.added?'Sello acreditado. ':'Aún no tienes otro pago confirmado para acreditar. ')+'ELI: '+eliStampProgress(result.card));
+  say((result.added?'Sello acreditado. ':'No hay una cita de hoy pendiente de sello en tu tarjeta. ')+'ELI: '+eliStampProgress(result.card));
+  if(!result.added)get('fan-status').append(clubButton('Volver a consultar mi sello',claimSalonStamp));
  }catch(error){say(error.message);}
  finally{claimingStamp=false;}
 }
@@ -1973,10 +1981,10 @@ async function salonStampEntry(){
  let saved=token;
  try{saved||=localStorage.getItem('eddeli.club.card');}catch{}
  if(saved){
-  try{if(!token)await load(saved);await claimSalonStamp();return;}catch{}
+  try{if(!token)await load(saved);await finishClubAccess(saved);return;}catch{}
  }
  openPublicAccess('card');
- say('Entra en tu tarjeta para desbloquear el sello después de que el salón confirme tu pago.');
+ say('Entra en tu tarjeta para acreditar el sello de tu cita de hoy.');
 }
 window.addEventListener('hashchange',()=>{
  if(location.hash==='#club-sello')salonStampEntry();
