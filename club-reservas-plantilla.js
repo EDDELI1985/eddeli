@@ -23,6 +23,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===date&&d.getUTCDay()!==1;
   };
   const dateLabel = value => value.split("-").reverse().join("/");
+  const salonWhatsApp = text => "https://wa.me/393509537237?text="+encodeURIComponent(text);
   function message(row,reminder) {
     return ["✨ *ELI BEAUTY STUDIO*","🎫 *CARNET DE RESERVA*","",
       "🔖 *Código de reserva:* "+row.code,"👤 *Cliente:* "+row.name,"📱 *Teléfono:* "+row.phone,
@@ -30,6 +31,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
       "🏷️ *Categoría:* "+row.category,"👁️ *Servicio:* "+row.service,"",
       "💰 *Precio original:* "+money(row.price),"💸 *Descuento (5 %):* "+money(row.discount),
       "💳 *Total a cobrar:* "+money(row.total),
+      ...(row.wantsClubGroup?["","🌟 Quiero solicitar acceso al grupo de WhatsApp del Club de Fans ELI."]:[]),
       ...(reminder?["","🔐 Escanea el QR del salón el día de tu cita para acreditar tu próximo sello."]:[])
     ].join("\n");
   }
@@ -156,6 +158,10 @@ window.ELIClubBooking = (function createBookingTemplate() {
       input,select{display:block;width:100%;padding:14px;border:1px solid #e7d5c9;border-radius:11px;background:#fff;color:#59464a;font-size:15px;outline:none}
       input:focus,select:focus{border-color:var(--dorado);box-shadow:0 0 0 3px rgba(189,153,83,.13)}
       input::placeholder{color:#b9a6a5}
+      .eli-club-choice{display:flex;align-items:flex-start;gap:.65rem;margin:16px 0;padding:12px;border:1px solid #e5d2a8;border-radius:12px;background:#fff8f4}
+      .eli-club-choice input{width:1.15rem;height:1.15rem;flex:none;margin:.05rem 0 0;padding:0;accent-color:#742641}
+      .eli-club-choice small{display:block;margin-top:.35rem;font-weight:400;color:#634d54}
+      .receipt a.eli-club-whatsapp{background:#1b6149}
       .eli-seccion-titulo{font-family:Georgia,serif;font-size:19px;color:var(--dorado);margin:22px 0 10px}
       .eli-precios{background:linear-gradient(145deg,#fff,#fff8f0);border:1px solid var(--dorado-claro);border-radius:15px;padding:17px;margin-top:22px}
       .eli-precios p{margin:9px 0;font-size:14px}.eli-descuento{color:#82945e}
@@ -173,6 +179,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
       <h3 class="eli-seccion-titulo">Fecha y horario</h3><label for="date">Fecha de tu cita</label><input type="date" id="date" name="date" required><label for="hour">Hora solicitada (pendiente de confirmación)</label><select id="hour" name="hour"></select>
       <div class="eli-precios"><h3 style="font-family:Georgia,serif;color:#bd9953;margin:0 0 15px">✧ Resumen de tu reserva ✧</h3><p>💰 Precio original: <strong id="original"></strong></p><p class="eli-descuento">🎁 Descuento del 5%: <strong id="discount"></strong></p><h3 class="eli-total">Total a pagar: <span id="total"></span></h3></div>
       <div class="eli-horario"><strong>🕒 HORARIO DE ATENCIÓN</strong><br>Martes a Domingo<br>9:00 AM a 5:00 PM<br><span style="color:#b75e73">❌ Lunes cerrado</span></div>
+      <label class="eli-club-choice"><input type="checkbox" name="wantsClubGroup"><span>Quiero unirme al Club de Fans ELI en WhatsApp<small>Al enviar el mensaje de tu cita, podrás solicitar la invitación privada al salón.</small></span></label>
       <div class="status" role="status" aria-live="polite"></div><button type="submit">♡ CONFIRMAR RESERVA POR WHATSAPP ♡</button></form>
       <div class="receipt" hidden role="group" aria-label="Carnet de reserva"></div><p class="eli-pie">Gracias por elegirnos · Eli Beauty Studio</p></section>`;
     target.append(host);
@@ -208,14 +215,24 @@ window.ELIClubBooking = (function createBookingTemplate() {
     const link=(text,href)=>{
       const a=document.createElement("a");a.className="action";a.textContent=text;a.href=href;return a;
     };
+    function addClubAccess(row) {
+      const request=link("Solicitar acceso al Club de Fans ELI en WhatsApp",
+        salonWhatsApp("Hola, Eli Beauty Studio. Quiero unirme al grupo privado de WhatsApp del Club de Fans ELI. Mi código de reserva es "+row.code+"."));
+      request.classList.add("eli-club-whatsapp");
+      request.target="_blank";
+      request.rel="noopener noreferrer";
+      receipt.append(request);
+    }
     function renderReceipt(row) {
       receipt.replaceChildren();
       const png=drawReceipt(row).toDataURL("image/png");
       const image=document.createElement("img");image.src=png;image.alt="Carnet de reserva de "+row.name;
       const help=document.createElement("p");help.textContent="ELI: Tu carnet está listo. Guárdalo para presentarlo en el salón. Tu turno está pendiente de confirmación por el equipo.";
-      const wa=link("Enviar cita por WhatsApp","https://wa.me/393509537237?text="+encodeURIComponent(message(row,Boolean(typeof options.isMember==='function'?options.isMember():options.isMember))));wa.target="_blank";wa.rel="noopener noreferrer";
+      const wa=link("Enviar cita por WhatsApp",salonWhatsApp(message(row,Boolean(typeof options.isMember==='function'?options.isMember():options.isMember))));wa.target="_blank";wa.rel="noopener noreferrer";
       const download=link("Descargar carnet",png);download.download="carnet-eli-"+row.code.replace(/[^A-Za-z0-9-]/g,"")+".png";
-      receipt.append(image,help,wa,download);
+      receipt.append(image,help,wa);
+      addClubAccess(row);
+      receipt.append(download);
       if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"){
         receipt.append(button("Compartir carnet",async()=>{
           try{const blob=await (await fetch(png)).blob();const file=new File([blob],download.download,{type:"image/png"});
@@ -243,10 +260,15 @@ window.ELIClubBooking = (function createBookingTemplate() {
         const result=await options.registerReservation({...draft,requestId:pending.id});
         if(!result||typeof result.code!=="string"||!result.code.trim()||result.registered!==true)throw Error("No se pudo confirmar el registro de la solicitud.");
         if(result.price!==draft.price||result.discount!==draft.discount||result.total!==draft.total)throw Error("El servidor devolvió un precio diferente. Comprueba la reserva antes de volver a enviar.");
-        saved={...draft,code:result.code,requestId:pending.id};completed=true;
+        saved={...draft,code:result.code,requestId:pending.id,wantsClubGroup:fields.wantsClubGroup.checked};completed=true;
         if(typeof options.onRegistered==="function")options.onRegistered(saved);
         status.textContent="Solicitud registrada. El turno está pendiente de confirmación.";
-        try{renderReceipt(saved);}catch{status.textContent="Solicitud registrada: "+saved.code+". No se pudo crear la imagen. Puedes volver a generarla.";receipt.hidden=false;receipt.append(button("Volver a generar carnet",()=>renderReceipt(saved)));}
+        try{renderReceipt(saved);}catch{
+          status.textContent="Solicitud registrada: "+saved.code+". No se pudo crear la imagen. Puedes volver a generarla.";
+          receipt.hidden=false;
+          addClubAccess(saved);
+          receipt.append(button("Volver a generar carnet",()=>renderReceipt(saved)));
+        }
       }catch(error){status.textContent=error.message||"No se pudo registrar la cita. Reintenta con los mismos datos.";}
       finally{submit.disabled=completed;}
     });
