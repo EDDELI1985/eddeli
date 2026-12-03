@@ -1458,15 +1458,18 @@ function installClubHelp(){
 #eli-floating-help .eli-orb{display:grid;place-items:center;margin-left:auto;width:58px;height:58px;padding:0;border:0;border-radius:20px;background:transparent;overflow:visible}
 #eli-floating-help .eli-logo{display:block;width:58px;height:58px;overflow:visible;pointer-events:none;filter:drop-shadow(0 5px 8px #5624415c)}
 #eli-floating-help .eli-orb:hover .eli-logo,#eli-floating-help .eli-orb[aria-expanded="true"] .eli-logo{filter:drop-shadow(0 5px 8px #5624415c) drop-shadow(0 0 5px #ffd77d80)}
+#eli-floating-help .eli-orbit-light{transform-box:view-box;transform-origin:50% 50%}
 #eli-floating-help .eli-fragment{display:none;transform-box:view-box;transform-origin:50% 50%}
 #eli-floating-help .eli-fragment[data-piece="top-left"]{--eli-x:-8px;--eli-y:-7px;--eli-spin:-34deg}
 #eli-floating-help .eli-fragment[data-piece="top-right"]{--eli-x:9px;--eli-y:-7px;--eli-spin:40deg}
 #eli-floating-help .eli-fragment[data-piece="bottom-right"]{--eli-x:8px;--eli-y:8px;--eli-spin:-27deg}
 #eli-floating-help .eli-fragment[data-piece="bottom-left"]{--eli-x:-8px;--eli-y:7px;--eli-spin:33deg}
 @media(prefers-reduced-motion:no-preference){
+ #eli-floating-help .eli-orbit-light{animation:eli-light-orbit 3.2s linear infinite}
  #eli-floating-help .is-analyzing .eli-whole{display:none}
  #eli-floating-help .is-analyzing .eli-fragment{display:inline;animation:eli-fragment-orbit 1.35s cubic-bezier(.45,0,.25,1) infinite}
 }
+@keyframes eli-light-orbit{to{transform:rotate(360deg)}}
 @keyframes eli-fragment-orbit{
  0%{transform:rotate(0deg) translate(0,0) rotate(0deg)}
  22%{transform:rotate(12deg) translate(var(--eli-x),var(--eli-y)) rotate(var(--eli-spin))}
@@ -1494,6 +1497,11 @@ function installClubHelp(){
   <radialGradient id="eddeli-eli-rose" cx=".25" cy=".12" r=".93">
    <stop stop-color="#db7c9b"/><stop offset=".34" stop-color="#9c305e"/><stop offset=".78" stop-color="#591433"/><stop offset="1" stop-color="#8b254c"/>
   </radialGradient>
+  <linearGradient id="eddeli-eli-trail" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#ffbf65" stop-opacity="0"/>
+   <stop offset=".55" stop-color="#e4a241" stop-opacity=".55"/>
+   <stop offset="1" stop-color="#ffd979"/>
+  </linearGradient>
   <path id="eddeli-eli-diamond" d="M22 5Q29 -2 36 5Q43 13 53 22Q60 29 53 36Q43 45 36 53Q29 60 22 53Q15 45 5 36Q-2 29 5 22Q15 13 22 5Z"/>
   <g id="eddeli-eli-emblem">
    <use href="#eddeli-eli-diamond" fill="url(#eddeli-eli-gold)"/>
@@ -1510,6 +1518,11 @@ function installClubHelp(){
  <g class="eli-fragment" data-piece="top-right"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-top-right)"/></g>
  <g class="eli-fragment" data-piece="bottom-right"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-bottom-right)"/></g>
  <g class="eli-fragment" data-piece="bottom-left"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-bottom-left)"/></g>
+ <g class="eli-orbit-light">
+  <path d="M42 -.23A32 32 0 0 1 61 29" fill="none" stroke="url(#eddeli-eli-trail)" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="61" cy="29" r="4.3" fill="#ffc15b" opacity=".3"/>
+  <circle cx="61" cy="29" r="2.5" fill="#fff5bf" stroke="#b87725" stroke-width=".75"/>
+ </g>
 </svg></button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
  document.body.append(entry);
  const toggle=entry.querySelector('.eli-orb');
