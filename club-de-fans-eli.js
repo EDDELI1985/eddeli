@@ -1458,7 +1458,7 @@ function installClubHelp(){
 #eli-floating-help .eli-orb{display:grid;place-items:center;margin-left:auto;width:58px;height:58px;padding:0;border:0;border-radius:20px;background:transparent;overflow:visible}
 #eli-floating-help .eli-logo{display:block;width:58px;height:58px;overflow:visible;pointer-events:none;filter:drop-shadow(0 5px 8px #5624415c)}
 #eli-floating-help .eli-orb:hover .eli-logo,#eli-floating-help .eli-orb[aria-expanded="true"] .eli-logo{filter:drop-shadow(0 5px 8px #5624415c) drop-shadow(0 0 5px #ffd77d80)}
-#eli-floating-help .eli-orbit-light{transform-box:view-box;transform-origin:50% 50%}
+#eli-floating-help .eli-orbit-light{transform-box:view-box;transform-origin:29px 30px}
 #eli-floating-help .eli-fragment{display:none;transform-box:view-box;transform-origin:50% 50%}
 #eli-floating-help .eli-fragment[data-piece="top-left"]{--eli-x:-8px;--eli-y:-7px;--eli-spin:-34deg}
 #eli-floating-help .eli-fragment[data-piece="top-right"]{--eli-x:9px;--eli-y:-7px;--eli-spin:40deg}
@@ -1519,9 +1519,9 @@ function installClubHelp(){
  <g class="eli-fragment" data-piece="bottom-right"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-bottom-right)"/></g>
  <g class="eli-fragment" data-piece="bottom-left"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-bottom-left)"/></g>
  <g class="eli-orbit-light">
-  <path d="M42 -.23A32 32 0 0 1 61 29" fill="none" stroke="url(#eddeli-eli-trail)" stroke-width="2.2" stroke-linecap="round"/>
-  <circle cx="61" cy="29" r="4.3" fill="#ffc15b" opacity=".3"/>
-  <circle cx="61" cy="29" r="2.5" fill="#fff5bf" stroke="#b87725" stroke-width=".75"/>
+  <path d="M35.3 15.84A15.5 15.5 0 0 1 44.5 30" fill="none" stroke="url(#eddeli-eli-trail)" stroke-width="1.7" stroke-linecap="round"/>
+  <circle cx="44.5" cy="30" r="3.1" fill="#ffc15b" opacity=".3"/>
+  <circle cx="44.5" cy="30" r="1.8" fill="#fff5bf" stroke="#b87725" stroke-width=".6"/>
  </g>
 </svg></button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
  document.body.append(entry);
