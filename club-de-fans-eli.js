@@ -1729,16 +1729,18 @@ function installClubHelp(){
  function checkConnection(){
   runSupportTask(async current=>{
    const [club,academy,community]=await Promise.allSettled([
-    rpc('is_staff',{}),
-    supabaseClient.from('courses').select('id',{head:true}).limit(1).abortSignal(AbortSignal.timeout(10000)),
+    rpc('academy_eligibility',{p_token:null}),
+    fetch(SUPABASE_URL+'/auth/v1/health',{
+     headers:{apikey:SUPABASE_KEY},signal:AbortSignal.timeout(10000)
+    }),
     fetch(base+'/rest/v1/club_community_profiles?select=id&limit=1',{
      method:'HEAD',headers:{apikey:key},signal:AbortSignal.timeout(10000)
     })
    ]);
    if(!current())return;
    const status=[
-    ['Club y citas',club.status==='fulfilled'],
-    ['Academia',academy.status==='fulfilled'&&!academy.value.error],
+    ['Club',club.status==='fulfilled'],
+    ['Acceso a Academia',academy.status==='fulfilled'&&academy.value.ok],
     ['Comunidad',community.status==='fulfilled'&&community.value.ok]
    ].map(([area,ok])=>area+': '+(ok?'responde':'la comprobación falló'));
    respond(status.join(' · '),connectionAction);
