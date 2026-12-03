@@ -1,0 +1,570 @@
+(() => {
+  const get = id => document.getElementById(id);
+  const notify = message => { get('status').textContent = message; };
+  if (!window.supabase) {
+    notify('La comunidad necesita conexión. Vuelve a abrir la página cuando tengas internet.');
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    'https://zhqgtbbcnycsieqzbpro.supabase.co',
+    'sb_publishable_d3KzzBG8sXIz_p9YJ1jR4A_2x6xbKJb',
+    { auth: { storageKey: 'eddeli-club-community-auth' } }
+  );
+  const profiles = () => client.from('club_community_profiles');
+  const posts = () => client.from('club_community_posts');
+  const follows = () => client.from('club_community_follows');
+  const reports = () => client.from('club_community_reports');
+  const pictures = client.storage.from('club-community');
+  const profileFields = 'id,display_name,bio,avatar_path';
+  const postFields = 'id,author_id,image_path,caption,description,visibility,moderated_at';
+  const pageSize = 12;
+  const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'moderacion'];
+  const sections = ['feed', 'access', 'profile', 'composer', 'moderation'];
+  const urls = new Set();
+
+  let account;
+  let profile;
+  let moderator = false;
+  let creating = false;
+  let pageVersion = 0;
+  let sessionVersion = 0;
+  let pageOffset = 0;
+  let connected = false;
+  const following = new Set();
+
+  function result(response) {
+    if (response.error) throw response.error;
+    return response.data;
+  }
+
+  function el(tag, value) {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    return node;
+  }
+
+  function action(label, callback) {
+    const button = el('button', label);
+    button.type = 'button';
+    button.className = 'secondary';
+    button.addEventListener('click', () => perform(button, callback));
+    return button;
+  }
+
+  function link(label, href) {
+    const node = el('a', label);
+    node.href = href;
+    return node;
+  }
+
+  function failure(error) {
+    const details = String(error?.message ?? '');
+    if (/correo|foto|imagen|nombre visible|selecciona/i.test(details) && error instanceof Error) return details;
+    if (error?.code === '23505') return 'Esta acción ya está registrada.';
+    if (error?.code === 'invalid_credentials') return 'Verifica el correo y la contraseña.';
+    if (error?.code === 'email_not_confirmed') return 'Confirma tu correo para poder entrar.';
+    if (error?.code === 'email_address_not_authorized' || /smtp|sending confirmation|email address.*not authorized/i.test(details)) {
+      return 'El registro público necesita que el Club active el envío de correos de confirmación.';
+    }
+    if (error?.code === 'over_email_send_rate_limit') return 'Espera un momento antes de solicitar otro correo.';
+    return 'No se pudo completar la acción. Revisa la conexión e inténtalo de nuevo.';
+  }
+
+  async function perform(button, callback) {
+    if (button.disabled) return;
+    button.disabled = true;
+    notify('');
+    const started = sessionVersion;
+    try {
+      await callback();
+    } catch (error) {
+      if (started === sessionVersion) notify(failure(error));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function route() {
+    const hash = location.hash.slice(1);
+    const match = /^persona-([a-f0-9-]{36})$/i.exec(hash);
+    if (match) return { page: 'persona', id: match[1] };
+    return { page: pageNames.includes(hash) ? hash : 'descubrir' };
+  }
+
+  function show(section) {
+    sections.forEach(id => { get(id).hidden = id !== section; });
+  }
+
+  function clearImages() {
+    urls.forEach(url => URL.revokeObjectURL(url));
+    urls.clear();
+  }
+
+  async function image(path, text, holder) {
+    try {
+      const file = result(await pictures.download(path));
+      if (!holder.isConnected) return;
+      const url = URL.createObjectURL(file);
+      urls.add(url);
+      const photo = el('img');
+      photo.alt = text;
+      photo.loading = 'lazy';
+      photo.className = holder.className;
+      photo.src = url;
+      holder.replaceWith(photo);
+    } catch {
+      if (holder.className !== 'avatar') holder.textContent = 'Foto no disponible.';
+    }
+  }
+
+  function identity(person) {
+    const row = el('div');
+    row.className = 'identity';
+    const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
+    avatar.className = 'avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    row.append(avatar, link(person.display_name, '#persona-' + person.id));
+    if (person.avatar_path) void image(person.avatar_path, '', avatar);
+    return row;
+  }
+
+  function followButton(person) {
+    if (person.id === account?.id) return el('span');
+    const followed = following.has(person.id);
+    return action(followed ? 'Dejar de seguir' : 'Seguir', async () => {
+      if (!account || !profile) {
+        location.hash = 'perfil';
+        return;
+      }
+      if (followed) {
+        result(await follows().delete().eq('follower_id', account.id).eq('followed_id', person.id));
+        following.delete(person.id);
+      } else {
+        result(await follows().insert({ followed_id: person.id }));
+        following.add(person.id);
+      }
+      await render();
+      notify(followed ? 'Dejaste de seguir esta cuenta.' : 'Ahora sigues a ' + person.display_name + '.');
+    });
+  }
+
+  async function memberHeader(person, target, version) {
+    const [followersCount, followingCount] = await Promise.all([
+      follows().select('follower_id', { count: 'exact', head: true }).eq('followed_id', person.id),
+      follows().select('followed_id', { count: 'exact', head: true }).eq('follower_id', person.id)
+    ]);
+    if (version !== pageVersion) return;
+    result(followersCount);
+    result(followingCount);
+    const box = el('div');
+    box.className = 'member-card';
+    box.append(identity(person), el('p', `${followersCount.count} seguidores · ${followingCount.count} siguiendo`));
+    if (person.bio) box.append(el('p', person.bio));
+    box.append(followButton(person));
+    target.replaceChildren(box);
+  }
+
+  function reportForm(post) {
+    const details = el('details');
+    details.append(el('summary', 'Reportar'));
+    const form = el('form');
+    const label = el('label', 'Motivo');
+    const select = el('select');
+    ['Contenido inapropiado', 'Privacidad', 'Spam', 'Otro'].forEach(reason => select.add(new Option(reason, reason)));
+    label.append(select);
+    const submit = el('button', 'Enviar reporte');
+    form.append(label, submit);
+    details.append(form);
+    form.onsubmit = event => {
+      event.preventDefault();
+      void perform(submit, async () => {
+        result(await reports().insert({ post_id: post.id, reason: select.value }));
+        details.open = false;
+        notify('Recibimos tu reporte.');
+      });
+    };
+    return details;
+  }
+
+  function postCard(post, person, report) {
+    const card = el('article');
+    card.className = 'post';
+    const holder = el('p', 'Cargando foto…');
+    card.append(identity(person), holder);
+    void image(post.image_path, post.description || 'Foto de ' + person.display_name, holder);
+    if (post.caption) card.append(el('p', post.caption));
+
+    const buttons = el('div');
+    buttons.className = 'post-controls';
+    if (report) {
+      buttons.append(el('p', report.reason), action(post.moderated_at ? 'Ya está oculta' : 'Ocultar publicación', async () => {
+        result(await posts().update({ moderated_at: new Date().toISOString() }).eq('id', post.id).select('id').single());
+        result(await reports().update({ resolved_at: new Date().toISOString() }).eq('post_id', post.id).is('resolved_at', null));
+        await render();
+        notify('Publicación oculta.');
+      }), action('Cerrar reporte', async () => {
+        result(await reports().update({ resolved_at: new Date().toISOString() }).eq('post_id', post.id).eq('reporter_id', report.reporter_id));
+        await render();
+        notify('Reporte revisado.');
+      }));
+    } else if (post.author_id === account?.id) {
+      const select = el('select');
+      select.setAttribute('aria-label', 'Quién puede ver esta publicación');
+      for (const [value, name] of Object.entries(viewers)) select.add(new Option(name, value));
+      select.value = post.visibility;
+      buttons.append(select, action('Guardar visibilidad', async () => {
+        result(await posts().update({ visibility: select.value }).eq('id', post.id).select('id').single());
+        notify('Visibilidad actualizada.');
+      }), action('Eliminar foto', async () => {
+        if (!window.confirm('¿Eliminar esta publicación?')) return;
+        result(await posts().delete().eq('id', post.id).select('id').single());
+        await pictures.remove([post.image_path]);
+        await render();
+        notify('Publicación eliminada.');
+      }));
+      if (post.moderated_at) buttons.append(el('p', 'Oculta por moderación.'));
+    } else {
+      buttons.append(followButton(person));
+      if (profile) buttons.append(reportForm(post));
+    }
+    card.append(buttons);
+    return card;
+  }
+
+  async function loadFeed(state, version, append = false) {
+    const { page, id } = state;
+    const gallery = get('gallery');
+    const more = get('more');
+    const empty = get('empty');
+    let query = posts().select(postFields).order('created_at', { ascending: false }).order('id', { ascending: false });
+    if (page === 'persona') {
+      query = query.eq('author_id', id);
+      if (id !== account?.id) query = query.is('moderated_at', null);
+    } else {
+      query = query.is('moderated_at', null);
+    }
+    if (page === 'siguiendo') {
+      if (!following.size) {
+        empty.hidden = false;
+        empty.textContent = 'Todavía no sigues a nadie. Encuentra personas en Descubrir.';
+        return;
+      }
+      query = query.in('author_id', [...following]);
+    }
+    const items = result(await query.range(pageOffset, pageOffset + pageSize));
+    if (version !== pageVersion) return;
+    if (!items.length && !append) {
+      empty.hidden = false;
+      empty.textContent = page === 'persona' ? 'Aún no hay fotos visibles en este perfil.' : 'Aún no hay fotos aquí. Puedes publicar la primera.';
+      return;
+    }
+    const visible = items.slice(0, pageSize);
+    if (visible.length) {
+      const authors = result(await profiles().select(profileFields).in('id', [...new Set(visible.map(item => item.author_id))]));
+      if (version !== pageVersion) return;
+      const byId = new Map(authors.map(person => [person.id, person]));
+      for (const post of visible) {
+        const person = byId.get(post.author_id);
+        if (person) gallery.append(postCard(post, person));
+      }
+    }
+    pageOffset += visible.length;
+    more.hidden = items.length <= pageSize;
+  }
+
+  function peopleSearch(target, version) {
+    const form = el('form');
+    const label = el('label', 'Buscar personas');
+    const input = el('input');
+    input.type = 'search';
+    input.maxLength = 50;
+    input.minLength = 2;
+    input.required = true;
+    label.append(input);
+    const submit = el('button', 'Buscar');
+    const matches = el('div');
+    form.append(label, submit);
+    target.append(form, matches);
+    form.onsubmit = event => {
+      event.preventDefault();
+      void perform(submit, async () => {
+        const term = input.value.trim().replace(/[%_*\\]/g, '');
+        if (term.length < 2) return;
+        const people = result(await profiles().select(profileFields).ilike('display_name', '%' + term + '%').limit(15));
+        if (version !== pageVersion) return;
+        matches.replaceChildren(...people.map(person => {
+          const row = identity(person);
+          row.append(followButton(person));
+          return row;
+        }));
+        if (!people.length) matches.append(el('p', 'No se encontraron perfiles.'));
+      });
+    };
+  }
+
+  async function moderationPage(version) {
+    const container = get('reports');
+    container.replaceChildren();
+    const pending = result(await reports().select('post_id,reporter_id,reason').is('resolved_at', null).order('created_at', { ascending: false }).limit(24));
+    if (version !== pageVersion) return;
+    if (!pending.length) {
+      container.append(el('p', 'No hay reportes pendientes.'));
+      return;
+    }
+    const items = result(await posts().select(postFields).in('id', [...new Set(pending.map(item => item.post_id))]));
+    if (version !== pageVersion || !items.length) return;
+    const authors = result(await profiles().select(profileFields).in('id', [...new Set(items.map(item => item.author_id))]));
+    if (version !== pageVersion) return;
+    const byId = new Map(authors.map(person => [person.id, person]));
+    const byPost = new Map(items.map(item => [item.id, item]));
+    for (const report of pending) {
+      const post = byPost.get(report.post_id);
+      const person = post && byId.get(post.author_id);
+      if (person) container.append(postCard(post, person, report));
+    }
+  }
+
+  async function render() {
+    if (!connected) return;
+    const version = ++pageVersion;
+    const state = route();
+    const { page, id } = state;
+    clearImages();
+    notify('');
+    get('moderation-link').hidden = !moderator;
+    document.querySelectorAll('.tabs a').forEach(tab => {
+      if (tab.getAttribute('href') === '#' + page) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    });
+
+    try {
+      if (!account && ['perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+        show('access');
+        return;
+      }
+      if (page === 'perfil' || (!profile && ['publicar', 'siguiendo'].includes(page))) {
+        show('profile');
+        const fields = get('profile-form').elements;
+        fields.display_name.value = profile?.display_name || account.user_metadata?.community_display_name || '';
+        fields.bio.value = profile?.bio || '';
+        fields.avatar.value = '';
+        get('profile-heading').replaceChildren();
+        get('remove-avatar').hidden = !profile?.avatar_path;
+        get('my-pictures').hidden = !profile;
+        if (profile) {
+          get('my-pictures').href = '#persona-' + profile.id;
+          await memberHeader(profile, get('profile-heading'), version);
+        } else if (page !== 'perfil') {
+          notify('Guarda tu nombre visible para participar.');
+        }
+        return;
+      }
+      if (page === 'publicar') {
+        show('composer');
+        return;
+      }
+      if (page === 'moderacion') {
+        if (!moderator) {
+          location.hash = 'descubrir';
+          return;
+        }
+        show('moderation');
+        await moderationPage(version);
+        return;
+      }
+      show('feed');
+      get('gallery').replaceChildren();
+      get('member').replaceChildren();
+      get('empty').hidden = true;
+      get('more').hidden = true;
+      get('join').hidden = page !== 'descubrir' || Boolean(profile);
+      pageOffset = 0;
+      get('feed-title').textContent = page === 'persona' ? 'Publicaciones' : page === 'siguiendo' ? 'Siguiendo' : 'Descubrir';
+      if (page === 'persona') {
+        const person = result(await profiles().select(profileFields).eq('id', id).maybeSingle());
+        if (version !== pageVersion) return;
+        if (!person) {
+          notify('Este perfil no está disponible.');
+          return;
+        }
+        await memberHeader(person, get('member'), version);
+      }
+      if (version !== pageVersion) return;
+      if (page === 'descubrir') peopleSearch(get('member'), version);
+      await loadFeed(state, version);
+    } catch (error) {
+      if (version === pageVersion) notify(failure(error));
+    }
+  }
+
+  async function connect(session) {
+    const next = session?.user ?? null;
+    if (connected && next?.id === account?.id) return;
+    const version = ++sessionVersion;
+    account = next;
+    profile = null;
+    moderator = false;
+    following.clear();
+    show(null);
+    if (account) {
+      const [person, people, staff] = await Promise.all([
+        profiles().select(profileFields).eq('id', account.id).maybeSingle(),
+        follows().select('followed_id').eq('follower_id', account.id),
+        client.rpc('club_is_staff')
+      ]);
+      if (version !== sessionVersion) return;
+      profile = result(person);
+      result(people).forEach(item => following.add(item.followed_id));
+      moderator = staff.data === true;
+    }
+    if (version !== sessionVersion) return;
+    connected = true;
+    await render();
+  }
+
+  function setCreating(value) {
+    creating = value;
+    const fields = get('account-form').elements;
+    get('signup-name').hidden = !creating;
+    get('account-submit').textContent = creating ? 'Crear cuenta' : 'Entrar';
+    get('switch-account').textContent = creating ? 'Ya tengo cuenta' : 'Crear cuenta';
+    fields.display_name.required = creating;
+    fields.password.minLength = creating ? 8 : 1;
+    fields.password.autocomplete = creating ? 'new-password' : 'current-password';
+  }
+
+  async function preparePicture(file, max) {
+    if (!file || file.size > 12_000_000) throw Error('Elige una imagen de hasta 12 MB.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw Error('Elige una foto JPG, PNG o WebP.');
+    const url = URL.createObjectURL(file);
+    try {
+      const photo = new Image();
+      photo.src = url;
+      try { await photo.decode(); } catch { throw Error('La foto no se pudo abrir. Elige otra imagen.'); }
+      const ratio = Math.min(1, max / Math.max(photo.naturalWidth, photo.naturalHeight));
+      const canvas = el('canvas');
+      canvas.width = Math.max(1, Math.round(photo.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(photo.naturalHeight * ratio));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+      for (const quality of [.84, .70, .52]) {
+        const output = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (output && output.size <= 600_000) return output;
+      }
+      throw Error('La foto es demasiado grande. Elige una imagen más pequeña.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  get('join').onclick = () => { if (!account) setCreating(true); };
+  get('switch-account').onclick = () => setCreating(!creating);
+  get('account-form').onsubmit = event => {
+    event.preventDefault();
+    const fields = event.currentTarget.elements;
+    void perform(event.submitter, async () => {
+      const email = fields.email.value.trim();
+      const password = fields.password.value;
+      if (creating) {
+        const name = fields.display_name.value.trim();
+        if (name.length < 2) throw Error('Escribe un nombre visible de al menos dos caracteres.');
+        const callback = new URL('./comunidad.html#perfil', location.href).href;
+        const response = result(await client.auth.signUp({
+          email, password, options: { data: { community_display_name: name }, emailRedirectTo: callback }
+        }));
+        fields.password.value = '';
+        if (!response.session) {
+          setCreating(false);
+          notify('Revisa tu correo para confirmar tu cuenta. Después vuelve aquí y pulsa Entrar.');
+        }
+      } else {
+        result(await client.auth.signInWithPassword({ email, password }));
+        fields.password.value = '';
+      }
+    });
+  };
+
+  get('profile-form').onsubmit = event => {
+    event.preventDefault();
+    const fields = event.currentTarget.elements;
+    void perform(event.submitter, async () => {
+      const user = account.id;
+      const old = profile?.avatar_path;
+      const data = { display_name: fields.display_name.value.trim(), bio: fields.bio.value.trim() };
+      if (data.display_name.length < 2) throw Error('Escribe un nombre visible de al menos dos caracteres.');
+      const file = fields.avatar.files[0];
+      const photo = file ? await preparePicture(file, 320) : null;
+      const record = profile ? profiles().update(data).eq('id', user) : profiles().insert(data);
+      profile = result(await record.select(profileFields).single());
+      if (photo) {
+        const path = user + '/avatar-' + crypto.randomUUID() + '.jpg';
+        result(await pictures.upload(path, photo, { contentType: 'image/jpeg' }));
+        try {
+          profile = result(await profiles().update({ avatar_path: path }).eq('id', user).select(profileFields).single());
+        } catch (error) {
+          await pictures.remove([path]);
+          throw error;
+        }
+        if (old) await pictures.remove([old]);
+      }
+      await render();
+      notify('Perfil guardado.');
+    });
+  };
+
+  get('remove-avatar').onclick = event => {
+    void perform(event.currentTarget, async () => {
+      const path = profile.avatar_path;
+      profile = result(await profiles().update({ avatar_path: null }).eq('id', account.id).select(profileFields).single());
+      await pictures.remove([path]);
+      await render();
+      notify('Foto de perfil retirada.');
+    });
+  };
+
+  get('signout').onclick = event => {
+    void perform(event.currentTarget, async () => {
+      result(await client.auth.signOut({ scope: 'local' }));
+      location.hash = 'descubrir';
+    });
+  };
+
+  get('post-form').onsubmit = event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = form.elements;
+    void perform(event.submitter, async () => {
+      const user = account.id;
+      const image = await preparePicture(fields.image.files[0], 1024);
+      const id = crypto.randomUUID();
+      const path = user + '/post-' + id + '.jpg';
+      result(await pictures.upload(path, image, { contentType: 'image/jpeg' }));
+      try {
+        result(await posts().insert({
+          id, image_path: path, caption: fields.caption.value.trim(),
+          description: fields.description.value.trim(), visibility: fields.visibility.value
+        }));
+      } catch (error) {
+        await pictures.remove([path]);
+        throw error;
+      }
+      form.reset();
+      location.hash = 'persona-' + user;
+      await render();
+      notify('Foto publicada.');
+    });
+  };
+
+  get('more').onclick = event => {
+    void perform(event.currentTarget, () => loadFeed(route(), pageVersion, true));
+  };
+  window.addEventListener('hashchange', render);
+  window.addEventListener('pagehide', event => { if (!event.persisted) clearImages(); });
+  client.auth.onAuthStateChange((_event, session) => {
+    setTimeout(() => { void connect(session).catch(error => notify(failure(error))); }, 0);
+  });
+})();

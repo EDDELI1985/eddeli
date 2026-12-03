@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#311a2c">
+  <title>Comunidad · Club de Fans ELI</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./comunidad.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="./comunidad.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="./#club-eli"><span aria-hidden="true">e</span> Club de Fans ELI</a>
+      <a class="booking" href="./#citas-club-eli">Pedir cita</a>
+    </div>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>Comunidad</h1>
+      <p>Comparte tus fotos de belleza y sigue a las personas que te inspiran.</p>
+    </div>
+    <nav aria-label="Comunidad del Club" class="tabs">
+      <a href="#descubrir">Descubrir</a>
+      <a href="#siguiendo">Siguiendo</a>
+      <a href="#publicar">Publicar</a>
+      <a href="#perfil">Mi perfil</a>
+      <a href="./#tarjeta-club-eli">Mi tarjeta</a>
+      <a href="#moderacion" id="moderation-link" hidden>Reportes</a>
+    </nav>
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <section id="feed" hidden>
+      <a class="button" id="join" href="#perfil" hidden>Crear mi perfil</a>
+      <div id="member"></div>
+      <h2 id="feed-title">Descubrir</h2>
+      <p id="empty" hidden></p>
+      <div class="gallery" id="gallery"></div>
+      <button id="more" class="secondary" type="button" hidden>Ver más publicaciones</button>
+    </section>
+
+    <section id="access" class="box" hidden>
+      <h2>Tu cuenta de la comunidad</h2>
+      <p>Crea tu perfil para publicar fotos y seguir a otras personas.</p>
+      <form id="account-form">
+        <label id="signup-name" hidden>Nombre visible<input name="display_name" maxlength="50" minlength="2" autocomplete="nickname"></label>
+        <label>Correo electrónico<input name="email" type="email" required autocomplete="email" maxlength="254"></label>
+        <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+        <button id="account-submit" type="submit">Entrar</button>
+        <button id="switch-account" type="button" class="secondary">Crear cuenta</button>
+      </form>
+    </section>
+
+    <section id="profile" class="box" hidden>
+      <h2>Mi perfil</h2>
+      <div id="profile-heading"></div>
+      <form id="profile-form">
+        <label>Nombre visible<input name="display_name" minlength="2" maxlength="50" required autocomplete="nickname"></label>
+        <label>Presentación<textarea name="bio" maxlength="220" rows="3"></textarea></label>
+        <label>Foto de perfil <small>(opcional)</small><input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label>
+        <button type="submit">Guardar perfil</button>
+        <button type="button" class="secondary" id="remove-avatar" hidden>Quitar foto</button>
+      </form>
+      <div class="account-actions"><a class="secondary button" id="my-pictures" href="#perfil" hidden>Ver mis publicaciones</a><button type="button" class="secondary" id="signout">Cerrar sesión</button></div>
+    </section>
+
+    <section id="composer" class="box" hidden>
+      <h2>Publicar una foto</h2>
+      <form id="post-form">
+        <label>Foto<input type="file" name="image" required accept="image/jpeg,image/png,image/webp"></label>
+        <label>Texto de la publicación<textarea name="caption" rows="3" maxlength="400"></textarea></label>
+        <label>Descripción de la foto <small>(para lectores de pantalla)</small><input name="description" maxlength="160"></label>
+        <label>Quién puede verla
+          <select name="visibility">
+            <option value="public">Cualquier visitante</option>
+            <option value="followers">Mis seguidores</option>
+            <option value="private">Solo yo</option>
+          </select>
+        </label>
+        <button type="submit">Publicar foto</button>
+      </form>
+    </section>
+
+    <section id="moderation" hidden>
+      <h2>Reportes de la comunidad</h2>
+      <div id="reports" class="gallery"></div>
+    </section>
+  </main>
+  <noscript>Activa JavaScript para abrir la comunidad.</noscript>
+</body>
+</html>

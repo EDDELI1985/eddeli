@@ -811,8 +811,14 @@ for (const [title,body] of [
 }
 
 const community = document.createElement('div');
+const communityLink = clubText('a','Entrar a la comunidad');
+communityLink.href = './comunidad.html';
+communityLink.style.cssText = 'display:inline-flex;align-items:center;min-height:44px;padding:.55rem .85rem;border-radius:.65rem;background:#773455;color:#fff;text-decoration:none;font-weight:650';
 const pollStatus = clubStatus();
 community.append(
+ clubText('h4','Galería y comunidad'),
+ clubText('p','Crea tu perfil, comparte tus fotos y sigue a otras personas del Club.'),
+ communityLink,
  clubText('h4','Pregunta del Club'),
  clubText('p','¿Qué te gustaría encontrar primero en la galería? Tu elección se muestra en esta visita.'),
  ...['Diseños de uñas','Estilos de pestañas','Ideas para el cabello'].map(option=>
@@ -2056,8 +2062,8 @@ const build=clubText('small','Acceso público · versión 03.12.12');
 build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
 menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
-if(location.hash==='#citas-club-eli'){
- window.openClubHome();openMemberView('appointment',false);
+if(location.hash==='#citas-club-eli'||location.hash==='#tarjeta-club-eli'){
+ window.openClubHome();openMemberView(location.hash==='#tarjeta-club-eli'?'card':'appointment',false);
 }
 function eliStampProgress(data){
  const total=data.stamps9??data.stamps;
