@@ -49,6 +49,20 @@ button:disabled { opacity: .65; cursor: wait; }
 .post-controls select { width: auto; max-width: 100%; }
 .post-controls details form { margin-top: .3rem; }
 .account-actions { margin-top: 1rem; }
-.member-card { margin-bottom: 1rem; }
+.member-card { margin-bottom: 1.4rem; padding: 0; overflow: hidden; }
+.profile-cover { display: block; width: 100%; height: clamp(150px, 26vw, 270px); object-fit: cover; background: radial-gradient(ellipse at 86% 12%, #edc096 0%, #ac6487 35%, transparent 65%), linear-gradient(130deg, #432234, #723b62 58%, #b6708f); }
+.member-info { position: relative; padding: 0 clamp(16px, 4vw, 32px) 1.25rem; }
+.profile-avatar { display: grid; place-items: center; width: clamp(74px, 13vw, 112px); aspect-ratio: 1; border-radius: 50%; border: 4px solid white; margin-top: calc(-1 * clamp(30px, 5vw, 46px)); background: #edd4e4; color: #5a2542; font-size: clamp(1.7rem, 5vw, 2.8rem); font-weight: 750; object-fit: cover; }
+.member-info h2 { margin: .55rem 0 .2rem; overflow-wrap: anywhere; }
+.member-info .profile-bio { max-width: 62ch; white-space: pre-wrap; }
+.profile-counts { margin-top: .2rem; color: #674656; font-size: .94rem; }
+.profile-tabs { display: flex; flex-wrap: wrap; gap: .3rem; padding: .5rem clamp(12px, 3vw, 30px); border-top: 1px solid var(--line); background: #fff9fc; }
+.profile-tabs a { display: inline-flex; align-items: center; padding: .35rem .7rem; min-height: 44px; border-radius: .55rem; text-decoration: none; font-weight: 650; }
+.profile-tabs a[aria-current], .profile-tabs a:hover { background: #f3dfeb; color: #5a2542; }
+.profile-timeline { grid-template-columns: minmax(0, 620px); }
+.profile-timeline .post img:not(.avatar) { aspect-ratio: 4 / 3; }
+.profile-person { display: flex; justify-content: space-between; gap: .6rem; padding: .7rem; background: white; border: 1px solid var(--line); border-radius: .7rem; }
+.post-video { margin: .55rem 0; }
+.post-video video { display: block; width: 100%; max-height: 65vh; aspect-ratio: 16 / 9; background: #291526; border-radius: .65rem; }
 #join { margin: 0 0 .45rem; }
 #more { margin-top: 1rem; }

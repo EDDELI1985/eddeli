@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#311a2c">
   <title>Comunidad · Club de Fans ELI</title>
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./comunidad.css">
+  <link rel="stylesheet" href="./comunidad.css?v=perfil-2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=perfil-1"></script>
+  <script defer src="./comunidad.js?v=perfil-2"></script>
 </head>
 <body>
   <header class="top">
@@ -57,24 +57,29 @@
     </section>
 
     <section id="profile" class="box" hidden>
-      <h2>Mi perfil</h2>
-      <div id="profile-heading"></div>
+      <h2>Editar perfil</h2>
       <form id="profile-form">
         <label>Nombre visible<input name="display_name" minlength="2" maxlength="50" required autocomplete="nickname"></label>
         <label>Presentación<textarea name="bio" maxlength="220" rows="3"></textarea></label>
         <label>Foto de perfil <small>(opcional)</small><input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label>
-        <button type="submit">Guardar perfil</button>
-        <button type="button" class="secondary" id="remove-avatar" hidden>Quitar foto</button>
+        <button type="button" class="secondary" id="remove-avatar" hidden>Quitar foto de perfil</button>
+        <label>Imagen de portada <small>(opcional)</small><input type="file" name="cover" accept="image/jpeg,image/png,image/webp"></label>
+        <button type="button" class="secondary" id="remove-cover" hidden>Quitar portada</button>
+        <div class="account-actions">
+          <button type="submit">Guardar perfil</button>
+          <a class="secondary button" href="#perfil" id="back-to-profile" hidden>Volver a mi perfil</a>
+        </div>
       </form>
-      <div class="account-actions"><a class="secondary button" id="my-pictures" href="#perfil" hidden>Ver mis publicaciones</a><button type="button" class="secondary" id="signout">Cerrar sesión</button></div>
+      <div class="account-actions"><button type="button" class="secondary" id="signout">Cerrar sesión</button></div>
     </section>
 
     <section id="composer" class="box" hidden>
-      <h2>Publicar una foto</h2>
+      <h2 id="composer-title">Publicar una foto</h2>
       <form id="post-form">
-        <label>Foto<input type="file" name="image" required accept="image/jpeg,image/png,image/webp"></label>
+        <label><span id="post-file-label">Foto</span><input type="file" name="image" required accept="image/jpeg,image/png,image/webp"></label>
+        <p id="video-limit" hidden>MP4 o WebM, hasta 20 MB.</p>
         <label>Texto de la publicación<textarea name="caption" rows="3" maxlength="400"></textarea></label>
-        <label>Descripción de la foto <small>(para lectores de pantalla)</small><input name="description" maxlength="160"></label>
+        <label>Descripción <small>(para lectores de pantalla)</small><input name="description" maxlength="160"></label>
         <label>Quién puede verla
           <select name="visibility">
             <option value="public">Cualquier visitante</option>
@@ -82,7 +87,7 @@
             <option value="private">Solo yo</option>
           </select>
         </label>
-        <button type="submit">Publicar foto</button>
+        <button type="submit" id="publish-button">Publicar foto</button>
       </form>
     </section>
 

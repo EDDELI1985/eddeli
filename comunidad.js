@@ -16,11 +16,16 @@
   const follows = () => client.from('club_community_follows');
   const reports = () => client.from('club_community_reports');
   const pictures = client.storage.from('club-community');
-  const profileFields = 'id,display_name,bio,avatar_path';
-  const postFields = 'id,author_id,image_path,caption,description,visibility,moderated_at';
+  const videos = client.storage.from('club-community-videos');
+  const profileFields = 'id,display_name,bio,avatar_path,cover_path';
+  const postFields = 'id,author_id,image_path,video_path,caption,description,visibility,moderated_at,media_type';
+  const profileTabs = { publicaciones: 'Publicaciones', fotos: 'Fotos', videos: 'Videos', seguidores: 'Seguidores', seguidos: 'Seguidos' };
+  const connectionTabs = new Set(['seguidores', 'seguidos']);
+  const videoExtensions = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
+  const videoLimit = 20 * 1024 * 1024;
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
-  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'moderacion'];
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'editar-perfil', 'moderacion'];
   const sections = ['feed', 'access', 'profile', 'composer', 'moderation'];
   const urls = new Set();
 
@@ -61,7 +66,7 @@
 
   function failure(error) {
     const details = String(error?.message ?? '');
-    if (/correo|foto|imagen|nombre visible|selecciona/i.test(details) && error instanceof Error) return details;
+    if (/correo|foto|imagen|video|nombre visible|selecciona/i.test(details) && error instanceof Error) return details;
     if (error?.code === '23505') return 'Esta acción ya está registrada.';
     if (error?.code === 'invalid_credentials') return 'Verifica el correo y la contraseña.';
     if (error?.code === 'email_not_confirmed') return 'Si tu registro anterior quedó pendiente, usa «Crear perfil» para activarlo en la Comunidad.';
@@ -88,8 +93,12 @@
 
   function route() {
     const hash = location.hash.slice(1);
-    const match = /^persona-([a-f0-9-]{36})$/i.exec(hash);
-    if (match) return { page: 'persona', id: match[1] };
+    const [main, section] = hash.split('/');
+    const tab = Object.hasOwn(profileTabs, section) ? section : 'publicaciones';
+    const match = /^persona-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
+    if (match) return { page: 'persona', id: match[1].toLowerCase(), tab };
+    if (main === 'perfil') return { page: 'perfil', id: account?.id, tab };
+    if (main === 'publicar') return { page: 'publicar', media: section === 'video' ? 'video' : 'photo' };
     return { page: pageNames.includes(hash) ? hash : 'descubrir' };
   }
 
@@ -115,7 +124,7 @@
       photo.src = url;
       holder.replaceWith(photo);
     } catch {
-      if (holder.className !== 'avatar') holder.textContent = 'Foto no disponible.';
+      if (!holder.className) holder.textContent = 'Foto no disponible.';
     }
   }
 
@@ -150,7 +159,7 @@
     });
   }
 
-  async function memberHeader(person, target, version) {
+  async function memberHeader(person, state, target, version) {
     const [followersCount, followingCount] = await Promise.all([
       follows().select('follower_id', { count: 'exact', head: true }).eq('followed_id', person.id),
       follows().select('followed_id', { count: 'exact', head: true }).eq('follower_id', person.id)
@@ -158,12 +167,73 @@
     if (version !== pageVersion) return;
     result(followersCount);
     result(followingCount);
-    const box = el('div');
+    const base = state.page === 'perfil' ? '#perfil' : '#persona-' + person.id;
+    const box = el('article');
     box.className = 'member-card';
-    box.append(identity(person), el('p', `${followersCount.count} seguidores · ${followingCount.count} siguiendo`));
-    if (person.bio) box.append(el('p', person.bio));
-    box.append(followButton(person));
+    const cover = el('div');
+    cover.className = 'profile-cover';
+    const info = el('div');
+    info.className = 'member-info';
+    const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
+    avatar.className = 'profile-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    const counts = el('p');
+    counts.className = 'profile-counts';
+    counts.append(link(`${followersCount.count} seguidores`, base + '/seguidores'), ' · ',
+      link(`${followingCount.count} seguidos`, base + '/seguidos'));
+    const actions = el('div');
+    actions.className = 'account-actions';
+    if (person.id === account?.id) {
+      for (const [label, href] of [['Publicar foto', '#publicar/foto'], ['Publicar video', '#publicar/video'], ['Editar perfil', '#editar-perfil']]) {
+        const shortcut = link(label, href);
+        shortcut.className = href === '#editar-perfil' ? 'button secondary' : 'button';
+        actions.append(shortcut);
+      }
+    } else {
+      actions.append(followButton(person));
+    }
+    info.append(avatar, el('h2', person.display_name));
+    if (person.bio) {
+      const bio = el('p', person.bio);
+      bio.className = 'profile-bio';
+      info.append(bio);
+    }
+    info.append(counts, actions);
+    const tabs = el('nav');
+    tabs.className = 'profile-tabs';
+    tabs.setAttribute('aria-label', 'Contenido del perfil');
+    for (const [key, label] of Object.entries(profileTabs)) {
+      const tab = link(label, key === 'publicaciones' ? base : base + '/' + key);
+      if (key === state.tab) tab.setAttribute('aria-current', 'page');
+      tabs.append(tab);
+    }
+    box.append(cover, info, tabs);
     target.replaceChildren(box);
+    if (person.cover_path) void image(person.cover_path, '', cover);
+    if (person.avatar_path) void image(person.avatar_path, '', avatar);
+  }
+
+  function videoPlayer(post) {
+    const player = el('video');
+    player.controls = true;
+    player.preload = 'none';
+    player.playsInline = true;
+    player.setAttribute('aria-label', post.description || 'Video de la publicación');
+    player.hidden = true;
+    const open = action('Cargar video', async () => {
+      const media = result(await videos.download(post.video_path));
+      if (!player.isConnected) return;
+      const url = URL.createObjectURL(media);
+      urls.add(url);
+      player.src = url;
+      player.hidden = false;
+      open.hidden = true;
+      player.focus();
+    });
+    const wrapper = el('div');
+    wrapper.className = 'post-video';
+    wrapper.append(open, player);
+    return wrapper;
   }
 
   function reportForm(post) {
@@ -191,9 +261,14 @@
   function postCard(post, person, report) {
     const card = el('article');
     card.className = 'post';
-    const holder = el('p', 'Cargando foto…');
-    card.append(identity(person), holder);
-    void image(post.image_path, post.description || 'Foto de ' + person.display_name, holder);
+    card.append(identity(person));
+    if (post.media_type === 'video') {
+      card.append(videoPlayer(post));
+    } else {
+      const holder = el('p', 'Cargando foto…');
+      card.append(holder);
+      void image(post.image_path, post.description || 'Foto de ' + person.display_name, holder);
+    }
     if (post.caption) card.append(el('p', post.caption));
 
     const buttons = el('div');
@@ -217,10 +292,11 @@
       buttons.append(select, action('Guardar visibilidad', async () => {
         result(await posts().update({ visibility: select.value }).eq('id', post.id).select('id').single());
         notify('Visibilidad actualizada.');
-      }), action('Eliminar foto', async () => {
+      }), action('Eliminar publicación', async () => {
         if (!window.confirm('¿Eliminar esta publicación?')) return;
         result(await posts().delete().eq('id', post.id).select('id').single());
-        await pictures.remove([post.image_path]);
+        if (post.video_path) await videos.remove([post.video_path]);
+        else await pictures.remove([post.image_path]);
         await render();
         notify('Publicación eliminada.');
       }));
@@ -233,15 +309,46 @@
     return card;
   }
 
+  async function loadConnections(state, version) {
+    const incoming = state.tab === 'seguidores';
+    const personField = incoming ? 'follower_id' : 'followed_id';
+    const filterField = incoming ? 'followed_id' : 'follower_id';
+    const items = result(await follows().select(personField).eq(filterField, state.id).order(personField)
+      .range(pageOffset, pageOffset + pageSize));
+    if (version !== pageVersion) return;
+    const ids = items.slice(0, pageSize).map(item => item[personField]);
+    if (!ids.length && !pageOffset) {
+      get('empty').textContent = incoming ? 'Este perfil todavía no tiene seguidores.' : 'Este perfil aún no sigue a nadie.';
+      get('empty').hidden = false;
+    }
+    if (ids.length) {
+      const people = result(await profiles().select(profileFields).in('id', ids));
+      if (version !== pageVersion) return;
+      const byId = new Map(people.map(person => [person.id, person]));
+      ids.forEach(id => {
+        const person = byId.get(id);
+        if (!person) return;
+        const row = el('article');
+        row.className = 'profile-person';
+        row.append(identity(person), followButton(person));
+        get('gallery').append(row);
+      });
+    }
+    pageOffset += ids.length;
+    get('more').hidden = items.length <= pageSize;
+  }
+
   async function loadFeed(state, version, append = false) {
-    const { page, id } = state;
+    const { page, id, tab } = state;
+    if (id && connectionTabs.has(tab)) return loadConnections(state, version);
     const gallery = get('gallery');
     const more = get('more');
     const empty = get('empty');
     let query = posts().select(postFields).order('created_at', { ascending: false }).order('id', { ascending: false });
-    if (page === 'persona') {
+    if (page === 'persona' || page === 'perfil') {
       query = query.eq('author_id', id);
       if (id !== account?.id) query = query.is('moderated_at', null);
+      if (tab === 'fotos' || tab === 'videos') query = query.eq('media_type', tab === 'videos' ? 'video' : 'photo');
     } else {
       query = query.is('moderated_at', null);
     }
@@ -257,7 +364,7 @@
     if (version !== pageVersion) return;
     if (!items.length && !append) {
       empty.hidden = false;
-      empty.textContent = page === 'persona' ? 'Aún no hay fotos visibles en este perfil.' : 'Aún no hay fotos aquí. Puedes publicar la primera.';
+      empty.textContent = id ? 'Aún no hay contenido visible en esta pestaña.' : 'Aún no hay publicaciones aquí.';
       return;
     }
     const visible = items.slice(0, pageSize);
@@ -340,28 +447,32 @@
     });
 
     try {
-      if (!account && ['perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+      if (!account && ['perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         show('access');
         return;
       }
-      if (page === 'perfil' || (!profile && ['publicar', 'siguiendo'].includes(page))) {
+      if (page === 'editar-perfil' || (!profile && ['perfil', 'publicar', 'siguiendo'].includes(page))) {
         show('profile');
         const fields = get('profile-form').elements;
         fields.display_name.value = profile?.display_name || account.user_metadata?.community_display_name || '';
         fields.bio.value = profile?.bio || '';
         fields.avatar.value = '';
-        get('profile-heading').replaceChildren();
+        fields.cover.value = '';
         get('remove-avatar').hidden = !profile?.avatar_path;
-        get('my-pictures').hidden = !profile;
-        if (profile) {
-          get('my-pictures').href = '#persona-' + profile.id;
-          await memberHeader(profile, get('profile-heading'), version);
-        } else if (page !== 'perfil') {
-          notify('Guarda tu nombre visible para participar.');
-        }
+        get('remove-cover').hidden = !profile?.cover_path;
+        get('back-to-profile').hidden = !profile;
+        if (!profile && page !== 'perfil') notify('Guarda tu nombre visible para participar.');
         return;
       }
       if (page === 'publicar') {
+        const isVideo = state.media === 'video';
+        const field = get('post-form').elements.image;
+        field.value = '';
+        field.accept = isVideo ? 'video/mp4,video/webm,.mp4,.webm' : 'image/jpeg,image/png,image/webp';
+        get('composer-title').textContent = isVideo ? 'Publicar un video' : 'Publicar una foto';
+        get('post-file-label').textContent = isVideo ? 'Video' : 'Foto';
+        get('publish-button').textContent = isVideo ? 'Publicar video' : 'Publicar foto';
+        get('video-limit').hidden = !isVideo;
         show('composer');
         return;
       }
@@ -381,15 +492,18 @@
       get('more').hidden = true;
       get('join').hidden = page !== 'descubrir' || Boolean(profile);
       pageOffset = 0;
-      get('feed-title').textContent = page === 'persona' ? 'Publicaciones' : page === 'siguiendo' ? 'Siguiendo' : 'Descubrir';
-      if (page === 'persona') {
-        const person = result(await profiles().select(profileFields).eq('id', id).maybeSingle());
+      const isProfile = page === 'persona' || page === 'perfil';
+      get('gallery').classList.toggle('profile-timeline', isProfile && ['publicaciones', 'seguidores', 'seguidos'].includes(state.tab));
+      get('more').textContent = isProfile && connectionTabs.has(state.tab) ? 'Ver más personas' : 'Ver más publicaciones';
+      get('feed-title').textContent = isProfile ? profileTabs[state.tab] : page === 'siguiendo' ? 'Siguiendo' : 'Descubrir';
+      if (isProfile) {
+        const person = id === profile?.id ? profile : result(await profiles().select(profileFields).eq('id', id).maybeSingle());
         if (version !== pageVersion) return;
         if (!person) {
           notify('Este perfil no está disponible.');
           return;
         }
-        await memberHeader(person, get('member'), version);
+        await memberHeader(person, state, get('member'), version);
       }
       if (version !== pageVersion) return;
       if (page === 'descubrir') peopleSearch(get('member'), version);
@@ -521,43 +635,53 @@
     });
   };
 
+  async function saveProfileImage(user, kind, file) {
+    const column = kind + '_path';
+    const old = profile?.[column] ?? null;
+    const path = file ? user + '/' + kind + '-' + crypto.randomUUID() + '.jpg' : null;
+    if (path) result(await pictures.upload(path, file, { contentType: 'image/jpeg' }));
+    try {
+      const update = profiles().update({ [column]: path }).eq('id', user);
+      if (old) update.eq(column, old);
+      else update.is(column, null);
+      profile = result(await update.select(profileFields).single());
+    } catch (error) {
+      if (path) await pictures.remove([path]);
+      throw error;
+    }
+    if (old) await pictures.remove([old]);
+  }
+
   get('profile-form').onsubmit = event => {
     event.preventDefault();
     const fields = event.currentTarget.elements;
     void perform(event.submitter, async () => {
       const user = account.id;
-      const old = profile?.avatar_path;
       const data = { display_name: fields.display_name.value.trim(), bio: fields.bio.value.trim() };
       if (data.display_name.length < 2) throw Error('Escribe un nombre visible de al menos dos caracteres.');
-      const file = fields.avatar.files[0];
-      const photo = file ? await preparePicture(file, 320) : null;
+      const [avatar, cover] = await Promise.all([
+        fields.avatar.files[0] && preparePicture(fields.avatar.files[0], 320),
+        fields.cover.files[0] && preparePicture(fields.cover.files[0], 1280)
+      ]);
       const record = profile ? profiles().update(data).eq('id', user) : profiles().insert(data);
       profile = result(await record.select(profileFields).single());
-      if (photo) {
-        const path = user + '/avatar-' + crypto.randomUUID() + '.jpg';
-        result(await pictures.upload(path, photo, { contentType: 'image/jpeg' }));
-        try {
-          profile = result(await profiles().update({ avatar_path: path }).eq('id', user).select(profileFields).single());
-        } catch (error) {
-          await pictures.remove([path]);
-          throw error;
-        }
-        if (old) await pictures.remove([old]);
-      }
+      if (avatar) await saveProfileImage(user, 'avatar', avatar);
+      if (cover) await saveProfileImage(user, 'cover', cover);
+      history.replaceState(null, '', '#perfil');
       await render();
       notify('Perfil guardado.');
     });
   };
 
-  get('remove-avatar').onclick = event => {
-    void perform(event.currentTarget, async () => {
-      const path = profile.avatar_path;
-      profile = result(await profiles().update({ avatar_path: null }).eq('id', account.id).select(profileFields).single());
-      await pictures.remove([path]);
-      await render();
-      notify('Foto de perfil retirada.');
-    });
-  };
+  for (const [kind, message] of [['avatar', 'Foto de perfil retirada.'], ['cover', 'Portada retirada.']]) {
+    get('remove-' + kind).onclick = event => {
+      void perform(event.currentTarget, async () => {
+        await saveProfileImage(account.id, kind, null);
+        await render();
+        notify(message);
+      });
+    };
+  }
 
   get('signout').onclick = event => {
     void perform(event.currentTarget, async () => {
@@ -570,25 +694,42 @@
     event.preventDefault();
     const form = event.currentTarget;
     const fields = form.elements;
+    const isVideo = route().media === 'video';
     void perform(event.submitter, async () => {
       const user = account.id;
-      const image = await preparePicture(fields.image.files[0], 1024);
+      const file = fields.image.files[0];
+      let mime = 'image/jpeg';
+      let extension = 'jpg';
+      let media;
+      if (isVideo) {
+        const fileType = file?.name.toLowerCase().split('.').at(-1);
+        mime = file?.type || (fileType === 'mp4' || fileType === 'webm' ? 'video/' + fileType : '');
+        extension = videoExtensions[mime];
+        if (!file || !extension || !file.size || file.size > videoLimit) {
+          throw Error('Elige un video MP4 o WebM de hasta 20 MB.');
+        }
+        media = file;
+      } else {
+        media = await preparePicture(file, 1024);
+      }
       const id = crypto.randomUUID();
-      const path = user + '/post-' + id + '.jpg';
-      result(await pictures.upload(path, image, { contentType: 'image/jpeg' }));
+      const prefix = user + '/post-' + id;
+      const path = prefix + '.' + extension;
+      const bucket = isVideo ? videos : pictures;
+      result(await bucket.upload(path, media, { contentType: mime }));
       try {
         result(await posts().insert({
-          id, image_path: path, caption: fields.caption.value.trim(),
+          id, image_path: prefix + '.jpg', video_path: isVideo ? path : null, caption: fields.caption.value.trim(),
           description: fields.description.value.trim(), visibility: fields.visibility.value
         }));
       } catch (error) {
-        await pictures.remove([path]);
+        await bucket.remove([path]);
         throw error;
       }
       form.reset();
-      location.hash = 'persona-' + user;
+      history.replaceState(null, '', isVideo ? '#perfil/videos' : '#perfil');
       await render();
-      notify('Foto publicada.');
+      notify(isVideo ? 'Video publicado.' : 'Foto publicada.');
     });
   };
 
