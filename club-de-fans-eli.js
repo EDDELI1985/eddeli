@@ -1455,29 +1455,23 @@ function installClubHelp(){
 #eli-floating-help{--eli-offset:calc(88px + env(safe-area-inset-bottom,0px));position:fixed;right:max(16px,env(safe-area-inset-right));bottom:var(--eli-offset);z-index:1200;color:#51263e;font:15px/1.45 system-ui,sans-serif}
 @media(min-width:901px){#eli-floating-help{--eli-offset:24px}}
 #eli-floating-help button{font:inherit;cursor:pointer}
-#eli-floating-help .eli-orb{display:grid;place-items:center;margin-left:auto;width:60px;height:60px;padding:0;border:1px solid #dcb771;border-radius:20px;background:#101827;box-shadow:0 6px 20px #10182755;transition:border-color .2s,box-shadow .2s}
-#eli-floating-help .eli-orb:hover,#eli-floating-help .eli-orb[aria-expanded="true"]{border-color:#ffe9ad;box-shadow:0 6px 20px #10182755,0 0 0 3px #dcb77145}
-#eli-floating-help .eli-logo{display:block;width:52px;height:52px;overflow:visible;pointer-events:none}
-#eli-floating-help .eli-fragment{transform-origin:32px 32px}
-#eli-floating-help .eli-fragment:nth-child(1){--eli-x:5px;--eli-y:-6px;--eli-spin:67deg}
-#eli-floating-help .eli-fragment:nth-child(2){--eli-x:-7px;--eli-y:0px;--eli-spin:-52deg}
-#eli-floating-help .eli-fragment:nth-child(3){--eli-x:5px;--eli-y:6px;--eli-spin:69deg}
-#eli-floating-help .eli-scan{opacity:0}
+#eli-floating-help .eli-orb{display:grid;place-items:center;margin-left:auto;width:58px;height:58px;padding:0;border:0;border-radius:20px;background:transparent;overflow:visible}
+#eli-floating-help .eli-logo{display:block;width:58px;height:58px;overflow:visible;pointer-events:none;filter:drop-shadow(0 5px 8px #5624415c)}
+#eli-floating-help .eli-orb:hover .eli-logo,#eli-floating-help .eli-orb[aria-expanded="true"] .eli-logo{filter:drop-shadow(0 5px 8px #5624415c) drop-shadow(0 0 5px #ffd77d80)}
+#eli-floating-help .eli-fragment{display:none;transform-box:view-box;transform-origin:50% 50%}
+#eli-floating-help .eli-fragment[data-piece="top-left"]{--eli-x:-8px;--eli-y:-7px;--eli-spin:-34deg}
+#eli-floating-help .eli-fragment[data-piece="top-right"]{--eli-x:9px;--eli-y:-7px;--eli-spin:40deg}
+#eli-floating-help .eli-fragment[data-piece="bottom-right"]{--eli-x:8px;--eli-y:8px;--eli-spin:-27deg}
+#eli-floating-help .eli-fragment[data-piece="bottom-left"]{--eli-x:-8px;--eli-y:7px;--eli-spin:33deg}
 @media(prefers-reduced-motion:no-preference){
- #eli-floating-help .is-animating .eli-fragment{animation:eli-fragment-orbit 1.65s ease-in-out}
- #eli-floating-help .is-animating .eli-scan{animation:eli-logo-scan 1.65s ease-in-out}
- #eli-floating-help .is-analyzing .eli-fragment,#eli-floating-help .is-analyzing .eli-scan{animation-iteration-count:infinite}
+ #eli-floating-help .is-analyzing .eli-whole{display:none}
+ #eli-floating-help .is-analyzing .eli-fragment{display:inline;animation:eli-fragment-orbit 1.35s cubic-bezier(.45,0,.25,1) infinite}
 }
 @keyframes eli-fragment-orbit{
- 0%,100%{transform:none}
- 26%{transform:translate(var(--eli-x),var(--eli-y)) rotate(0deg)}
- 67%{transform:rotate(var(--eli-spin)) translate(var(--eli-x),var(--eli-y))}
-}
-@keyframes eli-logo-scan{
- 0%,18%,86%,100%{opacity:0}
- 18%{transform:translateY(-13px)}
- 29%,69%{opacity:.9}
- 86%,100%{transform:translateY(13px)}
+ 0%{transform:rotate(0deg) translate(0,0) rotate(0deg)}
+ 22%{transform:rotate(12deg) translate(var(--eli-x),var(--eli-y)) rotate(var(--eli-spin))}
+ 69%{transform:rotate(266deg) translate(var(--eli-x),var(--eli-y)) rotate(var(--eli-spin))}
+ 100%{transform:rotate(360deg) translate(0,0) rotate(0deg)}
 }
 #eli-floating-help button:focus-visible,#eli-floating-help input:focus-visible{outline:2px solid #8e3e65;outline-offset:3px}
 #fan-eli-help{position:absolute;right:0;bottom:70px;width:min(350px,calc(100vw - 32px));max-height:max(130px,calc(100dvh - var(--eli-offset) - 86px));overflow:auto;box-sizing:border-box;padding:16px;border:1px solid #c58ba8;border-radius:18px;background:#fff4f8;box-shadow:0 10px 32px #41213c36}
@@ -1492,38 +1486,49 @@ function installClubHelp(){
 #fan-eli-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
 #fan-eli-answer button{display:block;margin-top:.5rem}
 </style><button class="eli-orb" type="button" aria-label="Abrir asistente ELI" aria-expanded="false" aria-controls="fan-eli-help">
-<svg class="eli-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+<svg class="eli-logo" viewBox="0 0 58 58" aria-hidden="true" focusable="false">
  <defs>
   <linearGradient id="eddeli-eli-gold" x2="1" y2="1">
-   <stop stop-color="#fff2c4"/><stop offset=".48" stop-color="#dfbd78"/><stop offset="1" stop-color="#a97830"/>
+   <stop stop-color="#fff1c6"/><stop offset=".42" stop-color="#ffbdab"/><stop offset=".72" stop-color="#b97069"/><stop offset="1" stop-color="#ffdfaf"/>
   </linearGradient>
-  <linearGradient id="eddeli-eli-scan">
-   <stop stop-color="#ffd786" stop-opacity="0"/><stop offset=".5" stop-color="#fff2c4"/><stop offset="1" stop-color="#ffd786" stop-opacity="0"/>
-  </linearGradient>
+  <radialGradient id="eddeli-eli-rose" cx=".25" cy=".12" r=".93">
+   <stop stop-color="#db7c9b"/><stop offset=".34" stop-color="#9c305e"/><stop offset=".78" stop-color="#591433"/><stop offset="1" stop-color="#8b254c"/>
+  </radialGradient>
+  <path id="eddeli-eli-diamond" d="M22 5Q29 -2 36 5Q43 13 53 22Q60 29 53 36Q43 45 36 53Q29 60 22 53Q15 45 5 36Q-2 29 5 22Q15 13 22 5Z"/>
+  <g id="eddeli-eli-emblem">
+   <use href="#eddeli-eli-diamond" fill="url(#eddeli-eli-gold)"/>
+   <use href="#eddeli-eli-diamond" fill="url(#eddeli-eli-rose)" transform="translate(1.74 1.74) scale(.94)"/>
+   <text x="29" y="39" text-anchor="middle" fill="#ffe0a0" font-family="system-ui,sans-serif" font-weight="700" font-size="34">e</text>
+  </g>
+  <clipPath id="eli-piece-top-left"><path d="M0 0H28L31 18L24 24L30 30L18 32L10 27L0 30Z"/></clipPath>
+  <clipPath id="eli-piece-top-right"><path d="M28 0H58V25L44 28L39 23L30 30L24 24L31 18Z"/></clipPath>
+  <clipPath id="eli-piece-bottom-right"><path d="M58 25V58H31L34 44L27 38L30 30L39 23L44 28Z"/></clipPath>
+  <clipPath id="eli-piece-bottom-left"><path d="M0 30L10 27L18 32L30 30L27 38L34 44L31 58H0Z"/></clipPath>
  </defs>
- <rect x="10" y="10" width="44" height="44" rx="6" fill="none" stroke="url(#eddeli-eli-gold)" stroke-width="1.25"/>
- <g fill="#f3ce80">
-  <path class="eli-fragment" d="M24 20h17v3H27v5h-3z"/>
-  <path class="eli-fragment" d="M24 28h3v2.5h11v3H27V36h-3z"/>
-  <path class="eli-fragment" d="M24 36h3v5h14v3H24z"/>
- </g>
- <path class="eli-scan" d="M12 32h40" stroke="url(#eddeli-eli-scan)" stroke-width="1.5"/>
+ <use class="eli-whole" href="#eddeli-eli-emblem"/>
+ <g class="eli-fragment" data-piece="top-left"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-top-left)"/></g>
+ <g class="eli-fragment" data-piece="top-right"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-top-right)"/></g>
+ <g class="eli-fragment" data-piece="bottom-right"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-bottom-right)"/></g>
+ <g class="eli-fragment" data-piece="bottom-left"><use href="#eddeli-eli-emblem" clip-path="url(#eli-piece-bottom-left)"/></g>
 </svg></button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
  document.body.append(entry);
  const toggle=entry.querySelector('.eli-orb');
  const panel=entry.querySelector('#fan-eli-help');
- function playLogo(){
-  toggle.classList.remove('is-animating');
-  void toggle.offsetWidth;
-  toggle.classList.add('is-animating');
- }
  let pendingReplies=0;
+ function startLogoSearch(){
+  if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
+   toggle.classList.add('is-analyzing');
+  }
+ }
+ entry.querySelector('.eli-fragment').addEventListener('animationiteration',()=>{
+  if(pendingReplies===0)toggle.classList.remove('is-analyzing');
+ });
  async function analyzeReply(reply){
+  const requestConversation=conversation;
   pendingReplies++;
-  toggle.classList.add('is-analyzing');
   try{await reply();}
   finally{
-   if(--pendingReplies===0)toggle.classList.remove('is-analyzing');
+   if(requestConversation===conversation)pendingReplies--;
   }
  }
  const greeting=panel.querySelector('#fan-eli-greeting');
@@ -1537,13 +1542,13 @@ function installClubHelp(){
   toggle.setAttribute('aria-expanded',String(open));
   if(!open){
    conversation++;
+   pendingReplies=0;
    if(listening)recognition.abort();
    answer.replaceChildren();
    form.reset();
    toggle.focus();
    return;
   }
-  playLogo();
   refreshContext();
   form.reset();
   close.focus();
@@ -1809,13 +1814,12 @@ function installClubHelp(){
    catch{voiceStatus.textContent='El micrófono ya está en uso. Espera un momento o escribe tu pregunta.';}
   };
  }
- playLogo();
  form.onsubmit=event=>{
   event.preventDefault();
   const input=form.elements.question;
   const question=normalize(input.value.trim());
   if(!question)return;
-  playLogo();
+  startLogoSearch();
   syncSession();
   input.value='';voiceStatus.textContent='';
   if(/\b(contrasenas?|claves?|pin|tokens?|credenciales?|datos privados?|correos?|telefonos?|direcciones?)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ .-]?){7,}/.test(question)){
