@@ -139,8 +139,7 @@ submit('fan-recover', async fields => {
  if (!/^[0-9a-f]{64}$/.test(code)) {
   throw Error('Pega el código privado de 64 caracteres que guardaste desde tu tarjeta. Si tienes una invitación, abre «Tengo una invitación».');
  }
- await load(code);
- await finishClubAccess(code);
+ await enterClubAccount(code);
 });
 const invitationInput=get('fan-join').elements.invite;
 invitationInput.removeAttribute('pattern');
@@ -166,9 +165,19 @@ submit('fan-password-login',async fields=>{
  const value=await rpc('login_password',{p_member:fields.member.value,p_password:fields.password.value});
  fields.password.value='';
  if(!value)throw Error('Revisa el número de socia y la contraseña. Si has hecho varios intentos, espera 15 minutos.');
- await load(value);
- await finishClubAccess(value);
+ await enterClubAccount(value);
 });
+async function enterClubAccount(value){
+ const resumeAcademy=publicReturn==='academy';
+ if(resumeAcademy)publicReturn=null;
+ try{await load(value);}
+ catch(error){
+  if(resumeAcademy)publicReturn='academy';
+  throw error;
+ }
+ await finishClubAccess(value);
+ if(resumeAcademy&&token===value)academyButton.click();
+}
 async function finishClubAccess(value){
  const booking=latestGuestBooking;
  if(booking){
@@ -950,7 +959,6 @@ const registrationBack=registration?.querySelector('#reg-back');
 const identityFields={name:document.getElementById('reg-name'),email:document.getElementById('reg-email'),phone:document.getElementById('reg-phone')};
 const identityMismatch='Tus datos deben coincidir con los de tu perfil del Club de Fans ELI. Revisa tu perfil antes de continuar.';
 let academyRegistration=null;
-let guestAcademyRegistration=false;
 const academyPassword=document.getElementById('reg-password');
 const passwordRow=document.createElement('div');
 passwordRow.style.cssText='display:flex;align-items:center;gap:.4rem';
@@ -975,17 +983,18 @@ function addAcademyPasswordEye(){
 }
 
 function clearClubRegistration(){
- if(!academyRegistration&&!guestAcademyRegistration)return;
- academyRegistration=null;guestAcademyRegistration=false;
+ if(!academyRegistration)return;
+ academyRegistration=null;
  setAcademyPasswordVisibility(false);
  if(passwordRow.isConnected)passwordRow.replaceWith(academyPassword);
  registrationForm.reset();
  for(const field of Object.values(identityFields))field.readOnly=false;
  registrationBack.textContent='VOLVER';
 }
-window.hasClubAcademyRegistration=()=>Boolean(academyRegistration&&registration.classList.contains('active'));
+window.canOpenClubAcademyRegistration=()=>Boolean(academyRegistration&&academyRegistration.token===token);
+window.hasClubAcademyRegistration=()=>Boolean(window.canOpenClubAcademyRegistration()&&registration.classList.contains('active'));
 window.returnToClubAfterRegistration=()=>{
- if(!registration?.classList.contains('active')||(!academyRegistration&&!guestAcademyRegistration))return false;
+ if(!window.hasClubAcademyRegistration())return false;
  clearClubRegistration();
  window.go('club-eli');
  academyButton.focus({preventScroll:true});
@@ -1057,26 +1066,40 @@ async function getAcademyRegistrationStatus(value){
  return result.state;
 }
 
-function openGuestAcademyRegistration(){
- guestAcademyRegistration=true;
- registrationForm.reset();
- addAcademyPasswordEye();
- registrationBack.textContent='VOLVER AL CLUB DE FANS ELI';
- if(!window.go('registro'))clearClubRegistration();
-}
+const academyEntryView=document.createElement('section');
+academyEntryView.hidden=true;
+const academyEntryTitle=clubText('h3','Requisitos para entrar al curso');
+academyEntryTitle.tabIndex=-1;
+academyEntryView.append(
+ academyEntryTitle,
+ clubText('p','Para inscribirte, primero solicita una cita y completa tu perfil del Club con nombre, apellidos, teléfono, correo, contraseña y foto. Después podrás solicitar el acceso al curso.'),
+ clubButton('Pedir cita',()=>openMemberView('appointment')),
+ clubButton('Completar mi perfil',()=>openMemberView('profile')),
+ clubButton('Ya tengo tarjeta · Entrar',()=>openPublicAccess('academy'))
+);
+views.set('academy-entry',academyEntryView);
+member.append(academyEntryView);
 
 const academyButton = clubButton('Curso de extensiones de pestañas',async()=>{
  if(!registrationForm||!registrationBack||Object.values(identityFields).some(field=>!field))return;
- if(!token){openGuestAcademyRegistration();return;}
+ if(!token){openMemberView('academy-entry');return;}
  const value=token;
  academyButton.disabled=true;
  say('Comprobando los datos de tu perfil…');
  try{
-  const [profile,identity]=await Promise.all([rpc('profile_details',{p_token:value}),rpc('identity_status',{p_token:value})]);
+  const [profile,eligibility]=await Promise.all([rpc('profile_details',{p_token:value}),rpc('academy_eligibility',{p_token:value})]);
   if(token!==value||!root.classList.contains('active'))return;
-  if(!identity?.complete||!profile?.phone||!profile?.email){
-   say('');
-   openGuestAcademyRegistration();
+  if(!eligibility||!profile){
+   openPublicAccess('academy');return;
+  }
+  if(!eligibility.profile_complete){
+   openMemberView('profile');
+   say('Completa tu perfil del Club con todos tus datos y una foto para acceder al registro del curso.');
+   return;
+  }
+  if(!eligibility.has_booking){
+   openMemberView('appointment');
+   say('Solicita primero una cita con tu tarjeta del Club para acceder al registro del curso.');
    return;
   }
   const state=await getAcademyRegistrationStatus(value);
@@ -1608,7 +1631,7 @@ function installClubHelp(){
   }
  }
  const exploreAction=openPage('areas','Explorar áreas');
- const registerAction=clubAction('Registro del curso','academy');
+ const registerAction=clubAction('Requisitos del curso','academy');
  const bookingAction=clubAction('Pedir cita','appointment');
  const trainingAction=openPage('estudiante','Abrir Mi formación',verifiedStudent);
  const libraryAction=openPage('biblioteca','Abrir Biblioteca',()=>Boolean(accountRole()));
@@ -1833,7 +1856,7 @@ function installClubHelp(){
    void answerOwnRegistration();return;
   }
   if(/\b(matricul\w*|inscrib\w*|inscripcion|registr\w*)\b/.test(question)){
-   respond('Abre el registro del curso. La administración revisará tu solicitud.',registerAction);return;
+   respond('Para solicitar el curso, completa tu perfil del Club con foto y solicita una cita. La administración revisará tu inscripción.',registerAction);return;
   }
   if(/\b(certificados?|acreditaciones?)\b/.test(question)){
    respond('Tus certificados se consultan desde el perfil de estudiante.',verifiedStudent()?openPage('perfil','Ver mis certificados',verifiedStudent):signInAction);return;
@@ -2001,6 +2024,11 @@ window.ELIClubNavigate=(view)=>{
  publicAccess.hidden=true;member.hidden=false;
  openMemberView(view,false);
 };
+window.openClubAcademyRegistration=()=>{
+ window.openClubHome();
+ if(root.classList.contains('active'))academyButton.click();
+ return false;
+};
 window.openClubHome=()=>{
  const result=window.go('club-eli');
  if(!root.classList.contains('active'))return result;
@@ -2009,7 +2037,7 @@ window.openClubHome=()=>{
 };
 const fallbackEntry=get('fan-public-entry');
 if(fallbackEntry)fallbackEntry.hidden=true;
-const build=clubText('small','Acceso público · versión 03.12.10');
+const build=clubText('small','Acceso público · versión 03.12.11');
 build.style.cssText='display:block;text-align:center;opacity:.72;font-size:.72rem';
 menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
