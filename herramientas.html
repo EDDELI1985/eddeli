@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131c2d">
+  <title>Calendario y juego · EDDELI</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./herramientas.css">
+  <script defer src="./herramientas.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">EDDELI</a>
+    <a class="return-link" href="./">← Volver a Inicio</a>
+  </header>
+  <main>
+    <nav class="tool-nav" aria-label="Herramientas">
+      <a href="#calendario" aria-current="page">Calendario</a>
+      <a href="#juego">Juego de parejas</a>
+    </nav>
+    <p id="offline-status" role="status">Preparando el acceso sin conexión…</p>
+
+    <section id="calendario" class="tool" aria-labelledby="calendar-title">
+      <h1 id="calendar-title">Mi calendario</h1>
+      <p class="intro">Guarda notas personales en este dispositivo.</p>
+
+      <div class="calendar-layout">
+        <div class="calendar">
+          <div class="month-nav">
+            <button type="button" id="month-prev" aria-label="Mes anterior">‹</button>
+            <h2 id="month-title" aria-live="polite"></h2>
+            <button type="button" id="month-next" aria-label="Mes siguiente">›</button>
+          </div>
+          <div id="weekdays" class="calendar-grid" aria-hidden="true">
+            <span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+          </div>
+          <div id="calendar-days" class="calendar-grid" role="group" aria-labelledby="month-title"></div>
+          <button type="button" id="calendar-today" class="subtle">Ir a hoy</button>
+        </div>
+
+        <form id="calendar-note">
+          <h2 id="selected-date" aria-live="polite"></h2>
+          <label for="note-text">Nota del día</label>
+          <textarea id="note-text" maxlength="500" rows="4" placeholder="Escribe un recordatorio…"></textarea>
+          <div class="form-actions">
+            <button type="submit" class="primary">Guardar nota</button>
+            <button type="button" id="note-remove" class="subtle" hidden>Eliminar nota</button>
+          </div>
+          <p id="note-status" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="juego" class="tool game" aria-labelledby="game-title" hidden>
+      <h1 id="game-title">Parejas de belleza</h1>
+      <p class="intro">Voltea dos cartas y encuentra las seis parejas.</p>
+      <div class="game-summary">
+        <p id="game-score">0 de 6 parejas · 0 intentos</p>
+        <button type="button" id="game-reset" class="subtle">Nueva partida</button>
+      </div>
+      <div id="game-board" aria-label="Cartas del juego" role="group"></div>
+      <p id="game-status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

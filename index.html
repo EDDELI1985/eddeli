@@ -355,6 +355,13 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 .cocina-preview .cocina-filters label {display:grid;gap:.25rem;max-width:100%}
 .cocina-preview input,.cocina-preview select {font:inherit;color:#2d2317;background:#fff9ee;padding:.55rem;border:1px solid #8c7451;border-radius:.45rem;max-width:100%}
 </style>
+<style>
+.eddeli-tools-side{display:flex;align-items:center;text-decoration:none}
+.eddeli-offline-links{display:flex;flex-wrap:wrap;gap:.55rem;margin:14px 0}
+.eddeli-offline-links a{display:inline-flex;align-items:center;min-height:44px;padding:.45rem .8rem;border:1px solid #d6c6d9;border-radius:10px;color:#672b4b;background:#fff;text-decoration:none;font-weight:650}
+.eddeli-offline-links a:hover{background:#fff0f8}
+.eddeli-offline-links a:focus-visible,.eddeli-tools-side:focus-visible{outline:2px solid #88416a;outline-offset:3px}
+</style>
 </head>
 <body>
 
@@ -378,6 +385,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
   <button class="navbtn" data-page="cursos" onclick="go('cursos')"><span class="navicon">▤</span> Cursos</button>
   <button class="navbtn" data-page="biblioteca" onclick="go('biblioteca')"><span class="navicon">▣</span> Biblioteca</button>
   <button class="navbtn" data-page="notificaciones" onclick="go('notificaciones')"><span class="navicon">♧</span> Notificaciones</button>
+  <a class="navbtn eddeli-tools-side" href="./herramientas.html"><span class="navicon" aria-hidden="true">▦</span> Calendario y juego</a>
   <div class="side-label">MI ESPACIO</div>
   <button class="navbtn" data-page="perfil" onclick="go('perfil')"><span class="navicon">◉</span> Mi perfil</button>
   <button class="navbtn" data-page="acceso" onclick="go('acceso')"><span class="navicon">⇥</span> Acceder</button>
@@ -389,6 +397,11 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 
 <section id="inicio" class="view active">
 <div class="platform-hero"><div class="hero-copy"><span class="eyebrow">TU UNIVERSO DE APRENDIZAJE</span><h1>Aprende algo nuevo.<br><em>Construye tu futuro.</em></h1><p>EDDELI reúne academias, profesores y cursos de distintas especialidades en un solo lugar. Tú eliges qué quieres aprender.</p><button class="primary" onclick="go('areas')">EXPLORAR ÁREAS →</button></div><div class="hero-art"><div class="hero-globe">✦</div><span class="float-tag tag-one">IDEAS</span><span class="float-tag tag-two">TALENTO</span><span class="float-tag tag-three">FUTURO</span></div></div>
+
+<nav class="eddeli-offline-links" aria-label="Herramientas sin conexión">
+  <a href="./herramientas.html#calendario">Mi calendario</a>
+  <a href="./herramientas.html#juego">Juego de parejas</a>
+</nav>
 
 <div class="install-app-card">
   <div class="install-app-icon">↓</div>
@@ -1120,7 +1133,7 @@ document.addEventListener("DOMContentLoaded",function(){
  if(iosHelp)iosHelp.addEventListener("click",function(){alert("En iPhone o iPad: abre EDDELI en Safari, pulsa Compartir (el cuadrado con la flecha hacia arriba), elige «Añadir a pantalla de inicio» y confirma con «Añadir». EDDELI aparecerá como un icono junto a tus aplicaciones.");});
 });
 
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("PWA:",err)));}
+
 supabaseClient.auth.onAuthStateChange(function(event,session){currentUser=session?session.user:null;if(event==="SIGNED_OUT"){currentProfile=null;window.syncEliAdminPanel?.();const cocinaArea=document.getElementById("cocina");if(cocinaArea?.classList.contains("active"))window.go("inicio");if(typeof window.stopStudentPresence==="function")window.stopStudentPresence(false);}if(event==="PASSWORD_RECOVERY"){setTimeout(async function(){const password=prompt("Escribe tu nueva contraseña (mínimo 12 caracteres, con mayúscula, minúscula, número y símbolo):");if(!password||password.length<12||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password)||!/[^A-Za-z0-9]/.test(password)){alert("La contraseña debe tener al menos 12 caracteres, una mayúscula, una minúscula, un número y un símbolo. Solicita nuevamente el cambio si es necesario.");return;}const result=await supabaseClient.auth.updateUser({password:password});if(result.error)alert("No se pudo cambiar la contraseña: "+result.error.message);else alert("Contraseña actualizada correctamente.");},0);}});</script>
 
 <script>
@@ -3512,5 +3525,8 @@ if (typeof window.renderLashCurriculum === "function") {
 </script>
 <script defer src="./club-reservas-plantilla.js?v=club-publico-20261203-r12"></script>
 <script defer src="./club-de-fans-eli.js?v=club-publico-20261203-r12"></script>
+<script>
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("PWA:",error));
+</script>
 </body>
 </html>
