@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#311a2c">
   <title>Comunidad · Club de Fans ELI</title>
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./comunidad.css?v=perfil-4">
+  <link rel="stylesheet" href="./comunidad.css?v=normas-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=perfil-4"></script>
+  <script defer src="./comunidad.js?v=normas-1"></script>
 </head>
 <body>
   <header class="top">
@@ -28,9 +28,25 @@
       <a href="#publicar" id="publish-link">Publicar</a>
       <a href="#perfil">Mi perfil</a>
       <a href="./#tarjeta-club-eli">Mi tarjeta</a>
+      <a href="#normas">Normas</a>
       <a href="#moderacion" id="moderation-link" hidden>Reportes</a>
     </nav>
     <p id="status" role="status" aria-live="polite"></p>
+
+    <section id="rules" class="box community-rules" hidden>
+      <h2>Normas de la Comunidad del Club ELI</h2>
+      <p>Estas normas se aplican a los perfiles, las fotos, los videos, las publicaciones y los comentarios.</p>
+      <ol>
+        <li><strong>Trata a las demás personas con respeto.</strong> Puedes discrepar o contar una mala experiencia. Evita insultos, amenazas, acoso, discriminación y burlas por el aspecto físico.</li>
+        <li><strong>Pide permiso antes de publicar imágenes de otras personas.</strong> Incluye las fotos del antes y el después, los videos de clientas y las capturas de conversaciones. Si alguien retira su permiso, elimina la publicación.</li>
+        <li><strong>Protege los datos privados.</strong> Evita publicar teléfonos, correos, direcciones, contraseñas, códigos de la tarjeta y detalles de citas ajenas. Tapa esos datos en las capturas que compartas.</li>
+        <li><strong>Comparte contenido que tengas permiso de usar.</strong> Pide autorización para compartir fotos, videos o diseños de otras personas y reconoce a su autora cuando corresponda.</li>
+        <li><strong>Usa tu perfil con honestidad.</strong> Está prohibido hacerse pasar por otra persona, por ELI o por el equipo del salón. También se prohíben los sorteos falsos, enlaces engañosos, cobros fraudulentos y la publicidad repetitiva.</li>
+        <li><strong>Cuida lo que compartes.</strong> Este espacio es para belleza, trabajos, experiencias y aprendizaje. El equipo retirará el contenido sexual explícito, la violencia gráfica y aquel que explote o ponga en riesgo a menores.</li>
+        <li><strong>Usa «Reportar» si hay un problema.</strong> Los reportes son privados. El equipo puede advertir, ocultar contenido o restringir la visibilidad de un perfil si hay una infracción grave o repetida. Si crees que hubo un error, puedes pedir una revisión al equipo del Club.</li>
+      </ol>
+      <a href="#descubrir">Volver a la Comunidad</a>
+    </section>
 
     <section id="feed" hidden>
       <a class="button" id="join" href="#perfil" hidden>Crear mi perfil</a>
@@ -55,6 +71,7 @@
         <button id="account-submit" type="submit">Crear perfil</button>
         <button id="switch-account" type="button" class="secondary">Ya tengo cuenta</button>
       </form>
+      <p><a href="#normas">Leer las normas de la Comunidad</a></p>
       <p><a href="./#datos-tarjeta-club-eli">Datos de mi tarjeta del Club</a></p>
     </section>
 
@@ -105,6 +122,7 @@
 
     <section id="composer" class="box" hidden>
       <h2 id="composer-title">Nueva foto</h2>
+      <p><a href="#normas">Normas para publicar</a></p>
       <form id="post-form">
         <label><span id="post-file-label">Foto</span><input type="file" name="image" required accept="image/jpeg,image/png,image/webp"></label>
         <p id="video-limit" hidden>MP4 o WebM, hasta 20 MB.</p>
@@ -125,6 +143,10 @@
     <section id="moderation" hidden>
       <h2>Reportes de la comunidad</h2>
       <div id="reports" class="gallery"></div>
+      <details class="profile-option" id="hidden-reports" hidden>
+        <summary>Perfiles y comentarios ocultos</summary>
+        <div id="hidden-report-list" class="gallery"></div>
+      </details>
     </section>
   </main>
   <noscript>Activa JavaScript para abrir la comunidad.</noscript>

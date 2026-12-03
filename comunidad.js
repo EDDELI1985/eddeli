@@ -4,7 +4,13 @@
   const cardSessionKey = 'eddeli.club.card';
   const cardProfileUrl = './#datos-tarjeta-club-eli';
   if (!window.supabase) {
-    notify('La comunidad necesita conexión. Vuelve a abrir la página cuando tengas internet.');
+    const showOffline = () => {
+      const rulesOpen = location.hash === '#normas';
+      get('rules').hidden = !rulesOpen;
+      notify(rulesOpen ? '' : 'La comunidad necesita conexión. Vuelve a abrir la página cuando tengas internet.');
+    };
+    window.addEventListener('hashchange', showOffline);
+    showOffline();
     return;
   }
 
@@ -17,6 +23,7 @@
   const posts = () => client.from('club_community_posts');
   const follows = () => client.from('club_community_follows');
   const reports = () => client.from('club_community_reports');
+  const targetReports = () => client.from('club_community_target_reports');
   const likes = () => client.from('club_community_likes');
   const comments = () => client.from('club_community_comments');
   const pictures = client.storage.from('club-community');
@@ -29,8 +36,8 @@
   const videoLimit = 20 * 1024 * 1024;
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
-  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'editar-perfil', 'moderacion'];
-  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation'];
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'editar-perfil', 'moderacion', 'normas'];
+  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules'];
   const urls = new Set();
 
   let account;
@@ -247,6 +254,7 @@
       }
     } else {
       actions.append(followButton(person));
+      if (profile) actions.append(reportForm('perfil', person.id));
     }
     info.append(avatar, el('h2', person.display_name));
     if (person.bio) {
@@ -304,13 +312,15 @@
     return wrapper;
   }
 
-  function reportForm(post) {
+  function reportForm(kind, id) {
     const details = el('details');
-    details.append(el('summary', 'Reportar'));
+    details.append(el('summary', kind === 'publicacion' ? 'Reportar' : 'Reportar ' + kind));
     const form = el('form');
     const label = el('label', 'Motivo');
     const select = el('select');
-    ['Contenido inapropiado', 'Privacidad', 'Spam', 'Otro'].forEach(reason => select.add(new Option(reason, reason)));
+    const reasons = ['Contenido inapropiado', 'Privacidad', 'Spam', 'Otro'];
+    if (kind !== 'publicacion') reasons.unshift('Acoso o amenazas', 'Suplantación o estafa');
+    reasons.forEach(reason => select.add(new Option(reason, reason)));
     label.append(select);
     const submit = el('button', 'Enviar reporte');
     form.append(label, submit);
@@ -318,7 +328,16 @@
     form.onsubmit = event => {
       event.preventDefault();
       void perform(submit, async () => {
-        result(await reports().insert({ post_id: post.id, reason: select.value }));
+        const request = kind === 'publicacion'
+          ? reports().insert({ post_id: id, reason: select.value })
+          : targetReports().insert({ [kind === 'perfil' ? 'profile_id' : 'comment_id']: id, reason: select.value });
+        const sent = await request;
+        if (sent.error?.code === '23505') {
+          details.open = false;
+          notify('Ya enviaste un reporte sobre este contenido.');
+          return;
+        }
+        result(sent);
         details.open = false;
         notify('Recibimos tu reporte.');
       });
@@ -373,6 +392,8 @@
               await load(true);
               await onChanged();
             }));
+          } else if (profile) {
+            row.append(reportForm('comentario', comment.id));
           }
           list.append(row);
         }
@@ -526,7 +547,7 @@
       if (post.moderated_at) buttons.append(el('p', 'Oculta por moderación.'));
     } else {
       buttons.append(followButton(person));
-      if (profile) buttons.append(reportForm(post));
+      if (profile) buttons.append(reportForm('publicacion', post.id));
     }
     if (!report && !post.moderated_at) card.append(postInteractions(post, counts));
     card.append(buttons);
@@ -654,15 +675,58 @@
     };
   }
 
+  function targetReportCard(report, hidden) {
+    const card = el('article');
+    card.className = 'post';
+    const kind = report.profile_id ? 'Perfil' : 'Comentario';
+    const snapshot = el('p', report.snapshot);
+    snapshot.className = 'moderation-note';
+    const controls = el('div');
+    controls.className = 'post-controls';
+    async function review(decision, message) {
+      result(await client.rpc('club_community_review_target', { p_report: report.id, p_decision: decision }));
+      await render();
+      notify(message);
+    }
+    if (hidden) {
+      controls.append(action('Restaurar', () => review('restored', 'Contenido restaurado.')));
+    } else {
+      controls.append(action('Ocultar ' + kind.toLowerCase(), () => review('hidden', 'Contenido oculto.')),
+        action('Cerrar reporte', () => review('closed', 'Reporte revisado.')));
+    }
+    card.append(el('h3', kind + ' reportado'), el('p', report.reason), snapshot, controls);
+    return card;
+  }
+
   async function moderationPage(version) {
     const container = get('reports');
     container.replaceChildren();
-    const pending = result(await reports().select('post_id,reporter_id,reason').is('resolved_at', null).order('created_at', { ascending: false }).limit(24));
+    const hiddenPanel = get('hidden-reports');
+    const hiddenList = get('hidden-report-list');
+    hiddenPanel.hidden = true;
+    hiddenList.replaceChildren();
+    const fields = 'id,profile_id,comment_id,reason,snapshot';
+    const [postResponse, targetResponse, hiddenResponse, reviewedResponse] = await Promise.all([
+      reports().select('post_id,reporter_id,reason').is('resolved_at', null).order('created_at', { ascending: false }).limit(24),
+      targetReports().select(fields).is('resolved_at', null).order('created_at', { ascending: false }).limit(24),
+      client.from('club_community_hidden_targets').select('target_kind,target_id'),
+      targetReports().select(fields).eq('decision', 'hidden').order('resolved_at', { ascending: false }).limit(100)
+    ]);
     if (version !== pageVersion) return;
-    if (!pending.length) {
+    const pending = result(postResponse);
+    const pendingTargets = result(targetResponse);
+    const hiddenTargets = new Set(result(hiddenResponse).map(row => row.target_kind + ':' + row.target_id));
+    for (const row of result(reviewedResponse)) {
+      const key = row.profile_id ? 'profile:' + row.profile_id : 'comment:' + row.comment_id;
+      if (hiddenTargets.delete(key)) hiddenList.append(targetReportCard(row, true));
+    }
+    hiddenPanel.hidden = !hiddenList.childElementCount;
+    for (const report of pendingTargets) container.append(targetReportCard(report, false));
+    if (!pending.length && !pendingTargets.length) {
       container.append(el('p', 'No hay reportes pendientes.'));
       return;
     }
+    if (!pending.length) return;
     const items = result(await posts().select(postFields).in('id', [...new Set(pending.map(item => item.post_id))]));
     if (version !== pageVersion || !items.length) return;
     const authors = result(await profiles().select(profileFields).in('id', [...new Set(items.map(item => item.author_id))]));
@@ -677,7 +741,7 @@
   }
 
   async function render() {
-    if (!connected) return;
+    if (!connected && location.hash !== '#normas') return;
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
@@ -694,6 +758,10 @@
     });
 
     try {
+      if (page === 'normas') {
+        show('rules');
+        return;
+      }
       if (!account && ['perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         show('access');
         if (page === 'perfil') void showCardPhoto(get('card-photo-access'), version);
@@ -1021,6 +1089,7 @@
     void perform(event.currentTarget, () => loadFeed(route(), pageVersion, true));
   };
   window.addEventListener('hashchange', render);
+  if (location.hash === '#normas') void render();
   window.addEventListener('storage', event => { if (event.key === cardSessionKey) void render(); });
   window.addEventListener('pagehide', event => { if (!event.persisted) clearImages(); });
   client.auth.onAuthStateChange((_event, session) => {

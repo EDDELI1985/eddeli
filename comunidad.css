@@ -85,5 +85,9 @@ button:disabled { opacity: .65; cursor: wait; }
 .post-comment { margin: .5rem 0; padding: .6rem .75rem; border-radius: .6rem; background: #faf0f5; }
 .post-comment > a { font-weight: 720; }
 .post-comment p { white-space: pre-wrap; }
+.community-rules { max-width: 720px; }
+.community-rules li { margin-block: .85rem; padding-inline-start: .25rem; }
+.moderation-note { white-space: pre-wrap; }
+#hidden-reports { margin-top: 1rem; }
 #join { margin: 0 0 .45rem; }
 #more { margin-top: 1rem; }
