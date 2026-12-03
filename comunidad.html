@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#311a2c">
   <title>Comunidad · Club de Fans ELI</title>
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./comunidad.css?v=perfil-2">
+  <link rel="stylesheet" href="./comunidad.css?v=perfil-3">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=perfil-2"></script>
+  <script defer src="./comunidad.js?v=perfil-3"></script>
 </head>
 <body>
   <header class="top">
@@ -44,6 +44,7 @@
     <section id="access" class="box" hidden>
       <h2>Tu cuenta de la comunidad</h2>
       <p>Crea un perfil para publicar fotos y seguir a otras personas.</p>
+      <div id="card-photo-access"></div>
       <form id="account-form">
         <div id="signup-names">
           <label>Nombre<input name="given_name" required autocomplete="given-name" maxlength="35"></label>
@@ -54,10 +55,12 @@
         <button id="account-submit" type="submit">Crear perfil</button>
         <button id="switch-account" type="button" class="secondary">Ya tengo cuenta</button>
       </form>
+      <p><a href="./#datos-tarjeta-club-eli">Datos de mi tarjeta del Club</a></p>
     </section>
 
     <section id="profile" class="box" hidden>
       <h2>Editar perfil</h2>
+      <div id="card-photo-edit"></div>
       <form id="profile-form">
         <label>Nombre visible<input name="display_name" minlength="2" maxlength="50" required autocomplete="nickname"></label>
         <label>Presentación<textarea name="bio" maxlength="220" rows="3"></textarea></label>

@@ -948,7 +948,13 @@ for (const [name, label, icon, content] of [
  symbol.textContent = icon + ' ';
  button.append(symbol,label);
  menuGrid.append(button);
- button.onclick = () => openMemberView(name);
+ button.onclick = () => {
+  if(name==='profile'){
+   location.assign('./comunidad.html#perfil');
+   return;
+  }
+  openMemberView(name);
+ };
  menuButtons.set(name,button);
  const view = document.createElement('section');
  const heading = document.createElement('h3');
@@ -2064,6 +2070,11 @@ menu.append(build);
 if(location.hash==='#club-eli')window.openClubHome();
 if(location.hash==='#citas-club-eli'||location.hash==='#tarjeta-club-eli'){
  window.openClubHome();openMemberView(location.hash==='#tarjeta-club-eli'?'card':'appointment',false);
+}
+if(location.hash==='#datos-tarjeta-club-eli'){
+ window.openClubHome();
+ try{if(localStorage.getItem('eddeli.club.card'))publicReturn='profile';}catch{}
+ openMemberView('profile',false);
 }
 function eliStampProgress(data){
  const total=data.stamps9??data.stamps;

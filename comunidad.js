@@ -1,6 +1,8 @@
 (() => {
   const get = id => document.getElementById(id);
   const notify = message => { get('status').textContent = message; };
+  const cardSessionKey = 'eddeli.club.card';
+  const cardProfileUrl = './#datos-tarjeta-club-eli';
   if (!window.supabase) {
     notify('La comunidad necesita conexión. Vuelve a abrir la página cuando tengas internet.');
     return;
@@ -111,6 +113,56 @@
     urls.clear();
   }
 
+  function cardSession() {
+    try {
+      const saved = localStorage.getItem(cardSessionKey);
+      return /^[a-f0-9]{64}$/i.test(saved || '') ? saved : '';
+    } catch { return ''; }
+  }
+
+  async function loadCardPhoto() {
+    const token = cardSession();
+    const user = account;
+    if (!token) return null;
+    try {
+      const request = client.rpc('club_identity_status', { p_token: token });
+      const details = user ? client.rpc('club_profile_details', { p_token: token }) : null;
+      const [identity, owner] = await Promise.all([request, details]);
+      const source = identity.data?.photo;
+      if (typeof source !== 'string' || source.length > 500_000 ||
+          !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(source)) return null;
+      if (user) {
+        const registered = owner?.data?.email?.trim().toLowerCase();
+        if (!registered || (user.email !== registered && user.email !== await communityLogin(registered))) return null;
+      }
+      if (cardSession() !== token || account?.id !== user?.id) return null;
+      return { source, token };
+    } catch { return null; }
+  }
+
+  async function showCardPhoto(target, version, canCopy = false) {
+    target.replaceChildren();
+    const saved = await loadCardPhoto();
+    if (!saved || version !== pageVersion) return;
+    const preview = el('div');
+    const photo = el('img');
+    preview.className = 'card-photo-preview';
+    photo.alt = 'Foto privada guardada en mi tarjeta';
+    photo.src = saved.source;
+    preview.append(photo, el('p', 'Foto privada guardada en tu tarjeta.'));
+    if (canCopy) {
+      preview.append(action('Usar como foto pública', async () => {
+        const user = account?.id;
+        if (!user || !profile || cardSession() !== saved.token) return;
+        const contents = Uint8Array.from(atob(saved.source.split(',')[1]), char => char.charCodeAt(0));
+        await saveProfileImage(user, 'avatar', new Blob([contents], { type: 'image/jpeg' }));
+        await render();
+        notify('La foto ya aparece en tu perfil público de Comunidad.');
+      }));
+    }
+    target.append(preview);
+  }
+
   async function image(path, text, holder) {
     try {
       const file = result(await pictures.download(path));
@@ -184,9 +236,11 @@
     const actions = el('div');
     actions.className = 'account-actions';
     if (person.id === account?.id) {
-      for (const [label, href] of [['Publicar foto', '#publicar/foto'], ['Publicar video', '#publicar/video'], ['Editar perfil', '#editar-perfil']]) {
+      const controls = [['Publicar foto', '#publicar/foto'], ['Publicar video', '#publicar/video'],
+        ['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]];
+      for (const [label, href] of controls) {
         const shortcut = link(label, href);
-        shortcut.className = href === '#editar-perfil' ? 'button secondary' : 'button';
+        shortcut.className = href.startsWith('#publicar/') ? 'button' : 'button secondary';
         actions.append(shortcut);
       }
     } else {
@@ -211,6 +265,17 @@
     target.replaceChildren(box);
     if (person.cover_path) void image(person.cover_path, '', cover);
     if (person.avatar_path) void image(person.avatar_path, '', avatar);
+    if (person.id === account?.id && !person.avatar_path) {
+      const saved = await loadCardPhoto();
+      if (saved && version === pageVersion) {
+        const personalAvatar = el('img');
+        personalAvatar.className = 'profile-avatar';
+        personalAvatar.alt = 'Foto privada de mi tarjeta';
+        personalAvatar.src = saved.source;
+        avatar.replaceWith(personalAvatar);
+        info.insertBefore(el('p', 'Solo tú ves la foto de tu tarjeta aquí.'), counts);
+      }
+    }
   }
 
   function videoPlayer(post) {
@@ -439,6 +504,8 @@
     const state = route();
     const { page, id } = state;
     clearImages();
+    get('card-photo-access').replaceChildren();
+    get('card-photo-edit').replaceChildren();
     notify('');
     get('moderation-link').hidden = !moderator;
     document.querySelectorAll('.tabs a').forEach(tab => {
@@ -449,6 +516,7 @@
     try {
       if (!account && ['perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         show('access');
+        if (page === 'perfil') void showCardPhoto(get('card-photo-access'), version);
         return;
       }
       if (page === 'editar-perfil' || (!profile && ['perfil', 'publicar', 'siguiendo'].includes(page))) {
@@ -461,6 +529,7 @@
         get('remove-avatar').hidden = !profile?.avatar_path;
         get('remove-cover').hidden = !profile?.cover_path;
         get('back-to-profile').hidden = !profile;
+        if (profile) void showCardPhoto(get('card-photo-edit'), version, true);
         if (!profile && page !== 'perfil') notify('Guarda tu nombre visible para participar.');
         return;
       }
@@ -737,6 +806,7 @@
     void perform(event.currentTarget, () => loadFeed(route(), pageVersion, true));
   };
   window.addEventListener('hashchange', render);
+  window.addEventListener('storage', event => { if (event.key === cardSessionKey) void render(); });
   window.addEventListener('pagehide', event => { if (!event.persisted) clearImages(); });
   client.auth.onAuthStateChange((_event, session) => {
     setTimeout(() => {

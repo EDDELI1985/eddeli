@@ -509,8 +509,9 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <style>
 #club-eli #fan-public-entry{background:#fffafd;border:1px solid #e8c5d6;padding:1rem;border-radius:15px;margin:.8rem 0}
 #club-eli #fan-public-entry nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,1.4vw,10px)}
-#club-eli #fan-public-entry nav button{min-width:0;min-height:4.25rem;padding:.35rem .15rem;margin:0;background:#fff6fa;border:1px solid #deb7c8;color:#632846;font-size:.85rem;overflow-wrap:anywhere;line-height:1.2}
-#club-eli #fan-public-entry nav button span{display:block;color:#785522;font-size:1.25rem}
+#club-eli #fan-public-entry nav :is(button,a){min-width:0;min-height:4.25rem;padding:.35rem .15rem;margin:0;background:#fff6fa;border:1px solid #deb7c8;color:#632846;font-size:.85rem;overflow-wrap:anywhere;line-height:1.2}
+#club-eli #fan-public-entry nav a{display:grid;place-content:center;text-align:center;border-radius:12px;text-decoration:none}
+#club-eli #fan-public-entry nav :is(button,a) span{display:block;color:#785522;font-size:1.25rem}
 #club-eli.fan-admin-mode #fan-public-entry{display:none!important}
 </style>
 <section id="fan-public-entry" data-build="club-publico-20261203-r12">
@@ -525,7 +526,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
  <button type="button" data-public-club-view="offers"><span aria-hidden="true">♕</span>Ofertas VIP</button>
  <button type="button" data-public-club-view="advice"><span aria-hidden="true">☼</span>Consejos</button>
  <button type="button" data-public-club-view="community"><span aria-hidden="true">♡</span>Comunidad</button>
- <button type="button" data-public-club-view="profile"><span aria-hidden="true">◉</span>Mi perfil</button>
+ <a href="./comunidad.html#perfil"><span aria-hidden="true">◉</span>Mi perfil</a>
  </nav>
  <p id="fan-public-entry-message" role="status"></p><div id="fan-public-entry-booking" hidden></div>
  <small>Acceso público · versión 03.12.12</small>
@@ -750,7 +751,7 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
   </div>
 </section>
 
-<section id="perfil" class="view"><h1 class="section-title">Mi perfil</h1><div class="card"><h2 id="profile-name">Mi espacio personal</h2><p id="profile-summary">Inicia sesión para ver tus datos.</p><label>Nombre completo</label><input id="profile-fullname" class="field" maxlength="120"><label>Teléfono</label><input id="profile-phone" class="field" maxlength="30"><label>País</label><input id="profile-country" class="field" maxlength="80"><button class="primary" onclick="saveProfile()">GUARDAR MIS DATOS</button><div id="profile-status" class="status"></div><h3>Mis certificados</h3><div id="student-cert-list"></div><button class="secondary" onclick="signOut()">CERRAR SESIÓN</button></div></section>
+<section id="perfil" class="view"><h1 class="section-title">Mi perfil</h1><div class="card"><a href="./comunidad.html#perfil">Abrir mi perfil de Comunidad</a></div><div class="card"><h2 id="profile-name">Mi espacio personal</h2><p id="profile-summary">Inicia sesión para ver tus datos.</p><label>Nombre completo</label><input id="profile-fullname" class="field" maxlength="120"><label>Teléfono</label><input id="profile-phone" class="field" maxlength="30"><label>País</label><input id="profile-country" class="field" maxlength="80"><button class="primary" onclick="saveProfile()">GUARDAR MIS DATOS</button><div id="profile-status" class="status"></div><h3>Mis certificados</h3><div id="student-cert-list"></div><button class="secondary" onclick="signOut()">CERRAR SESIÓN</button></div></section>
 
 
 </main>
@@ -3524,7 +3525,7 @@ if (typeof window.renderLashCurriculum === "function") {
 })();
 </script>
 <script defer src="./club-reservas-plantilla.js?v=club-publico-20261203-r12"></script>
-<script defer src="./club-de-fans-eli.js?v=club-publico-20261203-r17"></script>
+<script defer src="./club-de-fans-eli.js?v=club-publico-20261203-r18"></script>
 <script>
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("PWA:",error));
 </script>
