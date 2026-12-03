@@ -8,7 +8,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./comunidad.css">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=correo-1"></script>
+  <script defer src="./comunidad.js?v=perfil-1"></script>
 </head>
 <body>
   <header class="top">
@@ -43,12 +43,16 @@
 
     <section id="access" class="box" hidden>
       <h2>Tu cuenta de la comunidad</h2>
-      <p>Escribe tu correo y abre el enlace que te enviemos. Después podrás completar tu perfil.</p>
+      <p>Crea un perfil para publicar fotos y seguir a otras personas.</p>
       <form id="account-form">
+        <div id="signup-names">
+          <label>Nombre<input name="given_name" required autocomplete="given-name" maxlength="35"></label>
+          <label>Apellidos<input name="family_name" required autocomplete="family-name" maxlength="40"></label>
+        </div>
         <label>Correo electrónico<input name="email" type="email" required autocomplete="email" maxlength="254"></label>
-        <label id="legacy-password" hidden>Contraseña<input name="password" type="password" autocomplete="current-password"></label>
-        <button id="account-submit" type="submit">Enviarme un enlace</button>
-        <button id="switch-account" type="button" class="secondary">Entrar con mi contraseña anterior</button>
+        <label>Contraseña<input name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="72"></label>
+        <button id="account-submit" type="submit">Crear perfil</button>
+        <button id="switch-account" type="button" class="secondary">Ya tengo cuenta</button>
       </form>
     </section>
 

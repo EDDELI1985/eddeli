@@ -27,9 +27,7 @@
   let account;
   let profile;
   let moderator = false;
-  let usePassword = false;
-  let emailSentAt = 0;
-  let lastEmail = '';
+  let creating = true;
   let pageVersion = 0;
   let sessionVersion = 0;
   let pageOffset = 0;
@@ -66,13 +64,11 @@
     if (/correo|foto|imagen|nombre visible|selecciona/i.test(details) && error instanceof Error) return details;
     if (error?.code === '23505') return 'Esta acción ya está registrada.';
     if (error?.code === 'invalid_credentials') return 'Verifica el correo y la contraseña.';
-    if (error?.code === 'email_not_confirmed') return 'Usa «Enviarme un enlace» para confirmar tu correo y entrar.';
-    if (error?.code === 'email_address_not_authorized' || /smtp|sending confirmation|email address.*not authorized/i.test(details)) {
-      return 'El Club todavía no puede enviar enlaces a este correo. El administrador debe revisar el remitente.';
-    }
-    if (error?.code === 'over_email_send_rate_limit' || error?.status === 429) {
-      return 'El servicio de correo alcanzó su límite. Si ya solicitaste un enlace, revisa tu bandeja y la carpeta de correo no deseado.';
-    }
+    if (error?.code === 'email_not_confirmed') return 'Si tu registro anterior quedó pendiente, usa «Crear perfil» para activarlo en la Comunidad.';
+    if (error?.code === 'account_exists') return 'Ya existe un perfil de la Comunidad con ese correo. Pulsa «Ya tengo cuenta» para entrar.';
+    if (error?.code === 'signup_limit' || error?.status === 429) return 'Hay demasiados intentos. Espera un poco y vuelve a intentarlo.';
+    if (error?.code === 'weak_password') return 'Elige una contraseña distinta con al menos ocho caracteres.';
+    if (error?.code === 'invalid_profile') return 'Revisa tu nombre, apellidos, correo y contraseña.';
     return 'No se pudo completar la acción. Revisa la conexión e inténtalo de nuevo.';
   }
 
@@ -420,6 +416,20 @@
       ]);
       if (version !== sessionVersion) return;
       profile = result(person);
+      if (!profile && account.app_metadata?.community_signup === true) {
+        const name = account.user_metadata?.community_display_name;
+        if (typeof name === 'string' && name.trim().length >= 2 && name.length <= 50) {
+          const created = await profiles().insert({ display_name: name }).select(profileFields).single();
+          if (version !== sessionVersion) return;
+          if (created.error?.code === '23505') {
+            const refreshed = await profiles().select(profileFields).eq('id', account.id).single();
+            if (version !== sessionVersion) return;
+            profile = result(refreshed);
+          } else {
+            profile = result(created);
+          }
+        }
+      }
       result(people).forEach(item => following.add(item.followed_id));
       moderator = staff.data === true;
     }
@@ -428,14 +438,22 @@
     await render();
   }
 
-  function setPasswordMode(value) {
-    usePassword = value;
+  function setCreating(value) {
+    creating = value;
     const fields = get('account-form').elements;
-    get('legacy-password').hidden = !usePassword;
-    get('account-submit').textContent = usePassword ? 'Entrar' : 'Enviarme un enlace';
-    get('switch-account').textContent = usePassword ? 'Entrar con un enlace' : 'Entrar con mi contraseña anterior';
-    fields.password.required = usePassword;
-    if (!usePassword) fields.password.value = '';
+    get('signup-names').hidden = !creating;
+    get('account-submit').textContent = creating ? 'Crear perfil' : 'Entrar';
+    get('switch-account').textContent = creating ? 'Ya tengo cuenta' : 'Crear un perfil';
+    fields.given_name.required = creating;
+    fields.family_name.required = creating;
+    fields.password.minLength = creating ? 8 : 1;
+    fields.password.autocomplete = creating ? 'new-password' : 'current-password';
+  }
+
+  async function communityLogin(email) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+    const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return hex + '@comunidad.eddeli1985.github.io';
   }
 
   async function preparePicture(file, max) {
@@ -464,27 +482,42 @@
     }
   }
 
-  get('join').onclick = () => { if (!account) setPasswordMode(false); };
-  get('switch-account').onclick = () => setPasswordMode(!usePassword);
+  get('join').onclick = () => { if (!account) setCreating(true); };
+  get('switch-account').onclick = () => {
+    notify('');
+    setCreating(!creating);
+  };
   get('account-form').onsubmit = event => {
     event.preventDefault();
     const fields = event.currentTarget.elements;
+    const registering = creating;
     void perform(event.submitter, async () => {
       const email = fields.email.value.trim().toLowerCase();
-      if (usePassword) {
-        result(await client.auth.signInWithPassword({ email, password: fields.password.value }));
-        fields.password.value = '';
-        return;
+      const password = fields.password.value;
+      const alias = await communityLogin(email);
+      if (registering) {
+        const givenName = fields.given_name.value.trim();
+        const familyName = fields.family_name.value.trim();
+        if (!givenName || !familyName || givenName.length + familyName.length + 1 > 50) {
+          throw Error('Escribe tu nombre y tus apellidos con un máximo de 50 caracteres entre los dos.');
+        }
+        const { error } = await client.functions.invoke('club-community-signup', {
+          body: { givenName, familyName, email, password }
+        });
+        if (error) {
+          const reply = await error.context?.json?.().catch(() => null);
+          if (reply?.code === 'account_exists') setCreating(false);
+          throw reply || error;
+        }
       }
-      if (email === lastEmail && Date.now() - emailSentAt < 60_000) {
-        notify('Ya solicitaste un enlace. Revisa tu bandeja y la carpeta de correo no deseado.');
-        return;
+      const local = await client.auth.signInWithPassword({ email: alias, password });
+      if (!registering && local.error?.code === 'invalid_credentials' && !email.endsWith('@comunidad.eddeli1985.github.io')) {
+        result(await client.auth.signInWithPassword({ email, password }));
+      } else {
+        result(local);
       }
-      const emailRedirectTo = new URL('./comunidad.html?entrada=correo', location.href).href;
-      result(await client.auth.signInWithOtp({ email, options: { emailRedirectTo } }));
-      lastEmail = email;
-      emailSentAt = Date.now();
-      notify('Revisa tu correo y abre el enlace para entrar. Si no lo ves, revisa la carpeta de correo no deseado.');
+      fields.password.value = '';
+      location.hash = 'perfil';
     });
   };
 
