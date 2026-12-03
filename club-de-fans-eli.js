@@ -179,17 +179,20 @@ async function enterClubAccount(value){
  if(resumeAcademy&&token===value)academyButton.click();
 }
 async function finishClubAccess(value){
- const booking=latestGuestBooking;
- if(booking){
-  try{
-   await rpc('link_booking_card',{p_id:booking.id,p_proof:booking.proof,p_token:value});
-   if(booking===latestGuestBooking)rememberGuestBooking(null);
-  }catch(error){
-   if(token!==value)return;
-   if(!isStampEntry){say(error.message);return;}
-  }
+ try{await linkPendingClubBooking(value);}
+ catch(error){
+  if(token!==value)return;
+  if(!isStampEntry){say(error.message);return;}
  }
  if(token===value&&isStampEntry)await claimSalonStamp();
+}
+async function linkPendingClubBooking(value){
+ const booking=latestGuestBooking;
+ if(!booking||!value||token!==value)return false;
+ const linked=await rpc('link_booking_card',{p_id:booking.id,p_proof:booking.proof,p_token:value});
+ if(linked!==true)throw Error('No se pudo vincular la cita.');
+ if(booking===latestGuestBooking&&token===value)rememberGuestBooking(null);
+ return true;
 }
 let resetCredentials;
 submit('fan-password-reset',async fields=>{
@@ -209,9 +212,8 @@ get('fan-refresh').onclick=async event=>{
  button.disabled=true;
  reportButton(button,'Actualizando sellos…',false);
  try{
-  const updated=await rpc('card',{p_token:value});
-  if(value!==token){resetButton(button);return;}
-  show(updated,value);
+  const updated=await refreshClubCard(value);
+  if(!updated){resetButton(button);return;}
   const current=updated.stamps9??updated.stamps;
   reportButton(button,(current===previous?'Al día':'✓ Sellos actualizados')+' · '+current+' de 9');
  }catch(error){
@@ -221,6 +223,13 @@ get('fan-refresh').onclick=async event=>{
   }else resetButton(button);
  }finally{button.disabled=false;}
 };
+async function refreshClubCard(value){
+ if(!value||value!==token)return null;
+ const updated=await rpc('card',{p_token:value});
+ if(value!==token)return null;
+ show(updated,value);
+ return updated;
+}
 get('fan-signout').onclick=()=>{
  openMemberView('menu',false);
  contact.reset();
@@ -1498,7 +1507,8 @@ function installClubHelp(){
 #fan-eli-help input{display:block;box-sizing:border-box;width:100%;padding:8px;margin-top:4px;border:1px solid #b887a2;border-radius:8px;font:inherit;background:white;color:#51263e}
 #fan-eli-answer{display:grid;gap:7px;max-height:210px;overflow:auto}
 #fan-eli-answer p{max-width:92%;box-sizing:border-box;margin:0;padding:8px 10px;border-radius:12px;background:white;overflow-wrap:anywhere}
-#fan-eli-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+#fan-eli-actions,#fan-eli-support{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+#fan-eli-support[hidden]{display:none}
 #fan-eli-answer button{display:block;margin-top:.5rem}
 </style><button class="eli-orb" type="button" aria-label="Abrir asistente ELI" aria-expanded="false" aria-controls="fan-eli-help">
 <svg class="eli-logo" viewBox="0 0 58 58" aria-hidden="true" focusable="false">
@@ -1535,7 +1545,7 @@ function installClubHelp(){
   <circle cx="44.5" cy="30" r="3.1" fill="#ffc15b" opacity=".3"/>
   <circle cx="44.5" cy="30" r="1.8" fill="#fff5bf" stroke="#b87725" stroke-width=".6"/>
  </g>
-</svg></button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. Quiero pedir una cita" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
+</svg></button><section id="fan-eli-help" aria-label="Chat con ELI" hidden><header><strong>ELI</strong><button type="button" data-close>Cerrar</button></header><p id="fan-eli-greeting"></p><p id="fan-eli-context"></p><nav id="fan-eli-actions" aria-label="Acciones de ELI"></nav><button type="button" data-support aria-expanded="false" aria-controls="fan-eli-support">Resolver un problema</button><nav id="fan-eli-support" aria-label="Soluciones de ELI" hidden></nav><div id="fan-eli-answer" role="log" aria-live="polite" aria-label="Conversación"></div><form><label>Tu pregunta<input name="question" required maxlength="180" placeholder="Ej. No aparece mi sello" autocomplete="off"></label><button>Enviar</button> <button type="button" data-eli-voice aria-pressed="false">🎙 Hablar</button><p data-eli-voice-status role="status" style="margin:.35rem 0 0"></p></form></section>`;
  document.body.append(entry);
  const toggle=entry.querySelector('.eli-orb');
  const panel=entry.querySelector('#fan-eli-help');
@@ -1558,6 +1568,8 @@ function installClubHelp(){
  }
  const greeting=panel.querySelector('#fan-eli-greeting');
  const actions=panel.querySelector('#fan-eli-actions');
+ const support=panel.querySelector('#fan-eli-support');
+ const supportToggle=panel.querySelector('[data-support]');
  const answer=panel.querySelector('#fan-eli-answer');
  const form=panel.querySelector('form');
  const close=panel.querySelector('[data-close]');
@@ -1570,6 +1582,7 @@ function installClubHelp(){
    pendingReplies=0;
    if(listening)recognition.abort();
    answer.replaceChildren();
+   setSupport(false);
    form.reset();
    toggle.focus();
    return;
@@ -1637,20 +1650,20 @@ function installClubHelp(){
  function clubAction(label,view){
   return [label,()=>{window.openClubHome();window.ELIClubNavigate(view);}];
  }
- function actionButton([label,activate,allowed]){
+ function actionButton([label,activate,allowed,keepOpen]){
   return clubButton(label,()=>{
    if(allowed&&!allowed()){
     syncSession();
     respond('Vuelve a entrar con la cuenta autorizada para abrir esta sección.');
     return;
    }
-   setOpen(false);
+   if(!keepOpen)setOpen(false);
    activate();
   });
  }
- function respond(message,action){
+ function respond(message,...options){
   const row=clubText('p',message);
-  if(action)row.append(actionButton(action));
+  row.append(...options.filter(Boolean).map(actionButton));
   answer.append(row);
   if(answer.children.length>12)answer.firstElementChild.remove();
   answer.scrollTop=answer.scrollHeight;
@@ -1672,12 +1685,13 @@ function installClubHelp(){
  const privateSession=()=>({
   user:typeof currentUser==='undefined'?null:currentUser?.id,
   role:accountRole(),
-  member:token
+  member:token,
+  staff:session
  });
  let lastSession=privateSession();
  function sameSession(snapshot){
   const now=privateSession();
-  return now.user===snapshot.user&&now.role===snapshot.role&&now.member===snapshot.member;
+  return now.user===snapshot.user&&now.role===snapshot.role&&now.member===snapshot.member&&now.staff===snapshot.staff;
  }
  function syncSession(){
   if(!sameSession(lastSession)){
@@ -1693,6 +1707,122 @@ function installClubHelp(){
  const libraryAction=openPage('biblioteca','Abrir Biblioteca',()=>Boolean(accountRole()));
  const signInAction=openPage('login-alumno','Acceder a EDDELI');
  const adminAction=openPage('admin','Abrir Administración',verifiedEddeliAdmin);
+ const memberAccessAction=['Entrar en mi tarjeta',()=>{window.openClubHome();openPublicAccess('card');}];
+ const communityRecoveryAction=['Recuperar Comunidad',()=>location.assign('./comunidad.html#recuperar-perfil')];
+ const adminStudentsAction=openPage('admin-alumnos','Revisar solicitudes',verifiedEddeliAdmin);
+ const staffAction=['Abrir gestión del Club',()=>window.openClubAdministration(),verifiedEddeliAdmin];
+ const inChat=(label,action,allowed)=>[label,action,allowed,true];
+ let activeCheck;
+ function runSupportTask(task,retry){
+  if(activeCheck===conversation)return;
+  startLogoSearch();
+  const requestedAt=conversation;
+  const identity=privateSession();
+  const current=()=>!panel.hidden&&conversation===requestedAt&&sameSession(identity);
+  activeCheck=requestedAt;
+  void analyzeReply(async()=>{
+   try{await task(current,identity);}
+   catch{if(current())respond('No pude completar la comprobación. Puedes intentarlo de nuevo.',retry);}
+   finally{if(activeCheck===requestedAt)activeCheck=undefined;}
+  });
+ }
+ function checkConnection(){
+  runSupportTask(async current=>{
+   const [club,academy,community]=await Promise.allSettled([
+    rpc('is_staff',{}),
+    supabaseClient.from('courses').select('id',{head:true}).limit(1).abortSignal(AbortSignal.timeout(10000)),
+    fetch(base+'/rest/v1/club_community_profiles?select=id&limit=1',{
+     method:'HEAD',headers:{apikey:key},signal:AbortSignal.timeout(10000)
+    })
+   ]);
+   if(!current())return;
+   const status=[
+    ['Club y citas',club.status==='fulfilled'],
+    ['Academia',academy.status==='fulfilled'&&!academy.value.error],
+    ['Comunidad',community.status==='fulfilled'&&community.value.ok]
+   ].map(([area,ok])=>area+': '+(ok?'responde':'la comprobación falló'));
+   respond(status.join(' · '),connectionAction);
+  },connectionAction);
+ }
+ function checkCard(){
+  if(!token){
+   respond('Entra con tu número de socia para que pueda comprobar tu tarjeta.',memberAccessAction,
+    latestGuestBooking?clubAction('Activar tarjeta con mi cita','profile'):bookingAction);
+   return;
+  }
+  runSupportTask(async (current,identity)=>{
+   let updated;
+   try{updated=await refreshClubCard(identity.member);}
+   catch{
+    if(current())respond('No pude actualizar tu tarjeta. Reintenta o vuelve a entrar si tu sesión caducó.',cardSupportAction,memberAccessAction);
+    return;
+   }
+   if(!current()||!updated)return;
+   respond('Tarjeta actualizada. '+eliStampProgress(updated),clubAction('Ver tarjeta','card'));
+  },cardSupportAction);
+ }
+ function checkBooking(){
+  if(!latestGuestBooking){
+   respond('No encontré una cita pendiente de vincular en esta pestaña. Si ya tienes un comprobante, consérvalo y consulta con el salón antes de pedir otra cita.',bookingAction);
+   return;
+  }
+  if(!token){
+   respond('Encontré tu solicitud de cita en esta pestaña. Si ya eres socia, entra con tu tarjeta para vincularla. Si eres nueva, completa tu perfil.',
+    memberAccessAction,clubAction('Activar tarjeta con mi cita','profile'));
+   return;
+  }
+  respond('Hay una cita pendiente de vincular. EDDELI comprobará que corresponda a tu tarjeta.',
+   inChat('Vincular mi cita',()=>{
+    runSupportTask(async (current,identity)=>{
+     try{
+      const linked=await linkPendingClubBooking(identity.member);
+      if(current())respond(linked?'Cita vinculada a tu tarjeta. El salón todavía confirma el turno.':'No queda una cita pendiente de vincular.',clubAction('Ver tarjeta','card'));
+     }catch{
+      if(current())respond('No se pudo vincular la cita. Conserva el comprobante y consulta con el salón si los datos de tu cita y tarjeta son distintos.',bookingSupportAction);
+     }
+    },bookingSupportAction);
+   },()=>Boolean(token&&latestGuestBooking)));
+ }
+ function helpWithAccess(question=''){
+  if(/\bcomunidad\b/.test(question)){
+   respond('Usa tu correo y el código que guardaste en Comunidad para elegir una contraseña nueva.',communityRecoveryAction);
+   return;
+  }
+  respond('Elige la cuenta que necesitas recuperar. Usa el formulario de esa cuenta para introducir tus datos.',
+   memberAccessAction,communityRecoveryAction,signInAction);
+ }
+ function checkAdministration(){
+  if(!verifiedEddeliAdmin())return;
+  runSupportTask(async current=>{
+   const [academy,club]=await Promise.allSettled([
+    supabaseClient.from('profiles').select('id',{head:true,count:'exact'}).eq('role','student').eq('approval_status','pending').abortSignal(AbortSignal.timeout(10000)),
+    rpc('is_staff',{},session||undefined)
+   ]);
+   if(!current())return;
+   const pending=academy.status==='fulfilled'&&!academy.value.error&&Number.isInteger(academy.value.count)
+    ? 'Solicitudes de estudiantes pendientes: '+academy.value.count+'.'
+    : 'No pude consultar las solicitudes de estudiantes.';
+   const staff=club.status==='fulfilled'&&club.value===true
+    ? 'La sesión del equipo del Club está disponible.'
+    : 'Abre la gestión del Club para entrar con tu cuenta de equipo.';
+   respond(pending+' '+staff,adminStudentsAction,staffAction);
+  },adminSupportAction);
+ }
+ const connectionAction=inChat('Comprobar conexión',checkConnection);
+ const cardSupportAction=inChat('Actualizar mi tarjeta',checkCard);
+ const bookingSupportAction=inChat('Revisar mi cita',checkBooking);
+ const courseSupportAction=inChat('Revisar mi inscripción',()=>runSupportTask(answerOwnRegistration,courseSupportAction));
+ const accessSupportAction=inChat('Recuperar mi acceso',()=>helpWithAccess());
+ const adminSupportAction=inChat('Revisar gestión',checkAdministration,verifiedEddeliAdmin);
+ function setSupport(open){
+  support.hidden=!open;
+  supportToggle.setAttribute('aria-expanded',String(open));
+  if(!open){support.replaceChildren();return;}
+  const tools=[accessSupportAction,bookingSupportAction,cardSupportAction,courseSupportAction,connectionAction];
+  if(verifiedEddeliAdmin())tools.push(adminSupportAction);
+  support.replaceChildren(...tools.map(actionButton));
+ }
+ supportToggle.onclick=()=>setSupport(support.hidden);
  function refreshContext(){
   syncSession();
   const [page,area]=locationContext();
@@ -1704,6 +1834,7 @@ function installClubHelp(){
    :[exploreAction,bookingAction,course];
   if(verifiedEddeliAdmin())shortcuts.push(adminAction);
   actions.replaceChildren(...shortcuts.map(actionButton));
+  if(!support.hidden)setSupport(true);
  }
  const main=root.parentElement;
  const observer=new MutationObserver(()=>{if(!panel.hidden)refreshContext();});
@@ -1796,6 +1927,20 @@ function installClubHelp(){
   const conversationAtRequest=conversation;
   const stillOpen=()=>!panel.hidden&&conversationAtRequest===conversation&&sameSession(sessionAtRequest);
   try{
+   const eligibility=await rpc('academy_eligibility',{p_token:sessionAtRequest.member});
+   if(!stillOpen())return;
+   if(!eligibility){
+    respond('Vuelve a entrar en tu tarjeta para comprobar la inscripción.',memberAccessAction);
+    return;
+   }
+   if(!eligibility.profile_complete){
+    respond('Para solicitar el curso, completa tu perfil privado con foto y todos tus datos.',clubAction('Completar mi perfil','profile'));
+    return;
+   }
+   if(!eligibility.has_booking){
+    respond('Para solicitar el curso, primero pide una cita con tu tarjeta.',bookingAction);
+    return;
+   }
    const state=await getAcademyRegistrationStatus(sessionAtRequest.member);
    if(!stillOpen())return;
    respond({
@@ -1847,11 +1992,29 @@ function installClubHelp(){
   startLogoSearch();
   syncSession();
   input.value='';voiceStatus.textContent='';
+  if(/\b(?:olvide|recuperar|perdi|cambiar) (?:mi |la |el )?(?:contrasena|acceso)(?: (?:de |del |de la )?(?:comunidad|club|academia))?[.!?]*$/.test(question)){
+   helpWithAccess(question);return;
+  }
   if(/\b(contrasenas?|claves?|pin|tokens?|credenciales?|datos privados?|correos?|telefonos?|direcciones?)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ .-]?){7,}/.test(question)){
    respond(replies.restricted,openPage('perfil','Abrir Mi perfil'));
    return;
   }
   const [page,,hint]=locationContext();
+  if(/\b(revisar gestion|diagnostico de administracion|solicitudes pendientes)\b/.test(question)&&verifiedEddeliAdmin()){
+   checkAdministration();return;
+  }
+  if(/\b(diagnostico|comprobar conexion|revisar conexion|no carga|no funciona)\b/.test(question)&&!(/\b(sellos?|tarjetas?|qr|citas?|turnos?|inscripcion)\b/.test(question))){
+   checkConnection();return;
+  }
+  if(/\b(vincular mi cita|revisar mi cita|no aparece mi cita|no sale mi cita)\b/.test(question)){
+   checkBooking();return;
+  }
+  if(/\b(actualizar mi tarjeta|revisar mi tarjeta|no aparece mi sello|no sale mi sello|no se acredito mi sello|(?:qr|sello) no funciona)\b/.test(question)){
+   checkCard();return;
+  }
+  if(/\b(no puedo entrar|no me deja entrar|problemas de acceso)\b/.test(question)){
+   helpWithAccess(question);return;
+  }
   const management=/\b(administr\w*|gestion\w*|aprob\w*|rechaz\w*|bloqu\w*|borr\w*|elimin\w*|emitir|expedir|edit\w*|modific\w*|confirmar pago|registrar pago)\b/;
   if(management.test(question)||page.startsWith('admin')&&adminTopics.some(([pattern])=>pattern.test(question))){
    if(/\b(cocina|gastronomia)\b/.test(question)&&answerArea('food'))return;
@@ -1880,7 +2043,7 @@ function installClubHelp(){
   if(/\b(tarjetas?|socia|invitacion)\b/.test(question)){respond(replies.card,clubAction('Abrir Mi tarjeta','card'));return;}
   if(/\b(club|mis premios)\b/.test(question)){respond(contexts['club-eli'][1],['Abrir Club de Fans ELI',()=>window.openClubHome()]);return;}
   if(/\b(estado|como va|pendiente)\b/.test(question)&&/\b(inscripcion|registro|matricula|solicitud)\b/.test(question)){
-   void analyzeReply(answerOwnRegistration);return;
+   runSupportTask(answerOwnRegistration,courseSupportAction);return;
   }
   if(/\b(matricul\w*|inscrib\w*|inscripcion|registr\w*)\b/.test(question)){
    respond('Para solicitar el curso, completa tu perfil del Club con foto y solicita una cita. La administración revisará tu inscripción.',registerAction);return;
