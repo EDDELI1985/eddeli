@@ -749,6 +749,7 @@
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
+    get('return-to-club').hidden = !['perfil', 'persona', 'editar-perfil', 'crear-perfil', 'recuperar-perfil'].includes(page);
     const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
     get('publish-link').hidden = ownProfile || page === 'publicar';
     clearImages();
