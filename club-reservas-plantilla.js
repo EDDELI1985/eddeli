@@ -224,8 +224,8 @@ window.ELIClubBooking = (function createBookingTemplate() {
         }));
       }
       if(!(typeof options.isMember==='function'?options.isMember():options.isMember)&&typeof options.onJoin==="function"){
-        const offer=document.createElement("p");offer.textContent="ELI: ¿Quieres solicitar tu tarjeta de beneficios? No necesitas código. Nuestro equipo confirmará el alta.";
-        receipt.append(offer,button("Sí, quiero mi tarjeta",()=>{options.onJoin(row);}));
+        const offer=document.createElement("p");offer.textContent="ELI: Completa tu perfil para activar tu tarjeta y empezar a acumular sellos.";
+        receipt.append(offer,button("Crear mi perfil y activar mi tarjeta",()=>{options.onJoin(row);}));
       }
       receipt.hidden=false;gallery.bookingNav.hidden=true;receipt.append(button("Pedir otra cita",()=>{const parent=host.parentNode;host.remove();mount(parent,options);}));submit.disabled=true;submit.textContent="✓ Reserva registrada";for(const field of fields){if(field!==submit)field.disabled=true;}
     }
@@ -243,7 +243,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
         const result=await options.registerReservation({...draft,requestId:pending.id});
         if(!result||typeof result.code!=="string"||!result.code.trim()||result.registered!==true)throw Error("No se pudo confirmar el registro de la solicitud.");
         if(result.price!==draft.price||result.discount!==draft.discount||result.total!==draft.total)throw Error("El servidor devolvió un precio diferente. Comprueba la reserva antes de volver a enviar.");
-        saved={...draft,code:result.code};completed=true;
+        saved={...draft,code:result.code,requestId:pending.id};completed=true;
         if(typeof options.onRegistered==="function")options.onRegistered(saved);
         status.textContent="Solicitud registrada. El turno está pendiente de confirmación.";
         try{renderReceipt(saved);}catch{status.textContent="Solicitud registrada: "+saved.code+". No se pudo crear la imagen. Puedes volver a generarla.";receipt.hidden=false;receipt.append(button("Volver a generar carnet",()=>renderReceipt(saved)));}
