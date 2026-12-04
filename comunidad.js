@@ -1384,6 +1384,12 @@
       history.replaceState(null, '', destination);
       if (session?.user.id === account?.id && connected) await render();
       else await connect(session);
+      if (privateMessages && session?.user.id === profile?.id) {
+        const user = session.user.id;
+        void privateMessages.onLogin(user, password, page === 'mensajes').then(restored => {
+          if (restored && account?.id === user && route().page === 'mensajes') void render();
+        }).catch(() => { /* An optional backup or a previous password must never block profile access. */ });
+      }
     });
   };
 

@@ -7,7 +7,6 @@
   const random = size => crypto.getRandomValues(new Uint8Array(size));
   const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
   const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
-  const recoveryCode = bytes => encode(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
   const writeKey = (user, value) => deviceKey(user, value);
   const readKey = user => deviceKey(user);
   const envelopeData = user => encoder.encode('EDDELI clave de mensajes v1:' + user);
@@ -30,37 +29,48 @@
     }));
   }
 
-  async function createIdentity(user) {
-    const pair = await subtle().generateKey(ecdh, true, ['deriveBits']);
-    const publicKey = encode(await subtle().exportKey('raw', pair.publicKey));
-    const exported = await subtle().exportKey('pkcs8', pair.privateKey);
-    const secret = random(32);
+  async function sealKey(user, key, exported) {
     const nonce = random(12);
-    const aes = await subtle().importKey('raw', secret, 'AES-GCM', false, ['encrypt']);
-    const sealed = await subtle().encrypt({ name: 'AES-GCM', iv: nonce, additionalData: envelopeData(user) }, aes, exported);
+    const sealed = await subtle().encrypt({ name: 'AES-GCM', iv: nonce, additionalData: envelopeData(user) }, key, exported);
+    return { nonce: encode(nonce), sealed_key: encode(sealed) };
+  }
+
+  function unsealKey(user, key, envelope) {
+    return subtle().decrypt({
+      name: 'AES-GCM', iv: decode(envelope.nonce), additionalData: envelopeData(user)
+    }, key, decode(envelope.sealed_key));
+  }
+
+  async function passwordKey(password, salt) {
+    const input = await subtle().importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return subtle().deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, input,
+      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function deviceIdentity(user, exported, publicKey) {
+    const protect = await subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const envelope = await sealKey(user, protect, exported);
     return {
-      publicKey, code: recoveryCode(secret), nonce: encode(nonce), sealed: encode(sealed),
+      publicKey, protect, envelope,
       privateKey: await subtle().importKey('pkcs8', exported, ecdh, false, ['deriveBits'])
     };
   }
 
-  async function restoreIdentity(user, code, backup, publicKey) {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) throw Error('Revisa el código de recuperación de Mensajes.');
-    try {
-      const bytes = decode(code.replaceAll('-', '+').replaceAll('_', '/') + '=');
-      const aes = await subtle().importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
-      const exported = await subtle().decrypt({
-        name: 'AES-GCM', iv: decode(backup.nonce), additionalData: envelopeData(user)
-      }, aes, decode(backup.sealed_key));
-      const key = await subtle().importKey('pkcs8', exported, ecdh, true, ['deriveBits']);
-      const { x, y } = await subtle().exportKey('jwk', key);
-      const publicPart = await subtle().importKey('jwk', { kty: 'EC', crv: 'P-256', x, y }, ecdh, true, []);
-      if (encode(await subtle().exportKey('raw', publicPart)) !== publicKey) throw Error();
-      const privateKey = await subtle().importKey('pkcs8', exported, ecdh, false, ['deriveBits']);
-      await writeKey(user, { privateKey, publicKey });
-    } catch {
-      throw Error('Ese código no pudo recuperar los mensajes en este dispositivo.');
-    }
+  async function createIdentity(user) {
+    const pair = await subtle().generateKey(ecdh, true, ['deriveBits']);
+    const publicKey = encode(await subtle().exportKey('raw', pair.publicKey));
+    const exported = await subtle().exportKey('pkcs8', pair.privateKey);
+    return deviceIdentity(user, exported, publicKey);
+  }
+
+  async function restoreIdentity(user, exported, publicKey) {
+    const key = await subtle().importKey('pkcs8', exported, ecdh, true, ['deriveBits']);
+    const { x, y } = await subtle().exportKey('jwk', key);
+    const publicPart = await subtle().importKey('jwk', { kty: 'EC', crv: 'P-256', x, y }, ecdh, true, []);
+    if (encode(await subtle().exportKey('raw', publicPart)) !== publicKey) throw Error('La clave no pertenece a esta cuenta.');
+    const local = await deviceIdentity(user, exported, publicKey);
+    await writeKey(user, local);
+    return local;
   }
 
   async function conversationKey(identity, publicKey, thread, user, peerId) {
@@ -180,63 +190,169 @@
       return row;
     }
 
-    async function identityStatus(user) {
+    const pendingActivation = new Map();
+    const backupFor = async user => result(await client.from('club_dm_backups')
+      .select('sealed_key,nonce,password_salt').eq('user_id', user).maybeSingle());
+
+    async function identityStatus(user, activate = true) {
       const [publicKey, local] = await Promise.all([keyFor(user), readKey(user)]);
-      return { publicKey, local: publicKey && publicKey === local?.publicKey ? local : null };
+      if (publicKey) return { publicKey, local: publicKey === local?.publicKey ? local : null };
+      if (!activate || !window.crypto?.subtle) return { publicKey: null, local: null };
+      if (!pendingActivation.has(user)) {
+        const activateDevice = async () => {
+          const known = await keyFor(user);
+          if (known) return identityStatus(user, false);
+          let device = await readKey(user);
+          if (!device) {
+            device = await createIdentity(user);
+            await writeKey(user, device);
+          }
+          await rpc('activate_device', { p_actor: user, p_public_key: device.publicKey });
+          return identityStatus(user, false);
+        };
+        const activateOnce = navigator.locks
+          ? navigator.locks.request('eddeli-dm-activation:' + user, activateDevice)
+          : activateDevice();
+        pendingActivation.set(user, activateOnce.finally(() => pendingActivation.delete(user)));
+      }
+      return pendingActivation.get(user);
     }
 
-    function identityPanel(context, identity, after) {
+    async function savePasswordBackup(user, password, identity, previous) {
+      const salt = random(16);
+      const exported = await unsealKey(user, identity.protect, identity.envelope);
+      const envelope = await sealKey(user, await passwordKey(password, salt), exported);
+      await rpc('password_backup', {
+        p_actor: user, p_public_key: identity.publicKey, p_sealed_key: envelope.sealed_key,
+        p_nonce: envelope.nonce, p_salt: encode(salt), p_previous_nonce: previous?.nonce || null
+      });
+    }
+
+    async function usePassword(user, password, activate = false) {
+      const identity = await identityStatus(user, activate);
+      if (!identity.publicKey) return false;
+      const backup = await backupFor(user);
+      if (identity.local) {
+        if (identity.local.protect && !backup) {
+          await savePasswordBackup(user, password, identity.local, null);
+        } else if (identity.local.protect && backup.password_salt) {
+          const access = await passwordKey(password, decode(backup.password_salt));
+          try { await unsealKey(user, access, backup); }
+          catch { await savePasswordBackup(user, password, identity.local, backup); }
+        }
+        return true;
+      }
+      if (!backup?.password_salt) return false;
+      let exported;
+      try {
+        exported = await unsealKey(user, await passwordKey(password, decode(backup.password_salt)), backup);
+      } catch {
+        throw Error('No pudimos abrir el historial con esa contraseña. Si la cambiaste, abre Mensajes en el dispositivo donde ya los usabas.');
+      }
+      await restoreIdentity(user, exported, identity.publicKey);
+      return true;
+    }
+
+    async function onLogin(user, password, enteringMessages) {
+      if (!window.crypto?.subtle) return false;
+      return usePassword(user, password, enteringMessages);
+    }
+
+    async function confirmPassword(user, password) {
+      const { user: account } = result(await client.auth.getUser());
+      if (account?.id !== user || !account.email) throw Error('Vuelve a iniciar sesión para continuar.');
+      const confirmed = await client.auth.signInWithPassword({ email: account.email, password });
+      if (confirmed.error || confirmed.data.user?.id !== user) throw Error('Revisa la contraseña de tu cuenta de EDDELI.');
+    }
+
+    function passwordForm(context, label, onPassword) {
+      const form = el('form');
+      const field = el('input');
+      field.type = 'password';
+      field.autocomplete = 'current-password';
+      field.required = true;
+      const name = el('label', 'Contraseña de EDDELI');
+      name.append(field);
+      const submit = el('button', label);
+      submit.type = 'submit';
+      form.append(name, submit);
+      form.onsubmit = event => {
+        event.preventDefault();
+        void run(submit, context, async () => {
+          const password = field.value;
+          field.value = '';
+          await confirmPassword(context.user, password);
+          if (active === context) await onPassword(password);
+        });
+      };
+      return form;
+    }
+
+    async function identityPanel(context, identity, after) {
       const box = el('div');
       box.className = 'dm-device';
-      if (!window.crypto?.subtle) {
+      if (!window.crypto?.subtle || !identity.publicKey) {
         box.append(el('p', 'Abre EDDELI en un navegador compatible con el cifrado para usar Mensajes.'));
         return box;
       }
-      if (!identity.publicKey) {
-        box.append(el('p', 'Activa Mensajes para escribir y leer conversaciones privadas.'));
-        const create = action('Activar mensajes privados', context, async () => {
-          const keys = await createIdentity(context.user);
-          if (active !== context) return;
-          const code = el('code', keys.code);
-          const confirmed = action('Ya guardé mi código', context, async () => {
-            await writeKey(context.user, { privateKey: keys.privateKey, publicKey: keys.publicKey });
-            if (active !== context) return;
-            try {
-              await rpc('activate', {
-                p_actor: context.user, p_public_key: keys.publicKey, p_sealed_key: keys.sealed, p_nonce: keys.nonce
-              });
-            } catch (error) {
-              if (await keyFor(context.user) !== keys.publicKey) throw error;
-            }
-            if (active === context) await after();
-          });
-          box.replaceChildren(el('p', 'Guarda este código en privado. Lo necesitarás para leer tus conversaciones en otro dispositivo o después de borrar los datos del navegador.'), code, confirmed);
-        });
-        box.append(create);
+      const backup = await backupFor(context.user);
+      if (backup?.password_salt) {
+        box.append(el('p', 'Abre tus conversaciones en este navegador con tu contraseña de EDDELI.'),
+          passwordForm(context, 'Abrir mis mensajes', async password => {
+            if (await usePassword(context.user, password) && active === context) await after();
+          }));
       } else {
-        const form = el('form');
-        const label = el('label', 'Código de recuperación de Mensajes');
-        const code = el('input');
-        code.type = 'password';
-        code.autocomplete = 'off';
-        code.required = true;
-        code.spellcheck = false;
-        label.append(code);
-        const submit = el('button', 'Recuperar en este dispositivo');
-        submit.type = 'submit';
-        form.append(label, submit);
-        form.onsubmit = event => {
-          event.preventDefault();
-          void run(submit, context, async () => {
-            const backup = result(await client.from('club_dm_backups').select('sealed_key,nonce').eq('user_id', context.user).single());
-            await restoreIdentity(context.user, code.value.trim(), backup, identity.publicKey);
-            code.value = '';
-            if (active === context) await after();
-          });
-        };
-        box.append(form);
+        box.append(el('p', 'Tus mensajes están vinculados al navegador donde los activaste. En ese navegador, abre Mensajes y elige «Usar Mensajes en otro dispositivo».'));
+        if (backup) {
+          const previous = el('details');
+          const form = el('form');
+          const label = el('label', 'Código anterior de Mensajes');
+          const field = el('input');
+          field.type = 'password';
+          field.autocomplete = 'off';
+          field.required = true;
+          label.append(field);
+          const submit = el('button', 'Recuperar historial anterior');
+          submit.type = 'submit';
+          form.append(label, submit);
+          form.onsubmit = event => {
+            event.preventDefault();
+            void run(submit, context, async () => {
+              const old = field.value.trim();
+              field.value = '';
+              if (!/^[A-Za-z0-9_-]{43}$/.test(old)) throw Error('Revisa el código anterior de Mensajes.');
+              try {
+                const bytes = decode(old.replaceAll('-', '+').replaceAll('_', '/') + '=');
+                const aes = await subtle().importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
+                await restoreIdentity(context.user, await unsealKey(context.user, aes, backup), identity.publicKey);
+              } catch {
+                throw Error('Ese código no pudo recuperar tu historial anterior.');
+              }
+              if (active === context) await after();
+            });
+          };
+          previous.append(el('summary', 'Recuperar un historial de la versión anterior'), form);
+          box.append(previous);
+        }
       }
       return box;
+    }
+
+    async function deviceOptions(context, identity) {
+      if (!identity.local?.protect) return null;
+      const backup = await backupFor(context.user);
+      if (backup?.password_salt) return null;
+      const details = el('details');
+      details.className = 'dm-device';
+      details.append(el('summary', 'Usar Mensajes en otro dispositivo'),
+        el('p', 'Vincula tus conversaciones a la contraseña de EDDELI para abrirlas en otro navegador.'),
+        passwordForm(context, 'Vincular con mi cuenta', async password => {
+          await savePasswordBackup(context.user, password, identity.local, backup);
+          if (active !== context) return;
+          details.remove();
+          status.textContent = 'Ya puedes abrir tus mensajes en otro dispositivo con tu contraseña de EDDELI.';
+        }));
+      return details;
     }
 
     async function inbox(context, append = false) {
@@ -424,7 +540,8 @@
         body.append(el('p', 'Solicitud de mensaje privado'), buttons);
       }
       if (!identity.local) {
-        body.append(identityPanel(context, identity, () => chat(context)));
+        const device = await identityPanel(context, identity, () => chat(context));
+        if (active === context) body.append(device);
         return;
       }
       if (model.crypto) {
@@ -443,7 +560,7 @@
       }
       if (incoming) return;
       if (!peerKey && !thread) {
-        body.append(el('p', `${person.display_name} aún debe activar Mensajes antes de recibir texto cifrado.`),
+        body.append(el('p', `Envía una solicitud para empezar a conversar con ${person.display_name} cuando abra Mensajes.`),
           action('Enviar solicitud privada', context, async () => {
             await openThread(context);
             if (active === context) await chat(context);
@@ -471,7 +588,9 @@
         else {
           const identity = await identityStatus(context.user);
           if (active !== context) return;
-          if (!identity.local) body.append(identityPanel(context, identity, () => open(null)));
+          const device = identity.local ? await deviceOptions(context, identity) : await identityPanel(context, identity, () => open(null));
+          if (active !== context) return;
+          if (device) body.append(device);
           context.list = el('div');
           body.append(context.list);
           await inbox(context);
@@ -506,6 +625,6 @@
 
     window.setInterval(refresh, 12000);
     document.addEventListener('visibilitychange', refresh);
-    return { start, open, close };
+    return { start, open, close, onLogin };
   };
 })();
