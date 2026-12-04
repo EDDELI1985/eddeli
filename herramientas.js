@@ -2,6 +2,12 @@
   const get = id => document.getElementById(id);
   const links = [...document.querySelectorAll(".tool-nav a")];
 
+  if (new URLSearchParams(location.search).get("desde") === "club") {
+    const back = document.querySelector(".return-link");
+    back.href = "./#club-eli";
+    back.textContent = "← Volver al Club";
+  }
+
   function showTool() {
     const active = location.hash === "#juego" ? "juego" : "calendario";
     for (const link of links) {
