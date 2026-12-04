@@ -1,6 +1,19 @@
 (() => {
   const club = document.getElementById('club-eli');
   if (!club) return;
+
+  const communityButton = [...club.querySelectorAll('.fan-lead-actions button')]
+    .find(button => button.textContent.trim() === '♡ Comunidad' || button.textContent.trim() === 'Comunidad');
+  if (communityButton) {
+    communityButton.textContent = 'Ver comunidad';
+    communityButton.onclick = () => location.assign('./comunidad.html#descubrir');
+  }
+  const fallbackCommunity = club.querySelector('[data-public-club-view="community"]');
+  if (fallbackCommunity) {
+    delete fallbackCommunity.dataset.publicClubView;
+    fallbackCommunity.textContent = 'Ver comunidad';
+    fallbackCommunity.onclick = () => location.assign('./comunidad.html#descubrir');
+  }
   const destinations = [
     { label: 'Calendario', icon: '▦', section: 'calendario' },
     { label: 'Juegos', icon: '☆', section: 'juego' }
