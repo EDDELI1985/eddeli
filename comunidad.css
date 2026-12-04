@@ -94,3 +94,35 @@ button:disabled { opacity: .65; cursor: wait; }
 #hidden-reports { margin-top: 1rem; }
 #join { margin: 0 0 .45rem; }
 #more { margin-top: 1rem; }
+
+:root {
+  --accent:#971741;
+  --line:#e6bac4;
+  --light:#fff8f4;
+  color:#591831;
+  background:#fff3f1;
+}
+body { background:linear-gradient(150deg,#fff8f4,#fce6e9 65%,#fff5ee); min-height:100vh; }
+.top { background:#fff3f0; border-bottom:1px solid #d5a467; }
+.brand { color:#591831; }
+.brand span { background:#10192d; }
+.booking { color:white; background:#a41144; }
+.hero { padding-top:clamp(.65rem,3vw,1.8rem); }
+.hero h1::after { content:""; display:block; width:4.5rem; height:2px; margin:.65rem 0; background:#bc8947; }
+#return-to-club { margin:.6rem 0 0; }
+#return-to-club a { border-color:#dfb5c2; }
+.member-card,.post { background:#fff9f5; box-shadow:0 4px 14px #721f3b14; }
+.member-card { border-radius:18px; }
+.profile-cover { background:linear-gradient(145deg,#ffe4e9,#e7aab9 70%,#dfb680); }
+.profile-avatar { border-color:#fff8f4; box-shadow:0 3px 8px #721f3b30; }
+.member-info h2,.profile-counts { color:#661631; }
+.profile-tabs { background:#fff2f3; }
+.post-interactions button,.post-interactions summary { min-height:44px; }
+.post-interactions button,.post-interactions summary,.profile-publish summary { cursor:pointer; }
+.profile-publish { align-self:flex-start; }
+.profile-publish > div { display:flex; flex-wrap:wrap; gap:.3rem; padding:.45rem 0 0; }
+.profile-publish summary::-webkit-details-marker { display:none; }
+.profile-publish summary::after { content:"⌄"; margin-inline-start:.35rem; }
+
+.post-byline { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.4rem; }
+.post-byline button { border-color:#dfb5c2; background:#fff3f4; }

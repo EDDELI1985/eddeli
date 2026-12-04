@@ -274,5 +274,5 @@ window.ELIClubBooking = (function createBookingTemplate() {
     });
     return host;
   }
-  return {mount,amounts,validDate,hours:[...hours],categoryCount:catalog.length,serviceCount:catalog.reduce((n,c)=>n+c[2].length,0)};
+  return {mount,coverImage:artwork.hero,amounts,validDate,hours:[...hours],categoryCount:catalog.length,serviceCount:catalog.reduce((n,c)=>n+c[2].length,0)};
 })();

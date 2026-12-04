@@ -250,12 +250,23 @@
     const actions = el('div');
     actions.className = 'account-actions';
     if (person.id === account?.id) {
-      const controls = [['Publicar', '#publicar'], ['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]];
-      for (const [label, href] of controls) {
+      const publish = el('details');
+      publish.className = 'profile-publish';
+      const choices = el('div');
+      for (const [label, media] of [['Foto', 'foto'], ['Video', 'video']]) {
+        const choice = link(label, '#publicar/' + media);
+        choice.className = 'button secondary';
+        choices.append(choice);
+      }
+      const publishLabel = el('summary', 'Publicar');
+      publishLabel.className = 'button';
+      publish.append(publishLabel, choices);
+      for (const [label, href] of [['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]]) {
         const shortcut = link(label, href);
-        shortcut.className = href === '#publicar' ? 'button' : 'button secondary';
+        shortcut.className = 'button secondary';
         actions.append(shortcut);
       }
+      actions.insertBefore(publish, actions.lastElementChild);
     } else {
       actions.append(followButton(person));
       if (profile) actions.append(reportForm('perfil', person.id));
@@ -433,7 +444,7 @@
       };
       panel.append(form);
     } else {
-      panel.append(link('Entra para comentar', '#perfil'));
+      panel.append(link('Regístrate o inicia sesión para comentar', '#perfil'));
     }
     details.append(summary, panel);
     details.addEventListener('toggle', () => {
@@ -505,7 +516,11 @@
   function postCard(post, person, report, counts) {
     const card = el('article');
     card.className = 'post';
-    card.append(identity(person));
+    const byline = el('div');
+    byline.className = 'post-byline';
+    byline.append(identity(person));
+    if (!report && person.id !== account?.id) byline.append(followButton(person));
+    card.append(byline);
     if (post.media_type === 'video') {
       card.append(videoPlayer(post));
     } else {
@@ -749,7 +764,6 @@
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
-    get('return-to-club').hidden = !['perfil', 'persona', 'editar-perfil', 'crear-perfil', 'recuperar-perfil'].includes(page);
     const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
     get('publish-link').hidden = ownProfile || page === 'publicar';
     clearImages();
@@ -937,7 +951,7 @@
     get('signup-names').hidden = !value;
     get('account-submit').textContent = value ? 'Crear perfil' : 'Entrar';
     get('recovery-link').hidden = value;
-    get('switch-account').textContent = value ? 'Ya tengo cuenta' : 'Crear un perfil';
+    get('switch-account').textContent = value ? 'Ya tengo cuenta' : 'Registrarme';
     get('switch-account').setAttribute('href', value ? '#perfil' : '#crear-perfil');
     fields.given_name.required = value;
     fields.family_name.required = value;

@@ -1,0 +1,59 @@
+#club-eli .fan-shell {
+  background: linear-gradient(147deg,#fff8f4 12%,#fce4e8 61%,#fff5ee);
+  border-color: #dfabac;
+  color: #591831;
+}
+#club-eli .fan-shell .fan-brand { display:flex; align-items:center; justify-content:center; gap:.65rem; color:#591831; font:700 1.2rem Georgia,serif; }
+#club-eli .fan-shell .fan-brand img { border-radius:9px; }
+#club-eli #club-eli-title { color:#591831; }
+#club-eli-title::after { content:""; display:block; width:4.5rem; height:2px; margin:.75rem auto .3rem; background:#bc8947; }
+#club-eli #fan-member { padding:clamp(.65rem,2.4vw,1.3rem); background:#fff8f5; border-color:#eccbd0; }
+#club-eli .fan-shell .fan-salon-cover { display:block; width:100%; height:auto; max-height:23rem; object-fit:cover; object-position:center 42%; border-radius:15px; }
+#club-eli .fan-shell .fan-lead-actions { display:grid; gap:.4rem; }
+#club-eli .fan-shell .fan-lead-actions button { min-height:46px; margin:0; border-radius:12px; color:#77133c; background:#fff6f4; border-color:#e0adb7; font-weight:700; }
+#club-eli .fan-shell .fan-lead-actions .fan-primary-action { color:white; background:linear-gradient(120deg,#c41853,#950936); border-color:#950936; }
+#club-eli .fan-shell .fan-lead-actions .fan-card-action { color:#840b3c; border-color:#9c1b4e; }
+#club-eli .fan-shell .fan-lead-actions button:hover { box-shadow:0 0 0 2px #c46f8d; }
+#club-eli .fan-shell .fan-dashboard > button { justify-self:center; }
+#club-eli .fan-shell .fan-dashboard nav button { background:#fff4f3; color:#701937; border-color:#e7c2c8; }
+#club-eli .fan-shell .fan-detailed-card,#club-eli .fan-shell .fan-card-preview {
+  padding:clamp(1rem,4vw,1.7rem);
+  border:1px solid #d5a467;
+  border-radius:18px;
+  color:#641131;
+  background:linear-gradient(146deg,#fff1f2 4%,#eeb3bf 68%,#f9d1da);
+  box-shadow:0 4px 14px #721f3b25;
+}
+#club-eli .fan-shell .fan-detailed-card { gap:.45rem; }
+#club-eli .fan-shell .fan-card-preview { margin:.85rem 0; font:700 1.45rem Georgia,serif; }
+#club-eli .fan-shell .fan-card-brand { color:#731d3b; }
+#club-eli .fan-shell .fan-card-name { font:700 clamp(1.35rem,5vw,2rem) Georgia,serif; }
+#club-eli .fan-shell .fan-card-member-number { margin:0; }
+#club-eli .fan-shell .fan-card-flower { color:#a66b43; }
+#club-eli .fan-shell .fan-stamp-progress { text-align:center; }
+#club-eli .fan-shell .fan-stamp-progress #fan-stamps { max-width:24rem; margin:.7rem auto; }
+#club-eli .fan-shell .fan-stamp-progress #fan-stamps li { padding:0; background:none; }
+#club-eli .fan-shell .fan-stamp-progress #fan-stamps .fan-stamp-button { color:#701937; background:none; border-color:transparent; }
+#club-eli .fan-shell .fan-stamp-progress #fan-stamps .fan-stamp-button[aria-pressed="true"] { border-color:#d6a168; background:#fff0f2; }
+#club-eli .fan-shell .fan-stamp-progress .fan-stamp-medal { border-radius:50%; border-color:#c77d93; color:#9c4161; box-shadow:none; }
+#club-eli .fan-shell .fan-stamp-progress .fan-earned .fan-stamp-medal { background:#ac1248; border-color:#ac1248; color:white; }
+#club-eli .fan-shell .fan-stamp-progress progress { display:block; width:min(100%,24rem); accent-color:#ac1248; margin:.45rem auto; }
+#club-eli .fan-shell .fan-next-benefit { font-weight:750; color:#731137; background:#f9dce4; border-radius:12px; padding:.7rem; }
+#club-eli .fan-shell .fan-stamp-instructions { text-align:center; }
+#club-eli .fan-shell .fan-public-stamps {
+  grid-template-columns:repeat(3,minmax(0,3.8rem));
+  gap:.5rem;
+  margin:.85rem 0;
+}
+#club-eli .fan-shell .fan-overview-stamps li {
+  border-color:#c77d93;
+  background:#fff6f4;
+  color:#821e46;
+}
+#club-eli .fan-shell .fan-overview-stamps .fan-earned { color:white; background:#ac1248; border-color:#ac1248; }
+@media (max-width: 600px) {
+  #club-eli .fan-shell .fan-salon-cover { max-height:12.5rem; }
+  #club-eli .fan-shell .fan-lead-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #club-eli .fan-shell .fan-lead-actions :is(.fan-primary-action,.fan-card-action) { grid-column:1 / -1; }
+  #club-eli .fan-shell .fan-dashboard nav button { min-height:3.4rem; }
+}
