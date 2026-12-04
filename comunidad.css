@@ -88,7 +88,6 @@ button:disabled { opacity: .65; cursor: wait; }
 .profile-tabs a { display: inline-flex; align-items: center; padding: .35rem .7rem; min-height: 44px; border-radius: .55rem; text-decoration: none; font-weight: 650; }
 .profile-tabs a[aria-current], .profile-tabs a:hover { background: #f3dfeb; color: #5a2542; }
 .profile-timeline { grid-template-columns: minmax(0, 620px); }
-.profile-timeline .post img:not(.avatar) { aspect-ratio: 4 / 3; }
 .profile-person { display: flex; justify-content: space-between; gap: .6rem; padding: .7rem; background: white; border: 1px solid var(--line); border-radius: .7rem; }
 .post-video { margin: .55rem 0; }
 .post-video-stage { position: relative; overflow: hidden; border-radius: .75rem; background: #291526; }
@@ -195,7 +194,7 @@ main, .top-inner { width:min(660px,100% - 24px); }
 .post { border-radius:16px; }
 .post-byline { padding-bottom:.4rem; }
 .post-byline .identity a { text-decoration:none; }
-.post img.post-media { aspect-ratio:auto; max-height:72vh; object-fit:contain; }
+.post img.post-media { height: auto; aspect-ratio: auto; }
 .post-controls { margin-top:.4rem; }
 .people-search { display:flex; align-items:center; gap:.4rem; margin:.6rem 0; }
 .people-search label { margin:0; flex:1; min-width:0; }
