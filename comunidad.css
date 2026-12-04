@@ -126,3 +126,28 @@ body { background:linear-gradient(150deg,#fff8f4,#fce6e9 65%,#fff5ee); min-heigh
 
 .post-byline { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.4rem; }
 .post-byline button { border-color:#dfb5c2; background:#fff3f4; }
+
+.post-interactions .post-action-icon-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:.35rem;
+  min-width:44px;
+  min-height:44px;
+  padding:.55rem .65rem;
+}
+.post-interactions summary.post-action-icon-button::-webkit-details-marker { display:none; }
+.post-action-icon {
+  width:1.35rem;
+  height:1.35rem;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.post-interactions [aria-pressed="true"] .post-action-icon {
+  color:#b8144d;
+  fill:currentColor;
+}
+.post-action-count { font-size:.8rem; }
