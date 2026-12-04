@@ -29,7 +29,7 @@
   const pictures = client.storage.from('club-community');
   const videos = client.storage.from('club-community-videos');
   const profileFields = 'id,display_name,bio,avatar_path,cover_path';
-  const postFields = 'id,author_id,image_path,video_path,caption,description,visibility,moderated_at,media_type';
+  const postFields = 'id,author_id,image_path,video_path,caption,description,visibility,moderated_at,media_type,is_story';
   const profileTabs = { publicaciones: 'Publicaciones', fotos: 'Fotos', videos: 'Videos', seguidores: 'Seguidores', seguidos: 'Seguidos' };
   const connectionTabs = new Set(['seguidores', 'seguidos']);
   const videoExtensions = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
@@ -108,12 +108,15 @@
 
   function route() {
     const hash = location.hash.slice(1);
-    const [main, section] = hash.split('/');
+    const [main, section, format] = hash.split('/');
     const tab = Object.hasOwn(profileTabs, section) ? section : 'publicaciones';
     const match = /^(persona|publicacion)-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
     if (match) return { page: match[1].toLowerCase(), id: match[2].toLowerCase(), tab };
     if (main === 'perfil') return { page: 'perfil', id: account?.id, tab };
-    if (main === 'publicar') return { page: 'publicar', media: { foto: 'photo', video: 'video' }[section] || null };
+    if (main === 'publicar') {
+      const story = section === 'historia';
+      return { page: 'publicar', story, media: { foto: 'photo', video: 'video' }[story ? format : section] || null };
+    }
     return { page: pageNames.includes(hash) ? hash : 'descubrir' };
   }
 
@@ -253,7 +256,7 @@
       const publish = el('details');
       publish.className = 'profile-publish';
       const choices = el('div');
-      for (const [label, media] of [['Foto', 'foto'], ['Video', 'video']]) {
+      for (const [label, media] of [['Foto', 'foto'], ['Video', 'video'], ['Historia', 'historia']]) {
         const choice = link(label, '#publicar/' + media);
         choice.className = 'button secondary';
         choices.append(choice);
@@ -271,13 +274,15 @@
       actions.append(followButton(person));
       if (profile) actions.append(reportForm('perfil', person.id));
     }
-    info.append(avatar, el('h2', person.display_name));
+    const meta = el('div');
+    meta.className = 'profile-meta';
+    meta.append(el('h2', person.display_name), counts);
     if (person.bio) {
       const bio = el('p', person.bio);
       bio.className = 'profile-bio';
-      info.append(bio);
+      meta.append(bio);
     }
-    info.append(counts, actions);
+    info.append(avatar, meta, actions);
     const tabs = el('nav');
     tabs.className = 'profile-tabs';
     tabs.setAttribute('aria-label', 'Contenido del perfil');
@@ -299,7 +304,7 @@
         personalAvatar.alt = 'Foto privada de mi tarjeta';
         personalAvatar.src = saved.source;
         avatar.replaceWith(personalAvatar);
-        info.insertBefore(el('p', 'Solo tú ves la foto de tu tarjeta aquí.'), counts);
+        meta.append(el('p', 'Solo tú ves la foto de tu tarjeta aquí.'));
       }
     }
   }
@@ -573,10 +578,10 @@
       card.append(videoPlayer(post));
     } else {
       const holder = el('p', 'Cargando foto…');
+      holder.className = 'post-media';
       card.append(holder);
       void image(post.image_path, post.description || 'Foto de ' + person.display_name, holder);
     }
-    if (post.caption) card.append(el('p', post.caption));
 
     const buttons = el('div');
     buttons.className = 'post-controls';
@@ -612,12 +617,12 @@
       }));
       buttons.append(ownerOptions);
       if (post.moderated_at) buttons.append(el('p', 'Oculta por moderación.'));
-    } else {
-      buttons.append(followButton(person));
-      if (profile) buttons.append(reportForm('publicacion', post.id));
+    } else if (profile) {
+      buttons.append(reportForm('publicacion', post.id));
     }
     if (!report && !post.moderated_at) card.append(postInteractions(post, counts));
-    card.append(buttons);
+    if (post.caption) card.append(el('p', post.caption));
+    if (buttons.childElementCount) card.append(buttons);
     return card;
   }
 
@@ -632,6 +637,7 @@
       profiles().select(profileFields).eq('id', post.author_id).single(), postCounts([post.id])
     ]);
     if (version !== pageVersion) return;
+    if (post.is_story) get('feed-title').textContent = 'Historia';
     get('gallery').classList.add('profile-timeline');
     get('gallery').append(postCard(post, result(author), null, counts.get(post.id)));
   }
@@ -671,7 +677,7 @@
     const gallery = get('gallery');
     const more = get('more');
     const empty = get('empty');
-    let query = posts().select(postFields).order('created_at', { ascending: false }).order('id', { ascending: false });
+    let query = posts().select(postFields).eq('is_story', false).order('created_at', { ascending: false }).order('id', { ascending: false });
     if (page === 'persona' || page === 'perfil') {
       query = query.eq('author_id', id);
       if (id !== account?.id) query = query.is('moderated_at', null);
@@ -695,7 +701,17 @@
       return;
     }
     const visible = items.slice(0, pageSize);
-    if (visible.length) {
+    if (visible.length && id && tab === 'fotos') {
+      for (const post of visible) {
+        const tile = link('', '#publicacion-' + post.id);
+        tile.className = 'photo-tile';
+        tile.setAttribute('aria-label', post.description || 'Abrir foto de la publicación');
+        const placeholder = el('span', 'Foto');
+        tile.append(placeholder);
+        gallery.append(tile);
+        void image(post.image_path, '', placeholder);
+      }
+    } else if (visible.length) {
       const [authorResponse, counts] = await Promise.all([
         profiles().select(profileFields).in('id', [...new Set(visible.map(item => item.author_id))]),
         postCounts(visible.map(item => item.id))
@@ -712,11 +728,39 @@
     more.hidden = items.length <= pageSize;
   }
 
+  async function loadStories(version) {
+    const target = get('stories');
+    try {
+      const stories = result(await posts().select('id,author_id').eq('is_story', true)
+        .is('moderated_at', null).order('created_at', { ascending: false }).limit(24));
+      if (version !== pageVersion || !stories.length) return;
+      const people = result(await profiles().select(profileFields).in('id', [...new Set(stories.map(story => story.author_id))]));
+      if (version !== pageVersion) return;
+      const byId = new Map(people.map(person => [person.id, person]));
+      for (const story of stories) {
+        const person = byId.get(story.author_id);
+        if (!person) continue;
+        const item = link('', '#publicacion-' + story.id);
+        const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
+        avatar.className = 'avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        item.append(avatar, el('span', person.display_name));
+        target.append(item);
+        if (person.avatar_path) void image(person.avatar_path, '', avatar);
+      }
+    } catch (error) {
+      if (version === pageVersion) target.textContent = 'No se pudieron cargar las historias.';
+    }
+  }
+
   function peopleSearch(target, version) {
     const form = el('form');
-    const label = el('label', 'Buscar personas');
+    form.className = 'people-search';
+    const label = el('label');
     const input = el('input');
     input.type = 'search';
+    input.placeholder = 'Buscar personas';
+    input.setAttribute('aria-label', 'Buscar personas');
     input.maxLength = 50;
     input.minLength = 2;
     input.required = true;
@@ -812,6 +856,8 @@
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
+    get('story-strip').hidden = page !== 'descubrir';
+    get('stories').replaceChildren();
     const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
     get('publish-link').hidden = ownProfile || page === 'publicar';
     clearImages();
@@ -876,6 +922,12 @@
       }
       if (page === 'publicar') {
         if (!state.media) {
+          const base = state.story ? '#publicar/historia/' : '#publicar/';
+          get('publication-title').textContent = state.story ? 'Nueva historia' : 'Nueva publicación';
+          get('story-expiration').hidden = !state.story;
+          get('publish-photo').href = base + 'foto';
+          get('publish-video').href = base + 'video';
+          get('publish-story').hidden = state.story;
           show('publication-options');
           return;
         }
@@ -883,7 +935,9 @@
         const field = get('post-form').elements.image;
         field.value = '';
         field.accept = isVideo ? 'video/mp4,video/webm,.mp4,.webm' : 'image/jpeg,image/png,image/webp';
-        get('composer-title').textContent = isVideo ? 'Nuevo video' : 'Nueva foto';
+        get('composer-title').textContent = state.story ? 'Nueva historia' : isVideo ? 'Nuevo video' : 'Nueva foto';
+        get('story-composer-note').hidden = !state.story;
+        get('composer-back').href = state.story ? '#publicar/historia' : '#publicar';
         get('post-file-label').textContent = isVideo ? 'Video' : 'Foto';
         get('video-limit').hidden = !isVideo;
         show('composer');
@@ -908,8 +962,9 @@
       const isProfile = page === 'persona' || page === 'perfil';
       get('feed-title').classList.toggle('profile-feed-title', isProfile);
       get('gallery').classList.toggle('profile-timeline', isProfile && ['publicaciones', 'seguidores', 'seguidos'].includes(state.tab));
+      get('gallery').classList.toggle('profile-photos', isProfile && state.tab === 'fotos');
       get('more').textContent = isProfile && connectionTabs.has(state.tab) ? 'Ver más personas' : 'Ver más publicaciones';
-      get('feed-title').textContent = isProfile ? profileTabs[state.tab] : page === 'siguiendo' ? 'Siguiendo' : 'Descubrir';
+      get('feed-title').textContent = isProfile ? profileTabs[state.tab] : page === 'siguiendo' ? 'Siguiendo' : 'Publicaciones';
       if (page === 'publicacion') {
         get('feed-title').textContent = 'Publicación';
         await openPost(id, version);
@@ -925,7 +980,10 @@
         await memberHeader(person, state, get('member'), version);
       }
       if (version !== pageVersion) return;
-      if (page === 'descubrir') peopleSearch(get('member'), version);
+      if (page === 'descubrir') {
+        peopleSearch(get('member'), version);
+        void loadStories(version);
+      }
       await loadFeed(state, version);
     } catch (error) {
       if (version === pageVersion) notify(failure(error));
@@ -1211,7 +1269,8 @@
     event.preventDefault();
     const form = event.currentTarget;
     const fields = form.elements;
-    const isVideo = route().media === 'video';
+    const { media: format, story } = route();
+    const isVideo = format === 'video';
     void perform(event.submitter, async () => {
       const user = account.id;
       const file = fields.image.files[0];
@@ -1237,16 +1296,16 @@
       try {
         result(await posts().insert({
           id, image_path: prefix + '.jpg', video_path: isVideo ? path : null, caption: fields.caption.value.trim(),
-          description: fields.description.value.trim(), visibility: fields.visibility.value
+          description: fields.description.value.trim(), visibility: fields.visibility.value, is_story: story === true
         }));
       } catch (error) {
         await bucket.remove([path]);
         throw error;
       }
       form.reset();
-      history.replaceState(null, '', isVideo ? '#perfil/videos' : '#perfil');
+      history.replaceState(null, '', story ? '#descubrir' : isVideo ? '#perfil/videos' : '#perfil');
       await render();
-      notify(isVideo ? 'Video publicado.' : 'Foto publicada.');
+      notify(story ? 'Historia publicada durante 24 horas.' : isVideo ? 'Video publicado.' : 'Foto publicada.');
     });
   };
 
