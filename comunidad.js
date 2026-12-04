@@ -29,15 +29,15 @@
   const pictures = client.storage.from('club-community');
   const videos = client.storage.from('club-community-videos');
   const profileFields = 'id,display_name,bio,avatar_path,cover_path';
-  const postFields = 'id,author_id,image_path,video_path,caption,description,visibility,moderated_at,media_type,is_story';
-  const profileTabs = { publicaciones: 'Publicaciones', fotos: 'Fotos', videos: 'Videos', seguidores: 'Seguidores', seguidos: 'Seguidos' };
+  const postFields = 'id,author_id,image_path,video_path,caption,description,visibility,moderated_at,media_type,is_story,created_at';
+  const profileTabs = { publicaciones: 'Publicaciones', fotos: 'Fotos', videos: 'Videos', historias: 'Historias', seguidores: 'Seguidores', seguidos: 'Seguidos' };
   const connectionTabs = new Set(['seguidores', 'seguidos']);
   const videoExtensions = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
   const videoLimitMB = 50;
   const videoLimitSeconds = 15;
   const bytesPerMB = 1024 * 1024;
   const pageSize = 12;
-  const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
+  const storyVisibilityMs = 24 * 60 * 60 * 1000;
   const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
   const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery'];
   const urls = new Set();
@@ -60,6 +60,7 @@
   let connecting;
   let sessionFailed = false;
   let accessMode;
+  let editingPost;
   const following = new Set();
 
   function result(response) {
@@ -121,7 +122,7 @@
     const hash = location.hash.slice(1);
     const [main, section, format] = hash.split('/');
     const tab = Object.hasOwn(profileTabs, section) ? section : 'publicaciones';
-    const match = /^(persona|publicacion)-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
+    const match = /^(persona|publicacion|editar-publicacion)-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
     if (match) return { page: match[1].toLowerCase(), id: match[2].toLowerCase(), tab };
     if (main === 'perfil') return { page: 'perfil', id: account?.id, tab };
     if (main === 'publicar') {
@@ -305,7 +306,7 @@
     tabs.className = 'profile-tabs';
     tabs.setAttribute('aria-label', 'Contenido del perfil');
     for (const [key, label] of Object.entries(profileTabs)) {
-      if (connectionTabs.has(key)) continue;
+      if (connectionTabs.has(key) || key === 'historias' && person.id !== account?.id) continue;
       const tab = link(label, key === 'publicaciones' ? base : base + '/' + key);
       if (key === state.tab) tab.setAttribute('aria-current', 'page');
       tabs.append(tab);
@@ -684,26 +685,27 @@
         notify('Reporte revisado.');
       }));
     } else if (post.author_id === account?.id) {
-      const select = el('select');
-      select.setAttribute('aria-label', 'Quién puede ver esta publicación');
-      for (const [value, name] of Object.entries(viewers)) select.add(new Option(name, value));
-      select.value = post.visibility;
-      const ownerOptions = el('details');
-      ownerOptions.append(el('summary', 'Opciones'));
-      ownerOptions.append(select, action('Guardar visibilidad', async () => {
-        result(await posts().update({ visibility: select.value }).eq('id', post.id).select('id').single());
+      const { name, article, tab } = postKind(post);
+      const ownerSession = sessionVersion;
+      const edit = link('Editar ' + name, '#editar-publicacion-' + post.id);
+      edit.className = 'button secondary';
+      buttons.append(edit, action('Eliminar ' + name, async () => {
+        if (ownerSession !== sessionVersion || !window.confirm(`¿Eliminar ${article} ${name}?`)) return;
+        const deleted = result(await posts().delete().eq('id', post.id).eq('author_id', account.id)
+          .select('image_path,video_path').single());
+        if (ownerSession !== sessionVersion) return;
+        const removed = await removePostMedia(deleted);
+        if (ownerSession !== sessionVersion) return;
+        if (route().page === 'publicacion' && route().id === post.id) {
+          history.replaceState(null, '', '#perfil/' + tab);
+        }
         await render();
-        notify('Visibilidad actualizada.');
-      }), action('Eliminar publicación', async () => {
-        if (!window.confirm('¿Eliminar esta publicación?')) return;
-        result(await posts().delete().eq('id', post.id).select('id').single());
-        if (post.video_path) await videos.remove([post.video_path]);
-        else await pictures.remove([post.image_path]);
-        await render();
-        notify('Publicación eliminada.');
+        notify(removed ? `Se eliminó ${article} ${name}.` : `Se eliminó ${article} ${name} del Club, pero no se pudo borrar el archivo.`);
       }));
-      buttons.append(ownerOptions);
       if (post.moderated_at) buttons.append(el('p', 'Oculta por moderación.'));
+      if (post.is_story && Date.parse(post.created_at) <= Date.now() - storyVisibilityMs) {
+        buttons.append(el('p', 'Historia vencida. Solo tú puedes verla.'));
+      }
     } else if (profile) {
       buttons.append(reportForm('publicacion', post.id));
     }
@@ -713,10 +715,26 @@
     return card;
   }
 
+  function postKind(post) {
+    if (post.is_story) return { name: 'historia', article: 'la', tab: 'historias' };
+    if (post.media_type === 'video') return { name: 'video', article: 'el', tab: 'videos' };
+    return { name: 'foto', article: 'la', tab: 'fotos' };
+  }
+
+  async function removePostMedia(post) {
+    try {
+      result(await (post.video_path ? videos : pictures).remove([post.video_path || post.image_path]));
+      return true;
+    } catch (error) {
+      console.warn('No se pudo borrar el archivo de la Comunidad.', error);
+      return false;
+    }
+  }
+
   async function openPost(id, version) {
-    const post = result(await posts().select(postFields).eq('id', id).is('moderated_at', null).maybeSingle());
+    const post = result(await posts().select(postFields).eq('id', id).maybeSingle());
     if (version !== pageVersion) return;
-    if (!post) {
+    if (!post || post.moderated_at && post.author_id !== account?.id) {
       notify('Esta publicación no está disponible para tu cuenta.');
       return;
     }
@@ -764,7 +782,8 @@
     const gallery = get('gallery');
     const more = get('more');
     const empty = get('empty');
-    let query = posts().select(postFields).eq('is_story', false).order('created_at', { ascending: false }).order('id', { ascending: false });
+    const ownStories = tab === 'historias' && id && id === account?.id;
+    let query = posts().select(postFields).eq('is_story', Boolean(ownStories)).order('created_at', { ascending: false }).order('id', { ascending: false });
     if (page === 'persona' || page === 'perfil') {
       query = query.eq('author_id', id);
       if (id !== account?.id) query = query.is('moderated_at', null);
@@ -788,7 +807,7 @@
       return;
     }
     const visible = items.slice(0, pageSize);
-    if (visible.length && id && tab === 'fotos') {
+    if (visible.length && id && id !== account?.id && tab === 'fotos') {
       for (const post of visible) {
         const tile = link('', '#publicacion-' + post.id);
         tile.className = 'photo-tile';
@@ -819,7 +838,7 @@
     const target = get('stories');
     try {
       const stories = result(await posts().select('id,author_id').eq('is_story', true)
-        .is('moderated_at', null).order('created_at', { ascending: false }).limit(24));
+        .gt('created_at', new Date(Date.now() - storyVisibilityMs).toISOString()).is('moderated_at', null).order('created_at', { ascending: false }).limit(24));
       if (version !== pageVersion || !stories.length) return;
       const people = result(await profiles().select(profileFields).in('id', [...new Set(stories.map(story => story.author_id))]));
       if (version !== pageVersion) return;
@@ -938,11 +957,35 @@
     }
   }
 
+  function configureComposer(state, post) {
+    const isVideo = (post?.media_type || state.media) === 'video';
+    const story = post?.is_story ?? state.story;
+    const fileLabel = isVideo ? 'video' : 'foto';
+    const fields = postForm.elements;
+    postForm.reset();
+    resetVideoTrim();
+    get('post-upload-status').textContent = '';
+    fields.image.required = !post;
+    fields.image.accept = isVideo ? 'video/mp4,video/webm,.mp4,.webm' : 'image/jpeg,image/png,image/webp';
+    fields.caption.value = post?.caption || '';
+    fields.description.value = post?.description || '';
+    fields.visibility.value = post?.visibility || 'public';
+    if (isVideo) describeSelectedVideo();
+    get('composer-title').textContent = post ? 'Editar ' + postKind(post).name : story ? 'Nueva historia' : isVideo ? 'Nuevo video' : 'Nueva foto';
+    get('story-composer-note').hidden = !story || Boolean(post);
+    get('composer-back').href = post ? '#perfil/' + postKind(post).tab : story ? '#publicar/historia' : '#publicar';
+    get('post-file-label').textContent = post ? `Reemplazar ${fileLabel} (opcional)` : isVideo ? 'Video' : 'Foto';
+    get('video-limit').hidden = !isVideo;
+    get('post-submit').textContent = post ? 'Guardar cambios' : 'Publicar';
+    show('composer');
+  }
+
   async function render() {
     if (!connected && !sessionFailed && location.hash !== '#normas') return;
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
+    editingPost = null;
     if (page !== 'cambiar-cuenta' && accessMode === 'switch') {
       get('account-form').reset();
       hideAccountPassword();
@@ -979,7 +1022,7 @@
         show('recovery');
         return;
       }
-      if (sessionFailed && ['perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+      if (sessionFailed && ['perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'editar-publicacion', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         show('session-retry');
         return;
       }
@@ -988,7 +1031,7 @@
         show('access');
         return;
       }
-      if (!account && ['perfil', 'crear-perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+      if (!account && ['perfil', 'crear-perfil', 'editar-perfil', 'editar-publicacion', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         configureAccess(page === 'crear-perfil' ? 'signup' : 'login');
         show('access');
         if (page === 'perfil') void showCardPhoto(get('card-photo-access'), version);
@@ -1030,21 +1073,19 @@
           show('publication-options');
           return;
         }
-        const isVideo = state.media === 'video';
-        const field = get('post-form').elements.image;
-        if (get('post-upload-progress').hidden) {
-          field.value = '';
-          resetVideoTrim();
-          get('post-upload-status').textContent = '';
+        configureComposer(state);
+        return;
+      }
+      if (page === 'editar-publicacion') {
+        show(null);
+        const post = result(await posts().select(postFields).eq('id', id).eq('author_id', account.id).maybeSingle());
+        if (version !== pageVersion) return;
+        if (!post) {
+          notify('Este contenido no está disponible para editar.');
+          return;
         }
-        field.accept = isVideo ? 'video/mp4,video/webm,.mp4,.webm' : 'image/jpeg,image/png,image/webp';
-        if (isVideo) describeSelectedVideo(field.files[0]);
-        get('composer-title').textContent = state.story ? 'Nueva historia' : isVideo ? 'Nuevo video' : 'Nueva foto';
-        get('story-composer-note').hidden = !state.story;
-        get('composer-back').href = state.story ? '#publicar/historia' : '#publicar';
-        get('post-file-label').textContent = isVideo ? 'Video' : 'Foto';
-        get('video-limit').hidden = !isVideo;
-        show('composer');
+        editingPost = post;
+        configureComposer(state, post);
         return;
       }
       if (page === 'moderacion') {
@@ -1065,8 +1106,8 @@
       pageOffset = 0;
       const isProfile = page === 'persona' || page === 'perfil';
       get('feed-title').classList.toggle('profile-feed-title', isProfile);
-      get('gallery').classList.toggle('profile-timeline', isProfile && ['publicaciones', 'seguidores', 'seguidos'].includes(state.tab));
-      get('gallery').classList.toggle('profile-photos', isProfile && state.tab === 'fotos');
+      get('gallery').classList.toggle('profile-timeline', isProfile && (['publicaciones', 'historias', 'seguidores', 'seguidos'].includes(state.tab) || ownProfile && state.tab === 'fotos'));
+      get('gallery').classList.toggle('profile-photos', isProfile && !ownProfile && state.tab === 'fotos');
       get('more').textContent = isProfile && connectionTabs.has(state.tab) ? 'Ver más personas' : 'Ver más publicaciones';
       get('feed-title').textContent = isProfile ? profileTabs[state.tab] : page === 'siguiendo' ? 'Siguiendo' : 'Publicaciones';
       if (page === 'publicacion') {
@@ -1541,7 +1582,7 @@
   }
 
   postForm.elements.image.onchange = event => {
-    if (route().media === 'video') {
+    if ((editingPost?.media_type || route().media) === 'video') {
       const file = event.currentTarget.files[0];
       describeSelectedVideo(file);
       resetVideoTrim(file);
@@ -1552,8 +1593,12 @@
     event.preventDefault();
     const form = event.currentTarget;
     const fields = form.elements;
-    const { media: format, story } = route();
-    const isVideo = format === 'video';
+    const post = editingPost;
+    const state = route();
+    const story = post?.is_story ?? state.story;
+    const isVideo = (post?.media_type || state.media) === 'video';
+    const version = pageVersion;
+    const session = sessionVersion;
     const progress = get('post-upload-progress');
     const status = get('post-upload-status');
     void perform(event.submitter, async () => {
@@ -1563,6 +1608,15 @@
       const description = fields.description.value.trim();
       const visibility = fields.visibility.value;
       const trimming = isVideo && !trimPanel.hidden;
+      const details = { caption, description, visibility };
+      if (post && !file) {
+        result(await posts().update(details).eq('id', post.id).eq('author_id', user).select('id').single());
+        if (version !== pageVersion || session !== sessionVersion) return;
+        history.replaceState(null, '', '#perfil/' + postKind(post).tab);
+        await render();
+        notify('Cambios guardados.');
+        return;
+      }
       status.textContent = '';
       let mime = 'image/jpeg';
       let extension = 'jpg';
@@ -1582,9 +1636,10 @@
       } else {
         media = await preparePicture(file, 1024);
       }
-      const id = crypto.randomUUID();
+      if (version !== pageVersion || session !== sessionVersion) return;
+      const id = post?.id || crypto.randomUUID();
       const prefix = user + '/post-' + id;
-      const path = prefix + '.' + extension;
+      const path = prefix + (post ? '-v-' + crypto.randomUUID() : '') + '.' + extension;
       const bucket = isVideo ? videos : pictures;
       fields.image.disabled = true;
       trimButton.disabled = true;
@@ -1638,6 +1693,7 @@
             return;
           }
         }
+        if (version !== pageVersion || session !== sessionVersion) return;
         status.textContent = isVideo ? 'Subiendo tu video…' : 'Subiendo tu foto…';
         try {
           result(await bucket.upload(path, media, { contentType: mime }));
@@ -1646,28 +1702,40 @@
           status.textContent = videoUploadError(error);
           return;
         }
-        status.textContent = 'Guardando tu publicación…';
-        try {
-          result(await posts().insert({
-            id, image_path: prefix + '.jpg', video_path: isVideo ? path : null,
-            caption, description, visibility, is_story: story === true
-          }));
-        } catch (error) {
-          await bucket.remove([path]).catch(() => {});
-          status.textContent = 'No se pudo guardar la publicación. Pulsa Publicar para reintentar.';
+        if (version !== pageVersion || session !== sessionVersion) {
+          if (session === sessionVersion) await bucket.remove([path]).catch(() => {});
           return;
         }
+        status.textContent = 'Guardando tu publicación…';
+        const mediaFields = isVideo ? { video_path: path } : { image_path: path };
+        // Match the preceding path so two replacements cannot both overwrite it.
+        const column = isVideo ? 'video_path' : 'image_path';
+        const response = post
+          ? await posts().update({ ...details, ...mediaFields }).eq('id', id).eq('author_id', user)
+            .eq(column, post[column]).select('id').single()
+          : await posts().insert({
+            id, image_path: prefix + '.jpg', video_path: null, ...mediaFields, ...details, is_story: story === true
+          });
+        if (response.error) {
+          // Without a response from the server, keep the upload in case the write committed.
+          if (response.status >= 400 && response.status < 500 && session === sessionVersion) {
+            await bucket.remove([path]).catch(() => {});
+          }
+          if (version === pageVersion) status.textContent = 'No se pudo confirmar el guardado. Revisa el contenido en tu perfil antes de reintentar.';
+          return;
+        }
+        const removed = !post || session === sessionVersion && await removePostMedia(post);
+        if (version !== pageVersion || session !== sessionVersion) return;
         status.textContent = '';
+        history.replaceState(null, '', post ? '#perfil/' + postKind(post).tab : story ? '#descubrir' : isVideo ? '#perfil/videos' : '#perfil');
+        await render();
+        if (post) notify(removed ? 'Cambios guardados.' : 'Cambios guardados. No se pudo borrar el archivo anterior.');
+        else notify(story ? 'Historia publicada durante 24 horas.' : isVideo ? 'Video publicado.' : 'Foto publicada.');
       } finally {
         fields.image.disabled = false;
         trimButton.disabled = false;
         progress.hidden = true;
       }
-      form.reset();
-      resetVideoTrim();
-      history.replaceState(null, '', story ? '#descubrir' : isVideo ? '#perfil/videos' : '#perfil');
-      await render();
-      notify(story ? 'Historia publicada durante 24 horas.' : isVideo ? 'Video publicado.' : 'Foto publicada.');
     });
   };
 
