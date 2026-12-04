@@ -20,15 +20,17 @@
   text-align:center;transition:opacity .22s ease}
 #eddeli-launch.is-ready{opacity:0;pointer-events:none}
 .eddeli-launch-art{display:block;width:min(78vw,300px);height:auto;margin:auto}
-.eddeli-launch-letter{stroke-dasharray:1;animation:eddeli-launch-draw .8s ease-out both}
-.eddeli-launch-near{animation:eddeli-launch-depth 3.2s linear infinite}
+.eddeli-launch-letter{stroke-dasharray:1}
+.eddeli-launch-near{opacity:0}
+#eddeli-launch.is-animating .eddeli-launch-letter{animation:eddeli-launch-draw .65s ease-out both}
+#eddeli-launch.is-animating .eddeli-launch-near{animation:eddeli-launch-depth 2.6s linear infinite}
 .eddeli-launch-name{margin:0;font:700 1.65rem Georgia,serif;letter-spacing:.42em;text-indent:.42em}
 #eddeli-launch-status{margin:.65rem 0 0;color:#e3ddcf;font:inherit;font-size:.95rem}
 @keyframes eddeli-launch-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @keyframes eddeli-launch-depth{0%,7%,45%,100%{opacity:0}16%,37%{opacity:1}}
 @media(prefers-reduced-motion:reduce){
   #eddeli-launch{transition:none}
-  .eddeli-launch-letter{animation:none}
+  #eddeli-launch.is-animating .eddeli-launch-letter{animation:none}
   .eddeli-launch-particles,.eddeli-launch-near{display:none}
 }
 </style>
@@ -406,12 +408,12 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
         <g id="eddeli-launch-pair">
           <g>
             <use href="#eddeli-launch-light"/>
-            <animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
+            <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
           </g>
           <g transform="translate(320 0) scale(-1 1)">
             <g>
               <use href="#eddeli-launch-light"/>
-              <animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
+              <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
             </g>
           </g>
         </g>
@@ -434,20 +436,51 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 <script>
 (() => {
   const launch = document.getElementById('eddeli-launch');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const minimumVisibleMs = 1250;
+  let visibleSince;
+  let ready = false;
+  let revealTimer;
   launch.hidden = false;
   const slow = setTimeout(() => {
     document.getElementById('eddeli-launch-status').textContent = 'Estamos preparando tu inicio…';
   }, 3000);
   const fallback = setTimeout(finish, 8000);
-  document.addEventListener('DOMContentLoaded', finish, { once: true });
+
+  if (!reducedMotion) {
+    requestAnimationFrame(() => {
+      if (!launch.isConnected) return;
+      launch.querySelector('svg').setCurrentTime?.(0);
+      launch.classList.add('is-animating');
+      requestAnimationFrame(() => {
+        visibleSince = performance.now();
+        if (ready) reveal();
+      });
+    });
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    ready = true;
+    reveal();
+  }, { once: true });
+
+  function reveal() {
+    if (reducedMotion) {
+      finish();
+    } else if (visibleSince !== undefined) {
+      const remaining = minimumVisibleMs - (performance.now() - visibleSince);
+      if (remaining > 0) revealTimer = setTimeout(finish, remaining);
+      else finish();
+    }
+  }
 
   function finish() {
     if (launch.classList.contains('is-ready')) return;
     clearTimeout(slow);
     clearTimeout(fallback);
+    clearTimeout(revealTimer);
     launch.setAttribute('aria-hidden', 'true');
     launch.classList.add('is-ready');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) launch.remove();
+    if (reducedMotion) launch.remove();
     else setTimeout(() => launch.remove(), 220);
   }
 })();
