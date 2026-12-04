@@ -57,3 +57,81 @@
   #club-eli .fan-shell .fan-lead-actions :is(.fan-primary-action,.fan-card-action) { grid-column:1 / -1; }
   #club-eli .fan-shell .fan-dashboard nav button { min-height:3.4rem; }
 }
+
+#club-eli .fan-shell .fan-public-profiles { min-width:0; }
+#club-eli .fan-shell .fan-public-profiles header {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.35rem 1rem;
+}
+#club-eli .fan-shell .fan-public-profiles h3 {
+  margin:0;
+  font:700 clamp(1.05rem,3vw,1.3rem) Georgia,serif;
+}
+#club-eli .fan-shell .fan-public-profiles header a {
+  color:#821e46;
+  font-size:.85rem;
+  font-weight:700;
+}
+#club-eli .fan-shell .fan-profile-list {
+  display:flex;
+  gap:.45rem;
+  margin:.28rem 0 0;
+  padding:.25rem .25rem .45rem;
+  list-style:none;
+  overflow-x:auto;
+  scroll-snap-type:x proximity;
+  scrollbar-color:#ca8196 #fff0ef;
+  scrollbar-width:thin;
+}
+#club-eli .fan-shell .fan-profile-list li {
+  flex:0 0 clamp(4.4rem,20vw,5.5rem);
+  min-width:0;
+  text-align:center;
+  scroll-snap-align:start;
+}
+#club-eli .fan-shell .fan-profile-list a {
+  display:grid;
+  justify-items:center;
+  align-content:start;
+  gap:.35rem;
+  padding:.2rem .15rem;
+  border-radius:12px;
+  color:#691933;
+  text-decoration:none;
+}
+#club-eli .fan-shell .fan-profile-list a:hover .fan-profile-avatar,
+#club-eli .fan-shell .fan-profile-list a:focus-visible .fan-profile-avatar { border-color:#9c1b4e; }
+#club-eli .fan-shell .fan-profile-avatar {
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:clamp(2.9rem,13vw,4.2rem);
+  aspect-ratio:1;
+  box-sizing:border-box;
+  overflow:hidden;
+  border:2px solid #d5a467;
+  border-radius:50%;
+  color:#781d43;
+  background:#f7d8e1;
+  font-weight:750;
+}
+#club-eli .fan-shell .fan-profile-avatar img {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border-radius:inherit;
+  object-fit:cover;
+}
+#club-eli .fan-shell .fan-profile-name { font-size:.78rem; font-weight:650; line-height:1.2; overflow-wrap:anywhere; }
+#club-eli .fan-shell .fan-public-profiles p { margin:.25rem 0 0; font-size:.85rem; }
+#club-eli .fan-shell .fan-public-profiles p:empty { display:none; }
+#club-eli .fan-shell .fan-public-profiles button {
+  min-height:44px;
+  background:#fff6f4;
+  color:#821e46;
+  border-color:#dfb0bc;
+}

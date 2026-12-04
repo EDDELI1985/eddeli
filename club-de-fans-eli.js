@@ -639,6 +639,7 @@ function openMemberView(name, focus = true) {
   selectCardStamp(null);
  }
  activeView = name;
+ if(name==='menu'&&root.classList.contains('active')&&!profileCarouselLoaded)void loadPublicProfiles();
  for (const [key, view] of views) view.hidden = key !== name;
  back.hidden = name === 'menu';
  if (!focus) return;
@@ -657,9 +658,107 @@ cover.height = 867;
 cover.decoding = 'async';
 if (window.ELIClubBooking?.coverImage) cover.src = window.ELIClubBooking.coverImage;
 else cover.hidden = true;
+const profileCarousel=document.createElement('section');
+profileCarousel.className='fan-public-profiles';
+const profileHeading=clubText('h3','Personas del Club');
+profileHeading.id='fan-people-title';
+profileCarousel.setAttribute('aria-labelledby',profileHeading.id);
+const peopleDirectory=clubText('a','Ver Comunidad');
+peopleDirectory.href='./comunidad.html#descubrir';
+const profileHeader=document.createElement('header');
+profileHeader.append(profileHeading,peopleDirectory);
+const profileList=document.createElement('ul');
+profileList.className='fan-profile-list';
+profileList.tabIndex=0;
+profileList.setAttribute('aria-label','Desliza para explorar los perfiles del Club');
+profileList.hidden=true;
+const profileListStatus=clubStatus();
+const profileNext=clubButton('Ver más perfiles',loadPublicProfiles);
+profileNext.hidden=true;
+profileCarousel.append(profileHeader,profileList,profileListStatus,profileNext);
+
+let publicProfilesClient;
+let profileCarouselLoaded=false;
+let profilePageLoading=false;
+let profilePageOffset=0;
+const profilePageSize=12;
+const profilePhotoUrls=new Set();
+window.addEventListener('pagehide',event=>{
+ if(event.persisted)return;
+ profilePhotoUrls.forEach(url=>URL.revokeObjectURL(url));
+ profilePhotoUrls.clear();
+});
+
+async function loadProfileAvatar(person,avatar){
+ if(!person.avatar_path)return;
+ try{
+  const {data,error}=await publicProfilesClient.storage.from('club-community').download(person.avatar_path);
+  if(error||!data?.size||!avatar.isConnected)return;
+  const url=URL.createObjectURL(data);
+  profilePhotoUrls.add(url);
+  const photo=document.createElement('img');
+  photo.alt='';
+  photo.src=url;
+  photo.addEventListener('error',()=>{
+   photo.remove();
+   URL.revokeObjectURL(url);
+   profilePhotoUrls.delete(url);
+  },{once:true});
+  avatar.append(photo);
+ }catch{
+  // Preserve the person's initials if the photo is unavailable.
+ }
+}
+
+async function loadPublicProfiles(){
+ if(profilePageLoading)return;
+ profilePageLoading=true;
+ profileNext.disabled=true;
+ profileListStatus.textContent='Cargando perfiles…';
+ try{
+  publicProfilesClient??=window.supabase.createClient(base,key,{
+   auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'eddeli-club-public-people'}
+  });
+  const {data,error}=await publicProfilesClient.from('club_community_profiles')
+   .select('id,display_name,avatar_path')
+   .order('display_name').order('id')
+   .range(profilePageOffset,profilePageOffset+profilePageSize);
+  if(error)throw error;
+  const batch=data.slice(0,profilePageSize);
+  for(const person of batch){
+   const item=document.createElement('li');
+   const link=document.createElement('a');
+   link.href='./comunidad.html#persona-'+encodeURIComponent(person.id);
+   const name=clubText('span',person.display_name);
+   name.className='fan-profile-name';
+   const initials=person.display_name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]??'').join('').toLocaleUpperCase('es');
+   const avatar=clubText('span',initials);
+   avatar.className='fan-profile-avatar';
+   avatar.setAttribute('aria-hidden','true');
+   link.append(avatar,name);
+   item.append(link);
+   profileList.append(item);
+   void loadProfileAvatar(person,avatar);
+  }
+  profilePageOffset+=batch.length;
+  profileCarouselLoaded=true;
+  profileList.hidden=profilePageOffset===0;
+  profileListStatus.textContent=profilePageOffset?'':'Los perfiles públicos aparecerán aquí.';
+  profileNext.textContent='Ver más perfiles';
+  profileNext.hidden=data.length<=profilePageSize;
+ }catch{
+  profileListStatus.textContent='No pudimos cargar los perfiles.';
+  profileNext.textContent='Reintentar';
+  profileNext.hidden=false;
+ }finally{
+  profileNext.disabled=false;
+  profilePageLoading=false;
+ }
+}
+
 const leadActions = document.createElement('div');
 leadActions.className = 'fan-lead-actions';
-menu.append(cover,leadActions,menuGrid,welcome,loyalty,get('fan-signout'));
+menu.append(cover,profileCarousel,leadActions,menuGrid,welcome,loyalty,get('fan-signout'));
 member.append(back,menu);
 const recoveryCodeField=get('fan-private');
 const recovery = recoveryCodeField.closest('details');
