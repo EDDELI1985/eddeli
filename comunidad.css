@@ -63,6 +63,9 @@ button:disabled { opacity: .65; cursor: wait; }
 .dm-inbox-item { display: flex; align-items: center; gap: .65rem; padding: .65rem 0; text-decoration: none; font-weight: 680; border-top: 1px solid var(--line); }
 .dm-inbox-item small { display: block; font-weight: 500; }
 .dm-inbox-item .dm-count { margin-inline-start: auto; }
+.dm-recipient-list { margin: .65rem 0 1.25rem; }
+.dm-recipient-list .dm-inbox-item:hover { background: #fff1f6; }
+.dm-recipient-icon { margin-inline-start: auto; color: var(--accent); }
 .dm-device, .dm-verification { background: #fff7fb; border: 1px solid var(--line); border-radius: .65rem; padding: .65rem .85rem; margin: .65rem 0; }
 .dm-device code, .dm-verification code { display: block; user-select: all; overflow-wrap: anywhere; margin: .55rem 0; }
 .dm-timeline { display: grid; gap: .55rem; padding: .55rem; margin: .55rem 0; list-style: none; max-height: 48vh; overflow-y: auto; }

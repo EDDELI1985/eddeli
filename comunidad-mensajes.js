@@ -4,6 +4,7 @@
   const decoder = new TextDecoder();
   const ecdh = { name: 'ECDH', namedCurve: 'P-256' };
   const pageSize = 40;
+  const recipientPageSize = 8;
   const random = size => crypto.getRandomValues(new Uint8Array(size));
   const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
   const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
@@ -135,6 +136,7 @@
     function report(error) {
       const code = error?.message;
       if (code === 'dm_follow') return 'Sigue a esta persona para iniciar el chat.';
+      if (code === 'dm_recipient') return 'Puedes iniciar un chat con alguien que te sigue.';
       if (code === 'dm_activate') return 'Las dos personas deben activar los mensajes privados para escribir.';
       if (code === 'dm_request') return 'La solicitud cambió. Vuelve a abrir la conversación.';
       if (code === 'dm_session') return 'Vuelve a entrar a tu cuenta para abrir Mensajes.';
@@ -179,14 +181,18 @@
       } catch { /* Retain the last known count on a temporary connection error. */ }
     }
 
-    function conversationIdentity(person, user) {
-      const row = el('h3');
-      row.className = 'dm-contact identity';
+    function contactAvatar(person) {
       const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
       avatar.className = 'avatar';
       avatar.setAttribute('aria-hidden', 'true');
       if (person.avatar_path && image) void image(person.avatar_path, '', avatar);
-      row.append(avatar, link(person.display_name, '#persona-' + user));
+      return avatar;
+    }
+
+    function conversationIdentity(person, user) {
+      const row = el('h3');
+      row.className = 'dm-contact identity';
+      row.append(contactAvatar(person), link(person.display_name, '#persona-' + user));
       return row;
     }
 
@@ -369,20 +375,16 @@
       const index = new Map(people.map(person => [person.id, person]));
       const list = context.list;
       list.replaceChildren();
-      if (!all.length) list.append(el('p', 'Para empezar una conversación, abre el perfil de alguien a quien sigues.'));
+      if (!all.length) list.append(el('p', 'Todavía no tienes conversaciones.'));
       for (const row of all) {
         const peer = row.requester === context.user ? row.recipient : row.requester;
         const person = index.get(peer);
         if (!person) continue;
         const item = link('', '#mensajes/' + peer);
         item.className = 'dm-inbox-item';
-        const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
-        avatar.className = 'avatar';
-        avatar.setAttribute('aria-hidden', 'true');
-        if (person.avatar_path && image) void image(person.avatar_path, '', avatar);
         const label = el('span', person.display_name);
         if (row.status === 'pending') label.append(el('small', row.recipient === context.user ? 'Solicitud recibida' : 'Solicitud enviada'));
-        item.append(avatar, label);
+        item.append(contactAvatar(person), label);
         if (Number(row.unread)) {
           const count = el('span', String(row.unread));
           count.className = 'dm-count';
@@ -392,6 +394,72 @@
         list.append(item);
       }
       if (rows.length === pageSize) list.append(action('Más conversaciones', context, () => inbox(context, true), true));
+    }
+
+    function recipientPicker(context) {
+      const container = el('div');
+      const title = el('h3', 'Nuevo mensaje');
+      const label = el('label', 'Buscar entre mis seguidores');
+      const search = el('input');
+      search.type = 'search';
+      search.maxLength = 50;
+      search.autocomplete = 'off';
+      label.append(search);
+      const summary = el('p');
+      summary.setAttribute('role', 'status');
+      const list = el('div');
+      list.className = 'dm-recipient-list';
+      container.append(title, label, summary, list);
+      let request = 0;
+      let debounce;
+
+      async function load(query, version, cursor = null) {
+        summary.textContent = 'Buscando seguidores…';
+        try {
+          const args = { p_query: query, p_limit: recipientPageSize + 1 };
+          if (cursor) Object.assign(args, { p_after_name: cursor.sort_name, p_after_id: cursor.id });
+          const rows = await rpc('recipients', args);
+          if (active !== context || version !== request) return;
+          list.querySelector('button')?.remove();
+          if (!cursor) list.replaceChildren();
+          const visible = rows.slice(0, recipientPageSize);
+          for (const person of visible) {
+            const contact = link('', '#mensajes/' + person.id);
+            contact.className = 'dm-inbox-item';
+            contact.setAttribute('aria-label', 'Enviar mensaje a ' + person.display_name);
+            const icon = el('span', '✉');
+            icon.className = 'dm-recipient-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            contact.append(contactAvatar(person), el('span', person.display_name), icon);
+            list.append(contact);
+          }
+          summary.textContent = visible.length || cursor ? '' : query
+            ? 'Ningún seguidor coincide con ese nombre.'
+            : 'Cuando alguien te siga, podrás elegirlo aquí para escribirle.';
+          if (rows.length > recipientPageSize) {
+            list.append(action('Ver más seguidores', context, () => load(query, version, visible.at(-1)), true));
+          }
+        } catch {
+          if (active !== context || version !== request) return;
+          summary.textContent = 'No pudimos cargar tus seguidores.';
+          if (!cursor) list.append(action('Reintentar', context, () => {
+            list.replaceChildren();
+            return load(query, version);
+          }, true));
+        }
+      }
+
+      search.oninput = () => {
+        clearTimeout(debounce);
+        const query = search.value.trim();
+        const version = ++request;
+        list.replaceChildren();
+        debounce = setTimeout(() => {
+          if (active === context) void load(query, version);
+        }, 240);
+      };
+      void load('', ++request);
+      return container;
     }
 
     async function findThread(context) {
@@ -497,16 +565,16 @@
     }
 
     async function chat(context, refreshing = false) {
-      const [thread, person, identity, peerKey, follow] = await Promise.all([
+      const [thread, person, identity, peerKey, follower] = await Promise.all([
         findThread(context),
         userProfiles().select('id,display_name,avatar_path').eq('id', context.peer).maybeSingle().then(result),
         identityStatus(context.user),
         keyFor(context.peer),
-        client.from('club_community_follows').select('followed_id').eq('follower_id', context.user).eq('followed_id', context.peer).maybeSingle().then(result)
+        client.from('club_community_follows').select('follower_id').eq('follower_id', context.peer).eq('followed_id', context.user).maybeSingle().then(result)
       ]);
       if (active !== context) return;
       if (!person) { body.replaceChildren(el('p', 'Este perfil no está disponible.')); return; }
-      const signature = JSON.stringify([thread?.id, thread?.status, thread?.status === 'pending' && thread.last_position > 0, peerKey, Boolean(identity.local), Boolean(follow)]);
+      const signature = JSON.stringify([thread?.id, thread?.status, thread?.status === 'pending' && thread.last_position > 0, peerKey, Boolean(identity.local), Boolean(follower)]);
       if (refreshing && context.model?.signature === signature) {
         await fillMessages(context, context.model);
         return;
@@ -521,8 +589,8 @@
         body.append(el('p', 'Esta solicitud se cerró.'));
         return;
       }
-      if (!thread && !follow) {
-        body.append(el('p', `Sigue a ${person.display_name} para enviarle un mensaje privado.`));
+      if (!thread && !follower) {
+        body.append(el('p', 'Solo puedes iniciar un chat con alguien que te sigue.'), link('Elegir de mis seguidores', '#mensajes'));
         return;
       }
       const incoming = thread?.status === 'pending' && thread.recipient === context.user;
@@ -567,7 +635,7 @@
           }));
         return;
       }
-      if (thread?.status === 'pending' && (!peerKey || Number(thread.last_position) > 0)) {
+      if (thread?.status === 'pending' && (!peerKey || !follower || Number(thread.last_position) > 0)) {
         body.append(el('p', 'Solicitud enviada. Podrás volver a escribir cuando la otra persona la acepte.'));
       } else if (peerKey) {
         if (!thread) body.append(el('p', 'Tu primer mensaje llegará como una solicitud privada.'));
@@ -590,9 +658,10 @@
           if (active !== context) return;
           const device = identity.local ? await deviceOptions(context, identity) : await identityPanel(context, identity, () => open(null));
           if (active !== context) return;
-          if (device) body.append(device);
+          body.append(recipientPicker(context), el('h3', 'Conversaciones'));
           context.list = el('div');
           body.append(context.list);
+          if (device) body.append(device);
           await inbox(context);
         }
         if (active === context) status.textContent = '';

@@ -296,12 +296,6 @@
       actions.insertBefore(publish, actions.lastElementChild);
     } else {
       actions.append(followButton(person));
-      if (privateMessages) {
-        const message = link('✉ Mensaje privado', '#mensajes/' + person.id);
-        message.className = 'button secondary';
-        message.setAttribute('aria-label', 'Mensaje privado a ' + person.display_name);
-        actions.append(message);
-      }
       if (profile) actions.append(reportForm('perfil', person.id));
     }
     const meta = el('div');
@@ -997,6 +991,7 @@
     const state = route();
     const { page, id } = state;
     privateMessages?.start(profile?.id || null);
+    get('private-messages-link').hidden = !privateMessages || !profile || page === 'persona' && id !== profile.id;
     if (page !== 'mensajes') privateMessages?.close();
     editingPost = null;
     if (page !== 'cambiar-cuenta' && accessMode === 'switch') {
