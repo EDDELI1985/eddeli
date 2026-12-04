@@ -12,8 +12,26 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="EDDELI, plataforma digital de formación profesional.">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <title>EDDELI</title>
+<style>
+#eddeli-launch[hidden]{display:none}
+#eddeli-launch{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;
+  background:radial-gradient(ellipse at 50% 45%,#202e45 0%,#101827 62%);color:#e8c877;
+  text-align:center;transition:opacity .22s ease}
+#eddeli-launch.is-ready{opacity:0;pointer-events:none}
+.eddeli-launch-art{display:block;width:min(78vw,300px);height:auto;margin:auto}
+.eddeli-launch-letter{stroke-dasharray:1;animation:eddeli-launch-draw .8s ease-out both}
+.eddeli-launch-near{animation:eddeli-launch-depth 3.2s linear infinite}
+.eddeli-launch-name{margin:0;font:700 1.65rem Georgia,serif;letter-spacing:.42em;text-indent:.42em}
+#eddeli-launch-status{margin:.65rem 0 0;color:#e3ddcf;font:inherit;font-size:.95rem}
+@keyframes eddeli-launch-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes eddeli-launch-depth{0%,7%,45%,100%{opacity:0}16%,37%{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  #eddeli-launch{transition:none}
+  .eddeli-launch-letter{animation:none}
+  .eddeli-launch-particles,.eddeli-launch-near{display:none}
+}
+</style>
 <style>
 :root{
 --dark:#171613;--panel:#22201c;--gold:#c9a66b;
@@ -362,9 +380,79 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
 .eddeli-offline-links a:hover{background:#fff0f8}
 .eddeli-offline-links a:focus-visible,.eddeli-tools-side:focus-visible{outline:2px solid #88416a;outline-offset:3px}
 </style>
-<link rel="stylesheet" href="./club-eli.css?v=perfiles-club-1">
 </head>
 <body>
+
+<div id="eddeli-launch" hidden>
+  <div>
+    <svg class="eddeli-launch-art" viewBox="0 0 320 258" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="eddeli-launch-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0" stop-color="#fff1bc"/>
+          <stop offset=".52" stop-color="#e6c473"/>
+          <stop offset="1" stop-color="#b48136"/>
+        </linearGradient>
+        <radialGradient id="eddeli-launch-glow">
+          <stop offset="0" stop-color="#fff2b3" stop-opacity=".85"/>
+          <stop offset=".4" stop-color="#ffce6b" stop-opacity=".42"/>
+          <stop offset="1" stop-color="#ffbd58" stop-opacity="0"/>
+        </radialGradient>
+        <path id="eddeli-launch-orbit" d="M282 132C272 63 209 66 160 132C111 198 48 201 38 132C48 63 111 66 160 132C209 198 272 201 282 132Z"/>
+        <g id="eddeli-launch-light">
+          <circle r="18" fill="url(#eddeli-launch-glow)"/>
+          <circle r="4.3" fill="#ffda80"/>
+          <circle r="2.3" fill="#fff6d8"/>
+        </g>
+        <g id="eddeli-launch-pair">
+          <g>
+            <use href="#eddeli-launch-light"/>
+            <animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
+          </g>
+          <g transform="translate(320 0) scale(-1 1)">
+            <g>
+              <use href="#eddeli-launch-light"/>
+              <animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
+            </g>
+          </g>
+        </g>
+        <path id="eddeli-launch-e" pathLength="1" d="M195 81H126V183H195M126 132H181"/>
+      </defs>
+      <rect x="81" y="53" width="158" height="158" rx="19" fill="none" stroke="#d4aa59" stroke-opacity=".42" stroke-width="2"/>
+      <g class="eddeli-launch-particles" fill="none" stroke="#e8b960" stroke-width="1" stroke-opacity=".23">
+        <use href="#eddeli-launch-orbit"/>
+        <use href="#eddeli-launch-orbit" transform="translate(320 0) scale(-1 1)"/>
+      </g>
+      <use class="eddeli-launch-particles" href="#eddeli-launch-pair"/>
+      <use href="#eddeli-launch-e" fill="none" stroke="#172337" stroke-width="22" stroke-linecap="square"/>
+      <use class="eddeli-launch-letter" href="#eddeli-launch-e" fill="none" stroke="url(#eddeli-launch-gold)" stroke-width="12" stroke-linecap="square"/>
+      <use class="eddeli-launch-near" href="#eddeli-launch-pair"/>
+    </svg>
+    <p class="eddeli-launch-name" aria-hidden="true">EDDELI</p>
+    <p id="eddeli-launch-status" role="status">Abriendo EDDELI…</p>
+  </div>
+</div>
+<script>
+(() => {
+  const launch = document.getElementById('eddeli-launch');
+  launch.hidden = false;
+  const slow = setTimeout(() => {
+    document.getElementById('eddeli-launch-status').textContent = 'Estamos preparando tu inicio…';
+  }, 3000);
+  const fallback = setTimeout(finish, 8000);
+  document.addEventListener('DOMContentLoaded', finish, { once: true });
+
+  function finish() {
+    if (launch.classList.contains('is-ready')) return;
+    clearTimeout(slow);
+    clearTimeout(fallback);
+    launch.setAttribute('aria-hidden', 'true');
+    launch.classList.add('is-ready');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) launch.remove();
+    else setTimeout(() => launch.remove(), 220);
+  }
+})();
+</script>
+<link rel="stylesheet" href="./club-eli.css?v=perfiles-club-1">
 
 <header class="topbar">
   <div class="brand">EDDELI</div>
@@ -927,6 +1015,7 @@ function searchContent(value){
 }
 </script>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL="https://ywkqfmxtceyktovyzhbt.supabase.co";
 const SUPABASE_KEY="sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf";
