@@ -40,7 +40,9 @@
   const storyVisibilityMs = 24 * 60 * 60 * 1000;
   const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
   const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery', 'private-messages'];
-  const privateMessages = window.eddeliPrivateMessages?.({ client, get, el, link, result, image });
+  const privateMessages = window.eddeliPrivateMessages?.({
+    client, get, el, link, result, pictureUrl, ownProfile: () => profile
+  });
   const urls = new Set();
   const videoPreviews = new Map();
   const videoObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -203,12 +205,18 @@
     target.append(preview);
   }
 
+  async function pictureUrl(path, isCurrent) {
+    const file = result(await pictures.download(path));
+    if (!isCurrent()) return;
+    const url = URL.createObjectURL(file);
+    urls.add(url);
+    return url;
+  }
+
   async function image(path, text, holder) {
     try {
-      const file = result(await pictures.download(path));
-      if (!holder.isConnected) return;
-      const url = URL.createObjectURL(file);
-      urls.add(url);
+      const url = await pictureUrl(path, () => holder.isConnected);
+      if (!url || !holder.isConnected) return;
       const photo = el('img');
       photo.alt = text;
       photo.loading = 'lazy';

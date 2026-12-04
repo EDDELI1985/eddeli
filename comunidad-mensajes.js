@@ -105,7 +105,7 @@
     return decoder.decode(text);
   }
 
-  window.eddeliPrivateMessages = ({ client, get, el, link, result, image }) => {
+  window.eddeliPrivateMessages = ({ client, get, el, link, result, pictureUrl, ownProfile }) => {
     const panel = get('private-messages');
     const badge = get('private-message-count');
     const nav = get('private-messages-link');
@@ -183,9 +183,25 @@
 
     function contactAvatar(person) {
       const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
-      avatar.className = 'avatar';
+      avatar.className = 'avatar dm-avatar';
       avatar.setAttribute('aria-hidden', 'true');
-      if (person.avatar_path && image) void image(person.avatar_path, '', avatar);
+      if (person.avatar_path && active && pictureUrl) {
+        const context = active;
+        const path = person.avatar_path;
+        if (!context.avatarUrls.has(path)) {
+          const url = pictureUrl(path, () => active === context).catch(() => {
+            context.avatarUrls.delete(path);
+          });
+          context.avatarUrls.set(path, url);
+        }
+        void context.avatarUrls.get(path).then(url => {
+          if (!url || active !== context) return;
+          const photo = el('img');
+          photo.alt = '';
+          photo.src = url;
+          avatar.replaceChildren(photo);
+        });
+      }
       return avatar;
     }
 
@@ -498,11 +514,17 @@
         try { text = await decrypt(crypto.key, thread.id, row); }
         catch { text = 'No se pudo verificar este mensaje.'; }
         const item = el('li');
-        if (row.sender === context.user) item.className = 'dm-mine';
-        const author = el('strong', row.sender === context.user ? 'Tú' : model.person.display_name);
+        const mine = row.sender === context.user;
+        if (mine) item.className = 'dm-mine';
+        const author = el('span', mine ? 'Tú' : model.person.display_name);
+        author.className = 'dm-message-detail';
         const time = el('time', new Date(row.created_at).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }));
+        time.className = 'dm-message-detail';
         time.dateTime = row.created_at;
-        item.append(author, el('p', text), time);
+        const bubble = el('div');
+        bubble.className = 'dm-message-text';
+        bubble.append(author, el('p', text), time);
+        item.append(contactAvatar(mine ? ownProfile() || { display_name: 'Tú' } : model.person), bubble);
         return item;
       }));
       if (active !== context || context.model !== model) return;
@@ -646,7 +668,7 @@
     async function open(peer) {
       close();
       if (!session) return;
-      const context = { user: session, peer };
+      const context = { user: session, peer, avatarUrls: new Map() };
       active = context;
       get('dm-back').hidden = !peer;
       get('dm-title').textContent = peer ? 'Mensaje privado' : 'Mensajes privados';

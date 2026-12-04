@@ -59,7 +59,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .dm-link { gap: .45rem; }
 .dm-count { display: inline-grid; place-items: center; min-width: 1.5rem; min-height: 1.5rem; padding: 0 .25rem; border-radius: 999px; background: #ad1748; color: white; font-size: .82rem; font-weight: 750; }
 .dm-contact { margin: .85rem 0; }
-.dm-contact .avatar, .dm-inbox-item .avatar { object-fit: cover; }
+#private-messages .dm-avatar { position: relative; display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; margin: 0; border-radius: 50%; overflow: hidden; background: #edd4e4; color: #5a2542; font-size: .88rem; font-weight: 750; }
+.dm-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dm-inbox-item { display: flex; align-items: center; gap: .65rem; padding: .65rem 0; text-decoration: none; font-weight: 680; border-top: 1px solid var(--line); }
 .dm-inbox-item small { display: block; font-weight: 500; }
 .dm-inbox-item .dm-count { margin-inline-start: auto; }
@@ -70,10 +71,12 @@ button:disabled { opacity: .65; cursor: wait; }
 .dm-device code, .dm-verification code { display: block; user-select: all; overflow-wrap: anywhere; margin: .55rem 0; }
 .dm-timeline { display: grid; gap: .55rem; padding: .55rem; margin: .55rem 0; list-style: none; max-height: 48vh; overflow-y: auto; }
 .dm-timeline:empty { display: none; }
-.dm-timeline li { justify-self: start; max-width: min(90%, 45ch); padding: .55rem .75rem; border-radius: .75rem; background: #f7eaf1; overflow-wrap: anywhere; }
-.dm-timeline .dm-mine { justify-self: end; background: #ead9f2; }
-.dm-timeline p { margin: .25rem 0; white-space: pre-wrap; }
-.dm-timeline time { font-size: .78rem; }
+.dm-timeline li { display: flex; align-items: flex-start; gap: .45rem; justify-self: start; max-width: min(100%, 48ch); min-width: 0; }
+.dm-timeline .dm-mine { justify-self: end; flex-direction: row-reverse; }
+.dm-message-text { min-width: 0; padding: .45rem .7rem; border-radius: .75rem; background: #f7eaf1; overflow-wrap: anywhere; }
+.dm-mine .dm-message-text { background: #ead9f2; }
+.dm-timeline p { margin: 0; white-space: pre-wrap; }
+.dm-message-detail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .member-card { margin-bottom: 1.4rem; padding: 0; overflow: hidden; }
 .profile-cover { display: block; width: 100%; height: clamp(150px, 26vw, 270px); object-fit: cover; background: radial-gradient(ellipse at 86% 12%, #edc096 0%, #ac6487 35%, transparent 65%), linear-gradient(130deg, #432234, #723b62 58%, #b6708f); }
 .member-info { position: relative; padding: 0 clamp(16px, 4vw, 32px) 1.25rem; }
