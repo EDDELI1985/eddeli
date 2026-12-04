@@ -41,6 +41,14 @@
   const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
   const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery'];
   const urls = new Set();
+  const videoPreviews = new Map();
+  const videoObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      videoObserver.unobserve(entry.target);
+      void videoPreviews.get(entry.target)?.();
+    }
+  }) : null;
 
   let account;
   let profile;
@@ -128,6 +136,13 @@
   }
 
   function clearImages() {
+    videoObserver?.disconnect();
+    for (const player of videoPreviews.keys()) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+    videoPreviews.clear();
     urls.forEach(url => URL.revokeObjectURL(url));
     urls.clear();
   }
@@ -313,30 +328,99 @@
   }
 
   function videoPlayer(post) {
+    const wrapper = el('div');
+    wrapper.className = 'post-video';
+    const stage = el('div');
+    stage.className = 'post-video-stage';
     const player = el('video');
-    player.controls = true;
-    player.preload = 'none';
+    player.preload = 'auto';
     player.playsInline = true;
     player.setAttribute('aria-label', post.description || 'Video de la publicación');
-    player.hidden = true;
-    const open = action('Ver video', async () => {
+    const status = el('p');
+    status.className = 'post-video-status';
+    status.setAttribute('role', 'status');
+    const play = el('button', '▶');
+    play.type = 'button';
+    play.className = 'post-video-play';
+    play.setAttribute('aria-label', 'Reproducir video');
+    const user = account?.id;
+    const version = pageVersion;
+    let loading;
+    let source;
+    const isCurrent = () => player.isConnected && version === pageVersion && account?.id === user;
+
+    function showVideoError() {
+      if (!isCurrent()) return;
+      player.controls = false;
+      play.hidden = false;
+      status.textContent = 'No se pudo cargar el video. Pulsa reproducir para reintentar.';
+    }
+
+    function loadVideo() {
+      if (source) return Promise.resolve(true);
+      if (loading) return loading;
+      status.textContent = 'Cargando video…';
+      loading = (async () => {
+        try {
+          const media = result(await videos.download(post.video_path));
+          if (!isCurrent()) return false;
+          source = URL.createObjectURL(media);
+          urls.add(source);
+          player.src = source;
+          return true;
+        } catch {
+          showVideoError();
+          return false;
+        } finally {
+          loading = null;
+        }
+      })();
+      return loading;
+    }
+
+    player.onloadeddata = () => { if (isCurrent()) status.textContent = ''; };
+    player.onerror = () => {
+      if (!isCurrent()) return;
+      if (source) {
+        urls.delete(source);
+        URL.revokeObjectURL(source);
+        source = null;
+      }
+      showVideoError();
+    };
+    player.onplay = () => {
+      for (const other of videoPreviews.keys()) {
+        if (other !== player) other.pause();
+      }
+    };
+    play.onclick = async () => {
       if (!account || !profile) {
         location.hash = 'perfil';
         return;
       }
-      const user = account.id;
-      const media = result(await videos.download(post.video_path));
-      if (!player.isConnected || account?.id !== user || !profile) return;
-      const url = URL.createObjectURL(media);
-      urls.add(url);
-      player.src = url;
-      player.hidden = false;
-      open.hidden = true;
-      player.focus();
-    });
-    const wrapper = el('div');
-    wrapper.className = 'post-video';
-    wrapper.append(open, player);
+      play.disabled = true;
+      try {
+        if (!await loadVideo() || !isCurrent()) return;
+        player.controls = true;
+        play.hidden = true;
+        player.focus();
+        await player.play().catch(() => {
+          if (!player.error && isCurrent()) status.textContent = 'Pulsa el control de reproducción para iniciar el video.';
+        });
+      } finally {
+        play.disabled = false;
+      }
+    };
+    if (user && profile) {
+      videoPreviews.set(player, loadVideo);
+      if (videoObserver) videoObserver.observe(player);
+      else queueMicrotask(() => { if (isCurrent()) void loadVideo(); });
+    } else {
+      play.setAttribute('aria-label', 'Inicia sesión para reproducir el video');
+      status.textContent = 'Inicia sesión para reproducir este video.';
+    }
+    stage.append(player, play);
+    wrapper.append(stage, status);
     return wrapper;
   }
 
