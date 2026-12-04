@@ -8,7 +8,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./comunidad.css?v=comunidad-social-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=comunidad-social-1"></script>
+  <script defer src="./comunidad.js?v=comunidad-cuentas-1"></script>
 </head>
 <body>
   <header class="top">
@@ -22,11 +22,14 @@
     <div class="hero">
       <h1>Comunidad</h1>
     </div>
+    <nav aria-label="Mi cuenta" class="account-actions">
+      <a class="button secondary" href="#perfil" id="my-profile-link">Entrar a mi perfil</a>
+      <a class="button secondary" href="#cambiar-cuenta" id="change-account-link" hidden>Cambiar de cuenta</a>
+    </nav>
     <nav aria-label="Comunidad del Club" class="tabs">
       <a href="#descubrir">Publicaciones</a>
       <a href="#siguiendo">Siguiendo</a>
       <a href="#publicar" id="publish-link">Publicar</a>
-      <a href="#perfil">Mi perfil</a>
       <a href="./#tarjeta-club-eli">Mi tarjeta</a>
       <a href="#normas">Normas</a>
       <a href="#moderacion" id="moderation-link" hidden>Reportes</a>
@@ -66,6 +69,7 @@
 
     <section id="access" class="box" hidden>
       <h2 id="access-title">Entrar a mi perfil</h2>
+      <p id="change-account-hint" hidden>Escribe el correo y la contraseña de la cuenta que quieres abrir.</p>
       <div id="card-photo-access"></div>
       <form id="account-form">
         <div id="signup-names" hidden>
@@ -80,7 +84,7 @@
         </div>
         <div class="account-actions">
           <button id="account-submit" type="submit">Entrar</button>
-          <a id="switch-account" href="#crear-perfil">Registrarme</a>
+          <a id="account-alternate" href="#crear-perfil">Registrarme</a>
         </div>
       </form>
       <p><a id="recovery-link" href="#recuperar-perfil">Olvidé mi contraseña</a></p>
@@ -144,7 +148,10 @@
           <button type="submit">Generar código de recuperación</button>
           <label id="recovery-code-result" hidden>Código de un solo uso<input readonly spellcheck="false"></label>
         </form>
-        <div class="account-actions"><button type="button" class="secondary" id="signout">Cerrar sesión</button></div>
+        <div class="account-actions">
+          <a class="button secondary" href="#cambiar-cuenta">Cambiar de cuenta</a>
+          <button type="button" class="secondary" id="signout">Cerrar sesión</button>
+        </div>
       </details>
       <p><a href="#perfil" id="back-to-profile" hidden>Volver a mi perfil</a></p>
     </section>

@@ -36,7 +36,7 @@
   const videoLimit = 20 * 1024 * 1024;
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
-  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
   const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery'];
   const urls = new Set();
 
@@ -49,6 +49,7 @@
   let connected = false;
   let connecting;
   let sessionFailed = false;
+  let accessMode;
   const following = new Set();
 
   function result(response) {
@@ -856,10 +857,17 @@
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
+    if (page !== 'cambiar-cuenta' && accessMode === 'switch') {
+      get('account-form').reset();
+      hideAccountPassword();
+      accessMode = undefined;
+    }
     get('story-strip').hidden = page !== 'descubrir';
     get('stories').replaceChildren();
     const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
     get('publish-link').hidden = ownProfile || page === 'publicar';
+    get('my-profile-link').textContent = account ? 'Mi perfil' : 'Entrar a mi perfil';
+    get('change-account-link').hidden = !account;
     clearImages();
     get('recovery-code-result').hidden = true;
     get('recovery-code-result').querySelector('input').value = '';
@@ -885,12 +893,17 @@
         show('recovery');
         return;
       }
-      if (sessionFailed && ['perfil', 'crear-perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+      if (sessionFailed && ['perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         show('session-retry');
         return;
       }
+      if (page === 'cambiar-cuenta') {
+        configureAccess(account ? 'switch' : 'login');
+        show('access');
+        return;
+      }
       if (!account && ['perfil', 'crear-perfil', 'editar-perfil', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
-        setCreating(page === 'crear-perfil');
+        configureAccess(page === 'crear-perfil' ? 'signup' : 'login');
         show('access');
         if (page === 'perfil') void showCardPhoto(get('card-photo-access'), version);
         return;
@@ -1016,6 +1029,12 @@
 
   async function loadSession(next, version) {
     ++pageVersion;
+    if (account?.id !== next?.id) {
+      get('account-form').reset();
+      hideAccountPassword();
+      get('recovery-code-form').reset();
+      get('recovery-form').reset();
+    }
     account = next;
     profile = null;
     moderator = false;
@@ -1051,18 +1070,34 @@
     await render();
   }
 
-  function setCreating(value) {
-    const fields = get('account-form').elements;
-    get('access-title').textContent = value ? 'Crear mi perfil' : 'Entrar a mi perfil';
-    get('signup-names').hidden = !value;
-    get('account-submit').textContent = value ? 'Crear perfil' : 'Entrar';
-    get('recovery-link').hidden = value;
-    get('switch-account').textContent = value ? 'Ya tengo cuenta' : 'Registrarme';
-    get('switch-account').setAttribute('href', value ? '#perfil' : '#crear-perfil');
-    fields.given_name.required = value;
-    fields.family_name.required = value;
-    fields.password.minLength = value ? 8 : 1;
-    fields.password.autocomplete = value ? 'new-password' : 'current-password';
+  function hideAccountPassword() {
+    get('community-password').type = 'password';
+    get('show-account-password').textContent = 'Mostrar';
+  }
+
+  function configureAccess(mode) {
+    const form = get('account-form');
+    const fields = form.elements;
+    const signup = mode === 'signup';
+    const switching = mode === 'switch';
+    if (accessMode !== mode) {
+      if (switching || accessMode === 'switch') form.reset();
+      fields.password.value = '';
+      hideAccountPassword();
+      accessMode = mode;
+    }
+    get('access-title').textContent = switching ? 'Cambiar de cuenta' : signup ? 'Crear mi perfil' : 'Entrar a mi perfil';
+    get('change-account-hint').hidden = !switching;
+    get('signup-names').hidden = !signup;
+    get('account-submit').textContent = switching ? 'Entrar con otra cuenta' : signup ? 'Crear perfil' : 'Entrar';
+    get('recovery-link').hidden = signup || switching;
+    const alternate = get('account-alternate');
+    alternate.textContent = switching ? 'Volver a mi perfil' : signup ? 'Ya tengo cuenta' : 'Registrarme';
+    alternate.href = switching || signup ? '#perfil' : '#crear-perfil';
+    fields.given_name.required = signup;
+    fields.family_name.required = signup;
+    fields.password.minLength = signup ? 8 : 1;
+    fields.password.autocomplete = signup ? 'new-password' : 'current-password';
   }
 
   async function communityLogin(email) {
@@ -1182,10 +1217,10 @@
         : local;
       const { session } = result(credentials);
       fields.password.value = '';
-      fields.password.type = 'password';
-      get('show-account-password').textContent = 'Mostrar';
+      hideAccountPassword();
       history.replaceState(null, '', '#perfil');
-      await connect(session);
+      if (session?.user.id === account?.id && connected) await render();
+      else await connect(session);
     });
   };
 
