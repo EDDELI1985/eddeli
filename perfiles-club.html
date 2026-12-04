@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff3ef">
+  <title>Perfiles de ejemplo · Club de Fans ELI</title>
+  <link rel="icon" href="./icon.svg">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:linear-gradient(145deg,#fff8f4,#fce4e8 65%,#fff5ee);color:#591831;font:16px/1.5 system-ui,sans-serif}
+    main,header{width:min(720px,100% - 2rem);margin-inline:auto}
+    header{padding:1rem 0;border-bottom:1px solid #d5a467}
+    header a,.back{display:inline-flex;align-items:center;min-height:44px;color:#821e46;font-weight:650}
+    .brand{display:flex;align-items:center;gap:.65rem;font:700 1.15rem Georgia,serif}
+    img{border-radius:8px}
+    h1,h2{font-family:Georgia,serif;line-height:1.15}
+    h1{font-size:clamp(2rem,7vw,3rem);margin:.7rem 0}
+    h2{margin:.35rem 0}
+    ul{display:flex;gap:.6rem;list-style:none;padding:.25rem .25rem .7rem;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-color:#ca8196 #fff0ef}
+    li{flex:0 0 6rem;scroll-snap-align:start}
+    .profile-button{display:grid;justify-items:center;gap:.35rem;padding:.3rem;color:#591831;border-radius:12px;text-align:center;text-decoration:none}
+    .profile-button strong{font-size:.82rem}
+    .avatar{display:block;width:4.2rem;aspect-ratio:1;border:2px solid #d5a467;border-radius:50%;background:#f7d8e1 url('./perfiles-ejemplo.webp') var(--position,0%) center/500% auto no-repeat}
+    .profile-button:hover .avatar,.profile-button:focus-visible .avatar{border-color:#9c1b4e}
+    small,.label{padding:.12rem .45rem;border-radius:6px;background:#fae3e9;color:#692d46}
+    .profile{display:none;margin:1.1rem 0;padding:1.1rem;border:1px solid #d5a467;border-radius:16px;background:#fff8f4}
+    .profile:target{display:block}
+    .label{display:inline-block;margin:.6rem 0 0}
+    .profile .avatar{width:5.25rem}
+    .primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.55rem .85rem;border-radius:10px;background:#a41144;color:white;text-decoration:none;font-weight:700}
+    .profile .back{display:flex;width:fit-content;margin-top:.3rem}
+    a:focus-visible,ul:focus-visible{outline:2px solid #971741;outline-offset:3px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="./icon.svg" width="36" height="36" alt=""> EDDELI · Club de Fans ELI</div>
+    <a href="./#club-eli">← Volver al Club</a>
+  </header>
+  <main>
+    <h1 id="personas">Perfiles de ejemplo</h1>
+    <p>Desliza la fila y toca un retrato para explorar cómo se ve un perfil del Club.</p>
+    <ul tabindex="0" aria-label="Cinco perfiles de ejemplo">
+      <li>
+        <a class="profile-button" href="#perfil-1">
+          <span class="avatar" style="--position:0%" aria-hidden="true"></span>
+          <strong>María Pérez</strong>
+          <small>Ejemplo</small>
+        </a>
+      </li>
+      <li>
+        <a class="profile-button" href="#perfil-2">
+          <span class="avatar" style="--position:25%" aria-hidden="true"></span>
+          <strong>Lucía Torres</strong>
+          <small>Ejemplo</small>
+        </a>
+      </li>
+      <li>
+        <a class="profile-button" href="#perfil-3">
+          <span class="avatar" style="--position:50%" aria-hidden="true"></span>
+          <strong>Nadia Rojas</strong>
+          <small>Ejemplo</small>
+        </a>
+      </li>
+      <li>
+        <a class="profile-button" href="#perfil-4">
+          <span class="avatar" style="--position:75%" aria-hidden="true"></span>
+          <strong>Valeria Cruz</strong>
+          <small>Ejemplo</small>
+        </a>
+      </li>
+      <li>
+        <a class="profile-button" href="#perfil-5">
+          <span class="avatar" style="--position:100%" aria-hidden="true"></span>
+          <strong>Camila Reyes</strong>
+          <small>Ejemplo</small>
+        </a>
+      </li>
+    </ul>
+    <article id="perfil-1" class="profile">
+      <span class="avatar" style="--position:0%" aria-hidden="true"></span>
+      <p class="label">Perfil de ejemplo</p>
+      <h2>María Pérez</h2>
+      <p><strong>Diseños de uñas</strong></p>
+      <p>Comparte tus manicuras favoritas y encuentra ideas para tu próxima cita.</p>
+      <a class="primary" href="./comunidad.html#crear-perfil">Crear mi perfil</a>
+      <a class="back" href="#personas">Ver los demás ejemplos</a>
+    </article>
+    <article id="perfil-2" class="profile">
+      <span class="avatar" style="--position:25%" aria-hidden="true"></span>
+      <p class="label">Perfil de ejemplo</p>
+      <h2>Lucía Torres</h2>
+      <p><strong>Extensiones de pestañas</strong></p>
+      <p>Reúne los estilos de pestañas que más te gustan.</p>
+      <a class="primary" href="./comunidad.html#crear-perfil">Crear mi perfil</a>
+      <a class="back" href="#personas">Ver los demás ejemplos</a>
+    </article>
+    <article id="perfil-3" class="profile">
+      <span class="avatar" style="--position:50%" aria-hidden="true"></span>
+      <p class="label">Perfil de ejemplo</p>
+      <h2>Nadia Rojas</h2>
+      <p><strong>Cejas y maquillaje</strong></p>
+      <p>Publica tus looks e intercambia ideas con otras socias.</p>
+      <a class="primary" href="./comunidad.html#crear-perfil">Crear mi perfil</a>
+      <a class="back" href="#personas">Ver los demás ejemplos</a>
+    </article>
+    <article id="perfil-4" class="profile">
+      <span class="avatar" style="--position:75%" aria-hidden="true"></span>
+      <p class="label">Perfil de ejemplo</p>
+      <h2>Valeria Cruz</h2>
+      <p><strong>Cuidado facial</strong></p>
+      <p>Comparte tus rutinas de cuidado facial y guarda inspiración.</p>
+      <a class="primary" href="./comunidad.html#crear-perfil">Crear mi perfil</a>
+      <a class="back" href="#personas">Ver los demás ejemplos</a>
+    </article>
+    <article id="perfil-5" class="profile">
+      <span class="avatar" style="--position:100%" aria-hidden="true"></span>
+      <p class="label">Perfil de ejemplo</p>
+      <h2>Camila Reyes</h2>
+      <p><strong>Peinados</strong></p>
+      <p>Muestra peinados e ideas de color y estilo.</p>
+      <a class="primary" href="./comunidad.html#crear-perfil">Crear mi perfil</a>
+      <a class="back" href="#personas">Ver los demás ejemplos</a>
+    </article>
+    <p><a class="primary" href="./comunidad.html#descubrir">Ver los perfiles de la Comunidad</a></p>
+  </main>
+</body>
+</html>
