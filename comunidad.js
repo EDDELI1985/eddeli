@@ -33,7 +33,9 @@
   const profileTabs = { publicaciones: 'Publicaciones', fotos: 'Fotos', videos: 'Videos', seguidores: 'Seguidores', seguidos: 'Seguidos' };
   const connectionTabs = new Set(['seguidores', 'seguidos']);
   const videoExtensions = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
-  const videoLimit = 20 * 1024 * 1024;
+  const videoLimitMB = 50;
+  const videoLimitSeconds = 15;
+  const bytesPerMB = 1024 * 1024;
   const pageSize = 12;
   const viewers = { public: 'Cualquier visitante', followers: 'Mis seguidores', private: 'Solo yo' };
   const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
@@ -946,8 +948,13 @@
         }
         const isVideo = state.media === 'video';
         const field = get('post-form').elements.image;
-        field.value = '';
+        if (get('post-upload-progress').hidden) {
+          field.value = '';
+          resetVideoTrim();
+          get('post-upload-status').textContent = '';
+        }
         field.accept = isVideo ? 'video/mp4,video/webm,.mp4,.webm' : 'image/jpeg,image/png,image/webp';
+        if (isVideo) describeSelectedVideo(field.files[0]);
         get('composer-title').textContent = state.story ? 'Nueva historia' : isVideo ? 'Nuevo video' : 'Nueva foto';
         get('story-composer-note').hidden = !state.story;
         get('composer-back').href = state.story ? '#publicar/historia' : '#publicar';
@@ -1300,26 +1307,194 @@
     });
   };
 
-  get('post-form').onsubmit = event => {
+  function videoMime(file) {
+    const type = file.type.split(';', 1)[0].trim().toLowerCase();
+    if (Object.hasOwn(videoExtensions, type)) return type;
+    if (type === 'application/mp4') return 'video/mp4';
+    const extension = /\.(mp4|webm)$/i.exec(file.name)?.[1];
+    if (extension && (!type || type === 'application/octet-stream' || type === 'binary/octet-stream')) {
+      return 'video/' + extension.toLowerCase();
+    }
+    return '';
+  }
+
+  function describeSelectedVideo(file) {
+    const size = file && (file.size / bytesPerMB).toLocaleString('es', { maximumFractionDigits: 1 });
+    const limit = `MP4 o WebM, hasta ${videoLimitSeconds} segundos y ${videoLimitMB} MB.`;
+    get('video-limit').textContent = file ? `Video seleccionado: ${size} MB. ${limit}` : limit;
+  }
+
+  function readVideoDuration(file) {
+    return new Promise(resolve => {
+      const video = el('video');
+      const url = URL.createObjectURL(file);
+      function finish(duration) {
+        clearTimeout(timeout);
+        video.onloadedmetadata = null;
+        video.onerror = null;
+        video.removeAttribute('src');
+        video.load();
+        URL.revokeObjectURL(url);
+        resolve(duration);
+      }
+      const timeout = setTimeout(() => finish(NaN), 12000);
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => finish(video.duration);
+      video.onerror = () => finish(NaN);
+      video.src = url;
+    });
+  }
+
+  function videoUploadError(error) {
+    const code = error?.code || error?.error;
+    const status = Number(error?.statusCode || error?.status);
+    if (status === 413 || code === 'EntityTooLarge') {
+      return 'El servidor rechazó el video por su tamaño. Recórtalo o guárdalo con menor resolución y vuelve a intentarlo.';
+    }
+    if (status === 401 || status === 403 || code === 'AccessDenied') {
+      return 'Tu sesión no pudo subir el video. Vuelve a entrar a tu perfil e inténtalo de nuevo.';
+    }
+    if (status === 415 || code === 'InvalidMimeType') {
+      return 'El servidor no pudo aceptar el formato. Guarda el video como MP4 o WebM y vuelve a seleccionarlo.';
+    }
+    return 'No se pudo subir el video. Comprueba tu conexión y pulsa Publicar para reintentar.';
+  }
+
+  const postForm = get('post-form');
+  const trimButton = get('open-video-trim');
+  const trimPanel = get('video-trim');
+  const trimPreview = get('trim-preview');
+  const trimControls = get('trim-controls');
+  const trimStart = get('trim-start');
+  const trimLength = get('trim-length');
+  let trimUrl;
+  let preferredTrimLength = videoLimitSeconds;
+
+  function resetVideoTrim(file) {
+    trimPreview.pause();
+    trimPreview.removeAttribute('src');
+    trimPreview.load();
+    if (trimUrl) URL.revokeObjectURL(trimUrl);
+    trimUrl = null;
+    trimControls.disabled = true;
+    trimPanel.hidden = true;
+    trimButton.hidden = !file || !videoMime(file);
+    trimButton.disabled = false;
+    trimButton.textContent = 'Recortar video';
+    trimButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function updateTrimRange() {
+    const remaining = Math.floor((trimPreview.duration - trimStart.valueAsNumber + 0.000001) * 10) / 10;
+    trimLength.max = Math.min(videoLimitSeconds, remaining);
+    trimLength.value = Math.min(preferredTrimLength, Number(trimLength.max));
+    for (const [field, output] of [[trimStart, 'trim-start-value'], [trimLength, 'trim-length-value']]) {
+      const time = field.valueAsNumber.toLocaleString('es', { maximumFractionDigits: 1 }) + ' s';
+      get(output).textContent = time;
+      field.setAttribute('aria-valuetext', time);
+    }
+    trimPreview.pause();
+    trimPreview.currentTime = trimStart.valueAsNumber;
+  }
+
+  trimButton.onclick = () => {
+    const file = postForm.elements.image.files[0];
+    if (!trimPanel.hidden) {
+      resetVideoTrim(file);
+      return;
+    }
+    trimPanel.hidden = false;
+    trimButton.textContent = 'Quitar recorte';
+    trimButton.setAttribute('aria-expanded', 'true');
+    const mime = videoMime(file);
+    trimUrl = URL.createObjectURL(mime === file.type ? file : file.slice(0, file.size, mime));
+    trimPreview.src = trimUrl;
+  };
+  trimPreview.onloadedmetadata = () => {
+    const duration = Math.floor(trimPreview.duration * 10) / 10;
+    if (!Number.isFinite(duration) || duration < 0.1 || !trimUrl) return;
+    trimStart.max = (Math.round(duration * 10) - 1) / 10;
+    trimStart.value = 0;
+    preferredTrimLength = Math.min(videoLimitSeconds, duration);
+    trimControls.disabled = false;
+    updateTrimRange();
+  };
+  trimPreview.onerror = () => {
+    if (trimUrl) get('post-upload-status').textContent = 'No se pudo abrir la vista previa. Prueba con otro video MP4 o WebM.';
+  };
+  trimStart.oninput = updateTrimRange;
+  trimLength.oninput = () => {
+    preferredTrimLength = trimLength.valueAsNumber;
+    updateTrimRange();
+  };
+  trimPreview.ontimeupdate = () => {
+    if (trimPreview.currentTime >= trimStart.valueAsNumber + trimLength.valueAsNumber) trimPreview.pause();
+  };
+  get('preview-trim').onclick = () => {
+    trimPreview.currentTime = trimStart.valueAsNumber;
+    void trimPreview.play().catch(() => {
+      get('post-upload-status').textContent = 'No se pudo reproducir la vista previa.';
+    });
+  };
+
+  async function trimVideo(file, mime, range, progress) {
+    const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output, WebMOutputFormat } =
+      await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    const target = new BufferTarget();
+    try {
+      const format = mime === 'video/mp4' ? new Mp4OutputFormat() : new WebMOutputFormat();
+      const output = new Output({ format, target });
+      const conversion = await Conversion.init({ input, output, tracks: 'primary', trim: range, showWarnings: false });
+      if (!conversion.isValid || conversion.discardedTracks.length) throw Error('No se pudo convertir el video.');
+      conversion.onProgress = value => { progress.value = value; };
+      await conversion.execute();
+      return new Blob([target.buffer], { type: mime });
+    } finally {
+      input.dispose();
+      progress.removeAttribute('value');
+    }
+  }
+
+  postForm.elements.image.onchange = event => {
+    if (route().media === 'video') {
+      const file = event.currentTarget.files[0];
+      describeSelectedVideo(file);
+      resetVideoTrim(file);
+    }
+    get('post-upload-status').textContent = '';
+  };
+  postForm.onsubmit = event => {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = form.elements;
     const { media: format, story } = route();
     const isVideo = format === 'video';
+    const progress = get('post-upload-progress');
+    const status = get('post-upload-status');
     void perform(event.submitter, async () => {
       const user = account.id;
       const file = fields.image.files[0];
+      const caption = fields.caption.value.trim();
+      const description = fields.description.value.trim();
+      const visibility = fields.visibility.value;
+      const trimming = isVideo && !trimPanel.hidden;
+      status.textContent = '';
       let mime = 'image/jpeg';
       let extension = 'jpg';
       let media;
       if (isVideo) {
-        const fileType = file?.name.toLowerCase().split('.').at(-1);
-        mime = file?.type || (fileType === 'mp4' || fileType === 'webm' ? 'video/' + fileType : '');
-        extension = videoExtensions[mime];
-        if (!file || !extension || !file.size || file.size > videoLimit) {
-          throw Error('Elige un video MP4 o WebM de hasta 20 MB.');
+        if (!file?.size) {
+          status.textContent = 'El video está vacío. Elige otro archivo de tu galería.';
+          return;
         }
-        media = file;
+        mime = videoMime(file);
+        if (!mime) {
+          status.textContent = 'La galería entregó un formato no compatible. Guarda el video como MP4 o WebM y vuelve a seleccionarlo.';
+          return;
+        }
+        extension = videoExtensions[mime];
+        media = mime === file.type ? file : file.slice(0, file.size, mime);
       } else {
         media = await preparePicture(file, 1024);
       }
@@ -1327,17 +1502,85 @@
       const prefix = user + '/post-' + id;
       const path = prefix + '.' + extension;
       const bucket = isVideo ? videos : pictures;
-      result(await bucket.upload(path, media, { contentType: mime }));
+      fields.image.disabled = true;
+      trimButton.disabled = true;
+      progress.hidden = false;
       try {
-        result(await posts().insert({
-          id, image_path: prefix + '.jpg', video_path: isVideo ? path : null, caption: fields.caption.value.trim(),
-          description: fields.description.value.trim(), visibility: fields.visibility.value, is_story: story === true
-        }));
-      } catch (error) {
-        await bucket.remove([path]);
-        throw error;
+        if (isVideo) {
+          let duration;
+          if (trimming && trimControls.disabled) {
+            status.textContent = 'Espera a que se abra la vista previa o quita el recorte para volver a intentarlo.';
+            return;
+          }
+          if (trimming) {
+            const start = trimStart.valueAsNumber;
+            const end = start + trimLength.valueAsNumber;
+            trimPreview.pause();
+            trimControls.disabled = true;
+            status.textContent = 'Preparando el recorte…';
+            try {
+              const original = media;
+              media = await trimVideo(original, mime, { start, end }, progress);
+              duration = await readVideoDuration(media);
+              if (Number.isFinite(duration) && duration > videoLimitSeconds) {
+                // Audio packets and video frames can extend slightly beyond the selected end.
+                const adjustedEnd = end - (duration - videoLimitSeconds) - 0.1;
+                if (adjustedEnd > start) {
+                  media = await trimVideo(original, mime, { start, end: adjustedEnd }, progress);
+                  duration = await readVideoDuration(media);
+                }
+              }
+            } catch {
+              status.textContent = 'Este navegador no pudo recortar el video. Prueba con otro navegador o recórtalo en tu galería.';
+              return;
+            } finally {
+              trimControls.disabled = false;
+            }
+          }
+          if (media.size > videoLimitMB * bytesPerMB) {
+            status.textContent = `El video supera los ${videoLimitMB} MB. Elige un recorte más corto o guárdalo con menor resolución.`;
+            return;
+          }
+          status.textContent = 'Comprobando la duración del video…';
+          duration ??= await readVideoDuration(media);
+          if (!Number.isFinite(duration) || duration <= 0) {
+            status.textContent = 'No pudimos comprobar la duración del video. Guárdalo de nuevo como MP4 o WebM y vuelve a seleccionarlo.';
+            return;
+          }
+          if (duration > videoLimitSeconds) {
+            status.textContent = trimming
+              ? `El recorte supera los ${videoLimitSeconds} segundos. Reduce la duración seleccionada y vuelve a publicar.`
+              : `El video supera los ${videoLimitSeconds} segundos. Pulsa «Recortar video» y elige qué parte conservar.`;
+            return;
+          }
+        }
+        status.textContent = isVideo ? 'Subiendo tu video…' : 'Subiendo tu foto…';
+        try {
+          result(await bucket.upload(path, media, { contentType: mime }));
+        } catch (error) {
+          if (!isVideo) throw error;
+          status.textContent = videoUploadError(error);
+          return;
+        }
+        status.textContent = 'Guardando tu publicación…';
+        try {
+          result(await posts().insert({
+            id, image_path: prefix + '.jpg', video_path: isVideo ? path : null,
+            caption, description, visibility, is_story: story === true
+          }));
+        } catch (error) {
+          await bucket.remove([path]).catch(() => {});
+          status.textContent = 'No se pudo guardar la publicación. Pulsa Publicar para reintentar.';
+          return;
+        }
+        status.textContent = '';
+      } finally {
+        fields.image.disabled = false;
+        trimButton.disabled = false;
+        progress.hidden = true;
       }
       form.reset();
+      resetVideoTrim();
       history.replaceState(null, '', story ? '#descubrir' : isVideo ? '#perfil/videos' : '#perfil');
       await render();
       notify(story ? 'Historia publicada durante 24 horas.' : isVideo ? 'Video publicado.' : 'Foto publicada.');
