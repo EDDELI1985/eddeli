@@ -19,18 +19,38 @@
   background:#101827;color:#e8c877;
   text-align:center;transition:opacity .22s ease}
 #eddeli-launch.is-ready{opacity:0;pointer-events:none}
-.eddeli-launch-art{display:block;width:clamp(112px,31vw,148px);height:auto;margin:0 auto .65rem}
-.eddeli-launch-piece{transform-box:fill-box;transform-origin:center}
-#eddeli-launch.is-animating .eddeli-launch-piece{animation:eddeli-launch-assemble 1.08s ease-in-out both}
+.eddeli-launch-art{display:block;width:clamp(150px,47vw,205px);height:auto;margin:0 auto .35rem;overflow:visible}
+.eddeli-launch-piece,.eddeli-launch-ring,.eddeli-launch-arc{transform-box:view-box}
+.eddeli-launch-piece{transform-origin:var(--piece-origin);animation:eddeli-launch-assemble 1s -.14s cubic-bezier(.2,.68,.3,1) both}
+.eddeli-launch-ring,.eddeli-launch-arc{transform-origin:50% 50%}
+.eddeli-launch-ring{animation:eddeli-launch-wave 1.15s -.20s ease-out both}
+.eddeli-launch-arc{animation:eddeli-launch-sweep 1.02s -.18s cubic-bezier(.23,.66,.23,1) both}
+.eddeli-launch-frame{animation:eddeli-launch-lock .9s -.10s ease-out both}
 .eddeli-launch-name{margin:0;font:700 1.65rem Georgia,serif;letter-spacing:.36em;text-indent:.36em}
 #eddeli-launch-status{margin:.65rem 0 0;color:#e3ddcf;font:inherit;font-size:.95rem}
 @keyframes eddeli-launch-assemble{
-  0%,12%,100%{transform:translate(0,0) rotate(0deg)}
-  53%{transform:translate(var(--piece-x),var(--piece-y)) rotate(var(--piece-turn))}
+  0%{opacity:.52;transform:translate(var(--piece-x),var(--piece-y)) rotate(var(--piece-turn)) scale(.72)}
+  78%{opacity:1;transform:translate(0,0) rotate(0) scale(1.035)}
+  100%{opacity:1;transform:none}
+}
+@keyframes eddeli-launch-wave{
+  0%{opacity:.75;transform:scale(.62)}
+  100%{opacity:0;transform:scale(1.57)}
+}
+@keyframes eddeli-launch-sweep{
+  0%{opacity:.86;transform:rotate(-125deg) scale(.8)}
+  72%{opacity:.48}
+  100%{opacity:0;transform:rotate(200deg) scale(1.13)}
+}
+@keyframes eddeli-launch-lock{
+  0%{opacity:.22}
+  72%{opacity:1}
+  100%{opacity:.9}
 }
 @media(prefers-reduced-motion:reduce){
   #eddeli-launch{transition:none}
-  #eddeli-launch.is-animating .eddeli-launch-piece{animation:none}
+  .eddeli-launch-piece,.eddeli-launch-frame{animation:none}
+  .eddeli-launch-ring,.eddeli-launch-arc{display:none}
 }
 </style>
 <style>
@@ -394,12 +414,16 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
           <stop offset="1" stop-color="#a97830"/>
         </linearGradient>
       </defs>
-      <rect x="22" y="22" width="100" height="100" rx="12" fill="none" stroke="url(#eddeli-launch-gold)" stroke-width="2.8"/>
+      <g fill="none" stroke="url(#eddeli-launch-gold)">
+        <circle class="eddeli-launch-ring" cx="72" cy="72" r="48" stroke-width="1.25"/>
+        <ellipse class="eddeli-launch-arc" cx="72" cy="72" rx="61" ry="35" pathLength="1" stroke-dasharray=".32 .68" stroke-linecap="round" stroke-width="2.4"/>
+        <rect class="eddeli-launch-frame" x="22" y="22" width="100" height="100" rx="12" stroke-width="2.8"/>
+      </g>
       <g fill="url(#eddeli-launch-gold)">
-        <path class="eddeli-launch-piece" style="--piece-x:-12px;--piece-y:0px;--piece-turn:-21deg" d="M54 46H60V98H54Z"/>
-        <path class="eddeli-launch-piece" style="--piece-x:9px;--piece-y:-10px;--piece-turn:25deg" d="M59.7 46H93V52H59.7Z"/>
-        <path class="eddeli-launch-piece" style="--piece-x:18px;--piece-y:0px;--piece-turn:-26deg" d="M59.7 69H85V75H59.7Z"/>
-        <path class="eddeli-launch-piece" style="--piece-x:9px;--piece-y:10px;--piece-turn:25deg" d="M59.7 92H93V98H59.7Z"/>
+        <path class="eddeli-launch-piece" style="--piece-origin:57px 72px;--piece-x:-34px;--piece-y:8px;--piece-turn:-70deg" d="M54 46H60V98H54Z"/>
+        <path class="eddeli-launch-piece" style="--piece-origin:76px 49px;--piece-x:6px;--piece-y:-37px;--piece-turn:78deg" d="M59.7 46H93V52H59.7Z"/>
+        <path class="eddeli-launch-piece" style="--piece-origin:72px 72px;--piece-x:39px;--piece-y:-10px;--piece-turn:-90deg" d="M59.7 69H85V75H59.7Z"/>
+        <path class="eddeli-launch-piece" style="--piece-origin:76px 95px;--piece-x:20px;--piece-y:34px;--piece-turn:65deg" d="M59.7 92H93V98H59.7Z"/>
       </g>
     </svg>
     <p class="eddeli-launch-name" aria-hidden="true">EDDELI</p>
@@ -423,7 +447,6 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
   if (!reducedMotion) {
     requestAnimationFrame(() => {
       if (!launch.isConnected) return;
-      launch.classList.add('is-animating');
       requestAnimationFrame(() => {
         visibleSince = performance.now();
         if (ready) reveal();
