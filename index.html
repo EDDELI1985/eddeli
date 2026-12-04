@@ -20,18 +20,15 @@
   text-align:center;transition:opacity .22s ease}
 #eddeli-launch.is-ready{opacity:0;pointer-events:none}
 .eddeli-launch-art{display:block;width:min(78vw,300px);height:auto;margin:auto}
-.eddeli-launch-letter{stroke-dasharray:1}
-.eddeli-launch-near{opacity:0}
-#eddeli-launch.is-animating .eddeli-launch-letter{animation:eddeli-launch-draw .65s ease-out both}
-#eddeli-launch.is-animating .eddeli-launch-near{animation:eddeli-launch-depth 2.6s linear infinite}
+.eddeli-launch-d{stroke-dasharray:1;stroke-dashoffset:1}
+#eddeli-launch.is-animating .eddeli-launch-d{animation:eddeli-launch-draw .82s linear both}
 .eddeli-launch-name{margin:0;font:700 1.65rem Georgia,serif;letter-spacing:.42em;text-indent:.42em}
 #eddeli-launch-status{margin:.65rem 0 0;color:#e3ddcf;font:inherit;font-size:.95rem}
 @keyframes eddeli-launch-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes eddeli-launch-depth{0%,7%,45%,100%{opacity:0}16%,37%{opacity:1}}
 @media(prefers-reduced-motion:reduce){
   #eddeli-launch{transition:none}
-  #eddeli-launch.is-animating .eddeli-launch-letter{animation:none}
-  .eddeli-launch-particles,.eddeli-launch-near{display:none}
+  .eddeli-launch-d{stroke-dashoffset:0}
+  .eddeli-launch-particles{display:none}
 }
 </style>
 <style>
@@ -399,35 +396,29 @@ body{background:#f4f6fa;color:#18243a}.topbar{background:#101a32;border-bottom:1
           <stop offset=".4" stop-color="#ffce6b" stop-opacity=".42"/>
           <stop offset="1" stop-color="#ffbd58" stop-opacity="0"/>
         </radialGradient>
-        <path id="eddeli-launch-orbit" d="M282 132C272 63 209 66 160 132C111 198 48 201 38 132C48 63 111 66 160 132C209 198 272 201 282 132Z"/>
+        <path id="eddeli-launch-orbit" d="M163 130V84H184C219 84 247 103 247 130C247 157 219 176 184 176H163V130Z"/>
         <g id="eddeli-launch-light">
           <circle r="18" fill="url(#eddeli-launch-glow)"/>
           <circle r="4.3" fill="#ffda80"/>
           <circle r="2.3" fill="#fff6d8"/>
         </g>
-        <g id="eddeli-launch-pair">
-          <g>
-            <use href="#eddeli-launch-light"/>
-            <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
-          </g>
-          <g transform="translate(320 0) scale(-1 1)">
-            <g>
-              <use href="#eddeli-launch-light"/>
-              <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
-            </g>
-          </g>
-        </g>
-        <path id="eddeli-launch-e" pathLength="1" d="M195 81H126V183H195M126 132H181"/>
       </defs>
-      <rect x="81" y="53" width="158" height="158" rx="19" fill="none" stroke="#d4aa59" stroke-opacity=".42" stroke-width="2"/>
-      <g class="eddeli-launch-particles" fill="none" stroke="#e8b960" stroke-width="1" stroke-opacity=".23">
-        <use href="#eddeli-launch-orbit"/>
-        <use href="#eddeli-launch-orbit" transform="translate(320 0) scale(-1 1)"/>
+      <rect x="41" y="53" width="238" height="154" rx="19" fill="none" stroke="#d4aa59" stroke-opacity=".42" stroke-width="2"/>
+      <g fill="none" stroke="url(#eddeli-launch-gold)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M131 84H74V176H131M74 130H119"/>
+        <path class="eddeli-launch-d" pathLength="1" d="M163 130V84H184C219 84 247 103 247 130"/>
+        <path class="eddeli-launch-d" pathLength="1" d="M163 130V176H184C219 176 247 157 247 130"/>
       </g>
-      <use class="eddeli-launch-particles" href="#eddeli-launch-pair"/>
-      <use href="#eddeli-launch-e" fill="none" stroke="#172337" stroke-width="22" stroke-linecap="square"/>
-      <use class="eddeli-launch-letter" href="#eddeli-launch-e" fill="none" stroke="url(#eddeli-launch-gold)" stroke-width="12" stroke-linecap="square"/>
-      <use class="eddeli-launch-near" href="#eddeli-launch-pair"/>
+      <g class="eddeli-launch-particles">
+        <g>
+          <use href="#eddeli-launch-light"/>
+          <animateMotion dur="1.64s" repeatCount="indefinite"><mpath href="#eddeli-launch-orbit"/></animateMotion>
+        </g>
+        <g>
+          <use href="#eddeli-launch-light"/>
+          <animateMotion dur="1.64s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#eddeli-launch-orbit"/></animateMotion>
+        </g>
+      </g>
     </svg>
     <p class="eddeli-launch-name" aria-hidden="true">EDDELI</p>
     <p id="eddeli-launch-status" role="status">Abriendo EDDELI…</p>

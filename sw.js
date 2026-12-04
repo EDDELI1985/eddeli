@@ -1,4 +1,4 @@
-const CACHE_NAME = "eddeli-shell-v47";
+const CACHE_NAME = "eddeli-shell-v48";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./herramientas.html", "./herramientas.css", "./herramientas.js", "./icon.svg", "./icon-512.png", "./language.js?v=20261113-language-syntax-fix-1", "./lash-visual-library.js?v=20261113-part1-visual-1", "./lash-course-content.js?v=20261113-part1-content-1", "./lash-course-enhancements.js?v=20261113-part1-diagrams-1", "./lash-academic-library.js?v=20261114-illustrations-1", "./lash-material-catalog.js?v=20261114-styles-2"];
 const TOOLS_DOCUMENT = new URL("./herramientas.html", self.registration.scope).pathname;
 self.addEventListener("install", event => {
