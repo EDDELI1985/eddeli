@@ -311,9 +311,14 @@
     player.playsInline = true;
     player.setAttribute('aria-label', post.description || 'Video de la publicación');
     player.hidden = true;
-    const open = action('Cargar video', async () => {
+    const open = action('Ver video', async () => {
+      if (!account || !profile) {
+        location.hash = 'perfil';
+        return;
+      }
+      const user = account.id;
       const media = result(await videos.download(post.video_path));
-      if (!player.isConnected) return;
+      if (!player.isConnected || account?.id !== user || !profile) return;
       const url = URL.createObjectURL(media);
       urls.add(url);
       player.src = url;
@@ -421,7 +426,7 @@
     }
 
     panel.append(list, showMore);
-    if (profile) {
+    if (account && profile) {
       const form = el('form');
       const label = el('label', 'Escribe un comentario');
       const field = el('textarea');
@@ -435,6 +440,10 @@
         event.preventDefault();
         const body = field.value.trim();
         if (!body) return;
+        if (!account || !profile) {
+          location.hash = 'perfil';
+          return;
+        }
         void perform(submit, async () => {
           result(await comments().insert({ post_id: post.id, body }));
           field.value = '';
@@ -460,9 +469,12 @@
     fallback.type = 'url';
     fallback.readOnly = true;
     fallback.hidden = true;
-    fallback.value = url.href;
     fallback.setAttribute('aria-label', 'Enlace de la publicación');
     const button = action('Compartir', async () => {
+      if (!account || !profile) {
+        location.hash = 'perfil';
+        return;
+      }
       if (navigator.share) {
         try {
           await navigator.share({ title: 'Publicación · Club de Fans ELI', url: url.href });
@@ -478,6 +490,8 @@
           return;
         } catch {}
       }
+      if (!account || !profile || !fallback.isConnected) return;
+      fallback.value = url.href;
       fallback.hidden = false;
       fallback.select();
       notify('Enlace listo para copiar.');
@@ -490,7 +504,7 @@
     controls.className = 'post-interactions';
     const thread = commentThread(post, refresh);
     const like = action('Me gusta', async () => {
-      if (!profile) {
+      if (!account || !profile) {
         location.hash = 'perfil';
         return;
       }

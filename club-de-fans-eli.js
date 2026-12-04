@@ -1333,7 +1333,8 @@ function resetPublicBooking(){
  if(!window.ELIClubBooking){publicBooking.append(clubText('p','No se pudo cargar la nueva sección. Actualiza EDDELI.'));return;}
  window.ELIClubBooking.mount(publicBooking,{
   name:card?.name||'',
-  isMember:()=>Boolean(token&&card),
+  canExport:()=>Boolean(token&&card&&profileReady),
+  onSignIn:()=>openPublicAccess('appointment'),
   registerReservation:row=>{
    if(!bookingProofs.has(row.requestId))bookingProofs.set(row.requestId,randomClubToken());
    return rpc('public_booking_with_card',{
@@ -1431,7 +1432,11 @@ async function makePostal(socia,service,preference,reward,price,photo){
 let profileReady = false;
 let profileRevision = 0;
 function displayPhoto(photo,complete=false) {
+ const wasReady=profileReady;
  profileReady = Boolean(photo && complete);
+ if(wasReady!==profileReady){
+  publicBooking.querySelector('.eli-club-booking')?.dispatchEvent(new Event('eli-booking-profile-change'));
+ }
  avatar.hidden = !photo;
  photoForm.hidden = profileReady;
  photoForm.elements.photo.required = !photo;
