@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#311a2c">
   <title>Comunidad · Club de Fans ELI</title>
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./comunidad.css?v=iconos-club-1">
+  <link rel="stylesheet" href="./comunidad.css?v=comunidad-social-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=iconos-club-1"></script>
+  <script defer src="./comunidad.js?v=comunidad-social-1"></script>
 </head>
 <body>
   <header class="top">
@@ -21,10 +21,9 @@
     <p id="return-to-club"><a class="button secondary" href="./#club-eli">← Volver al Club</a></p>
     <div class="hero">
       <h1>Comunidad</h1>
-      <p>Comparte tus fotos de belleza y sigue a las personas que te inspiran.</p>
     </div>
     <nav aria-label="Comunidad del Club" class="tabs">
-      <a href="#descubrir">Descubrir</a>
+      <a href="#descubrir">Publicaciones</a>
       <a href="#siguiendo">Siguiendo</a>
       <a href="#publicar" id="publish-link">Publicar</a>
       <a href="#perfil">Mi perfil</a>
@@ -50,6 +49,13 @@
     </section>
 
     <section id="feed" hidden>
+      <section id="story-strip" class="story-strip" aria-labelledby="story-title" hidden>
+        <div class="story-header">
+          <h2 id="story-title">Historias</h2>
+          <a class="button secondary" href="#publicar/historia">＋ Historia</a>
+        </div>
+        <div id="stories" class="story-list"></div>
+      </section>
       <a class="button" id="join" href="#crear-perfil" hidden>Registrarme</a>
       <div id="member"></div>
       <h2 id="feed-title">Descubrir</h2>
@@ -144,16 +150,19 @@
     </section>
 
     <section id="publication-options" class="box" hidden>
-      <h2>Nueva publicación</h2>
+      <h2 id="publication-title">Nueva publicación</h2>
+      <p id="story-expiration" hidden>Tu historia será visible durante 24 horas.</p>
       <div class="publication-choices">
-        <a class="secondary button" href="#publicar/foto">Foto</a>
-        <a class="secondary button" href="#publicar/video">Video</a>
+        <a class="secondary button" id="publish-photo" href="#publicar/foto">Foto</a>
+        <a class="secondary button" id="publish-video" href="#publicar/video">Video</a>
+        <a class="secondary button" id="publish-story" href="#publicar/historia">Historia</a>
       </div>
       <p><a href="#perfil">Volver a mi perfil</a></p>
     </section>
 
     <section id="composer" class="box" hidden>
       <h2 id="composer-title">Nueva foto</h2>
+      <p id="story-composer-note" hidden>Tu historia será visible durante 24 horas.</p>
       <p><a href="#normas">Normas para publicar</a></p>
       <form id="post-form">
         <label><span id="post-file-label">Foto</span><input type="file" name="image" required accept="image/jpeg,image/png,image/webp"></label>
@@ -168,7 +177,7 @@
           </select>
         </label>
         <button type="submit">Publicar</button>
-        <a class="secondary button" href="#publicar">Volver</a>
+        <a class="secondary button" id="composer-back" href="#publicar">Volver</a>
       </form>
     </section>
 
