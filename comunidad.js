@@ -39,7 +39,8 @@
   const pageSize = 12;
   const storyVisibilityMs = 24 * 60 * 60 * 1000;
   const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
-  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery'];
+  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery', 'private-messages'];
+  const privateMessages = window.eddeliPrivateMessages?.({ client, get, el, link, result, image });
   const urls = new Set();
   const videoPreviews = new Map();
   const videoObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -124,6 +125,10 @@
     const tab = Object.hasOwn(profileTabs, section) ? section : 'publicaciones';
     const match = /^(persona|publicacion|editar-publicacion)-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(main);
     if (match) return { page: match[1].toLowerCase(), id: match[2].toLowerCase(), tab };
+    if (main === 'mensajes') {
+      const peer = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(section) ? section.toLowerCase() : null;
+      return { page: 'mensajes', id: peer };
+    }
     if (main === 'perfil') return { page: 'perfil', id: account?.id, tab };
     if (main === 'publicar') {
       const story = section === 'historia';
@@ -291,6 +296,12 @@
       actions.insertBefore(publish, actions.lastElementChild);
     } else {
       actions.append(followButton(person));
+      if (privateMessages) {
+        const message = link('✉ Mensaje privado', '#mensajes/' + person.id);
+        message.className = 'button secondary';
+        message.setAttribute('aria-label', 'Mensaje privado a ' + person.display_name);
+        actions.append(message);
+      }
       if (profile) actions.append(reportForm('perfil', person.id));
     }
     const meta = el('div');
@@ -985,6 +996,8 @@
     const version = ++pageVersion;
     const state = route();
     const { page, id } = state;
+    privateMessages?.start(profile?.id || null);
+    if (page !== 'mensajes') privateMessages?.close();
     editingPost = null;
     if (page !== 'cambiar-cuenta' && accessMode === 'switch') {
       get('account-form').reset();
@@ -1012,6 +1025,21 @@
     try {
       if (page === 'normas') {
         show('rules');
+        return;
+      }
+      if (page === 'mensajes') {
+        if (sessionFailed) show('session-retry');
+        else if (!account) {
+          configureAccess('login');
+          show('access');
+        } else if (!profile) location.hash = 'perfil';
+        else if (privateMessages) {
+          show('private-messages');
+          await privateMessages.open(id && id !== account.id ? id : null);
+        } else {
+          show(null);
+          notify('No pudimos abrir Mensajes. Recarga la página para volver a intentar.');
+        }
         return;
       }
       if (page === 'recuperar-perfil') {
@@ -1162,6 +1190,7 @@
   async function loadSession(next, version) {
     ++pageVersion;
     if (account?.id !== next?.id) {
+      privateMessages?.start(null);
       get('account-form').reset();
       hideAccountPassword();
       get('recovery-code-form').reset();
@@ -1320,7 +1349,9 @@
   get('account-form').onsubmit = event => {
     event.preventDefault();
     const fields = event.currentTarget.elements;
-    const registering = route().page === 'crear-perfil';
+    const page = route().page;
+    const registering = page === 'crear-perfil';
+    const destination = page === 'mensajes' ? location.hash : '#perfil';
     void perform(event.submitter, async () => {
       const email = fields.email.value.trim().toLowerCase();
       const password = fields.password.value;
@@ -1350,7 +1381,7 @@
       const { session } = result(credentials);
       fields.password.value = '';
       hideAccountPassword();
-      history.replaceState(null, '', '#perfil');
+      history.replaceState(null, '', destination);
       if (session?.user.id === account?.id && connected) await render();
       else await connect(session);
     });

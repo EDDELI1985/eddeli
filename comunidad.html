@@ -6,9 +6,10 @@
   <meta name="theme-color" content="#311a2c">
   <title>Comunidad · Club de Fans ELI</title>
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./comunidad.css?v=comunidad-video-en-publicacion-1">
+  <link rel="stylesheet" href="./comunidad.css?v=comunidad-mensajes-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./comunidad.js?v=comunidad-editar-contenido-1"></script>
+  <script defer src="./comunidad-mensajes.js?v=1"></script>
+  <script defer src="./comunidad.js?v=comunidad-mensajes-1"></script>
 </head>
 <body>
   <header class="top">
@@ -24,6 +25,7 @@
     </div>
     <nav aria-label="Mi cuenta" class="account-actions">
       <a class="button secondary" href="#perfil" id="my-profile-link">Entrar a mi perfil</a>
+      <a class="button secondary dm-link" href="#mensajes" id="private-messages-link" hidden><span aria-hidden="true">✉</span> Mensajes <span class="dm-count" id="private-message-count" hidden></span></a>
       <a class="button secondary" href="#cambiar-cuenta" id="change-account-link" hidden>Cambiar de cuenta</a>
     </nav>
     <nav aria-label="Comunidad del Club" class="tabs">
@@ -35,6 +37,13 @@
       <a href="#moderacion" id="moderation-link" hidden>Reportes</a>
     </nav>
     <p id="status" role="status" aria-live="polite"></p>
+
+    <section id="private-messages" class="box" hidden>
+      <a href="#mensajes" id="dm-back" hidden>← Volver a Mensajes</a>
+      <h2 id="dm-title">Mensajes privados</h2>
+      <div id="dm-body"></div>
+      <p id="dm-status" role="status" aria-live="polite"></p>
+    </section>
 
     <section id="rules" class="box community-rules" hidden>
       <h2>Normas de la Comunidad del Club ELI</h2>
