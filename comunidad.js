@@ -462,6 +462,31 @@
     return { details, summary };
   }
 
+  function postActionIcon(control, label, name) {
+    const paths = {
+      heart: 'M20.8 4.6a5.4 5.4 0 0 0-7.6 0L12 5.8l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l1.2 1.2L12 21l7.6-7.6 1.2-1.2a5.4 5.4 0 0 0 0-7.6Z',
+      comment: 'M21 11.5a8.6 8.6 0 0 1-8.8 8.4 9 9 0 0 1-3.1-.6L4 21l1.7-4.1A8 8 0 0 1 3.4 11.5a8.8 8.8 0 0 1 17.6 0Z',
+      share: 'M14 4v5c-5.8.4-9.2 3.7-10.5 9.5 2.9-3.1 6.1-4.5 10.5-4.5v5l7-7.5L14 4Z'
+    };
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.classList.add('post-action-icon');
+    const shape = document.createElementNS(ns, 'path');
+    shape.setAttribute('d', paths[name]);
+    icon.append(shape);
+    const count = el('span');
+    count.className = 'post-action-count';
+    count.setAttribute('aria-hidden', 'true');
+    count.hidden = true;
+    control.classList.add('post-action-icon-button');
+    control.setAttribute('aria-label', label);
+    control.title = label;
+    control.replaceChildren(icon, count);
+    return count;
+  }
+
   function sharePost(post) {
     const url = new URL(location.pathname, location.origin);
     url.hash = 'publicacion-' + post.id;
@@ -496,6 +521,7 @@
       fallback.select();
       notify('Enlace listo para copiar.');
     });
+    postActionIcon(button, 'Compartir', 'share');
     return [button, fallback];
   }
 
@@ -512,10 +538,18 @@
       else result(await likes().upsert({ post_id: post.id }, { onConflict: 'post_id,member_id', ignoreDuplicates: true }));
       await refresh();
     });
+    const likeCount = postActionIcon(like, 'Me gusta', 'heart');
+    const commentCount = postActionIcon(thread.summary, 'Comentarios', 'comment');
     function paint() {
-      like.textContent = 'Me gusta' + (counts?.likes ? ' · ' + counts.likes : '');
+      for (const [control, output, label, number] of [
+        [like, likeCount, 'Me gusta', counts?.likes],
+        [thread.summary, commentCount, 'Comentarios', counts?.comments]
+      ]) {
+        output.hidden = !number;
+        output.textContent = number || '';
+        control.setAttribute('aria-label', label + (number ? ' · ' + number : ''));
+      }
       like.setAttribute('aria-pressed', String(Boolean(counts?.liked)));
-      thread.summary.textContent = 'Comentarios' + (counts?.comments ? ' · ' + counts.comments : '');
     }
     async function refresh() {
       counts = (await postCounts([post.id])).get(post.id);
