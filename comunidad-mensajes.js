@@ -202,7 +202,7 @@
           avatar.replaceChildren(photo);
         });
       }
-      return avatar;
+      return window.clubPresence?.wrap(avatar, person.id, true) ?? avatar;
     }
 
     function conversationIdentity(person, user) {

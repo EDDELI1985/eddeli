@@ -710,6 +710,7 @@ async function loadProfileAvatar(person,avatar){
  }
 }
 
+let carouselPresenceStarted=false;
 async function loadPublicProfiles(){
  if(profilePageLoading)return;
  profilePageLoading=true;
@@ -719,6 +720,15 @@ async function loadPublicProfiles(){
   publicProfilesClient??=window.supabase.createClient(base,key,{
    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'eddeli-club-public-people'}
   });
+  if(window.clubPresence&&!carouselPresenceStarted){
+   const presenceClient=window.supabase.createClient(base,key,{
+    auth:{detectSessionInUrl:false,storageKey:'eddeli-club-community-auth'}
+   });
+   window.clubPresence.start(presenceClient,()=>root.classList.contains('active'));
+   const presenceVisibility=new MutationObserver(window.clubPresence.updateActivity);
+   presenceVisibility.observe(root,{attributes:true,attributeFilter:['class']});
+   carouselPresenceStarted=true;
+  }
   const {data,error}=await publicProfilesClient.from('club_community_profiles')
    .select('id,display_name,avatar_path')
    .order('display_name').order('id')
@@ -735,7 +745,7 @@ async function loadPublicProfiles(){
    const avatar=clubText('span',initials);
    avatar.className='fan-profile-avatar';
    avatar.setAttribute('aria-hidden','true');
-   link.append(avatar,name);
+   link.append(window.clubPresence?.wrap(avatar,person.id)??avatar,name);
    item.append(link);
    profileList.append(item);
    void loadProfileAvatar(person,avatar);

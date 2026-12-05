@@ -1,0 +1,27 @@
+.club-presence {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+}
+.club-presence-picture { position: relative; display: block; }
+.club-presence-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 1px #134e2a35;
+  pointer-events: none;
+}
+.club-presence-large { margin-top: -1.55rem; }
+.member-info .club-presence-large > .profile-avatar { margin-top: 0; }
+.club-presence-large .club-presence-dot { right: 4px; bottom: 4px; width: 20px; height: 20px; border-width: 3px; }
+.club-presence-label { margin-top: 3px; color: #166534; font-size: .68rem; font-weight: 750; line-height: 1.15; white-space: nowrap; }
+.club-presence [hidden] { display: none; }

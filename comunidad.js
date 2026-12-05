@@ -19,6 +19,9 @@
     'sb_publishable_d3KzzBG8sXIz_p9YJ1jR4A_2x6xbKJb',
     { auth: { storageKey: 'eddeli-club-community-auth' } }
   );
+  const presence = window.clubPresence;
+  presence?.start(client);
+  const withPresence = (avatar, id) => presence?.wrap(avatar, id) ?? avatar;
   const profiles = () => client.from('club_community_profiles');
   const posts = () => client.from('club_community_posts');
   const follows = () => client.from('club_community_follows');
@@ -234,7 +237,7 @@
     const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
     avatar.className = 'avatar';
     avatar.setAttribute('aria-hidden', 'true');
-    row.append(avatar, link(person.display_name, '#persona-' + person.id));
+    row.append(withPresence(avatar, person.id), link(person.display_name, '#persona-' + person.id));
     if (person.avatar_path) void image(person.avatar_path, '', avatar);
     return row;
   }
@@ -314,7 +317,7 @@
       bio.className = 'profile-bio';
       meta.append(bio);
     }
-    info.append(avatar, meta, actions);
+    info.append(withPresence(avatar, person.id), meta, actions);
     const tabs = el('nav');
     tabs.className = 'profile-tabs';
     tabs.setAttribute('aria-label', 'Contenido del perfil');
@@ -863,7 +866,7 @@
         const avatar = el('span', Array.from(person.display_name)[0].toLocaleUpperCase('es'));
         avatar.className = 'avatar';
         avatar.setAttribute('aria-hidden', 'true');
-        item.append(avatar, el('span', person.display_name));
+        item.append(withPresence(avatar, person.id), el('span', person.display_name));
         target.append(item);
         if (person.avatar_path) void image(person.avatar_path, '', avatar);
       }
@@ -1466,6 +1469,7 @@
 
   get('signout').onclick = event => {
     void perform(event.currentTarget, async () => {
+      await presence?.leave();
       result(await client.auth.signOut({ scope: 'local' }));
       history.replaceState(null, '', '#perfil');
       await connect(null);
