@@ -42,7 +42,36 @@ $("photoFile").onchange=async()=>{const file=$("photoFile").files?.[0];$("photoF
 async function loadChat(){if(activeThread)return loadDirect();const r=await db.from("whatseli_messages").select("sender,body,created_at,id").eq("user_id",user.id).order("id",{ascending:false}).limit(100);if(r.error)throw r.error;$("messages").replaceChildren();bubble("¡Hola! Soy ELI 💕 ¿En qué puedo ayudarte?");for(const m of r.data.reverse())bubble(m.body,m.sender==="user",m.created_at);$("messages").scrollTop=$("messages").scrollHeight;}
 async function init(){if(!window.supabase)throw Error("No se pudo cargar el acceso. Comprueba tu conexión.");db=window.supabase.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const r=await db.auth.getUser();user=r.data?.user;if(user)await loadProfile();else show("login");}
 $("loginForm").onsubmit=async e=>{e.preventDefault();notice("");try{const r=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(r.error)throw Error("No se pudo iniciar sesión. Revisa tus datos.");user=r.data.user;$("password").value="";await loadProfile();}catch(e){error(e);}};
-$("profileForm").onsubmit=async e=>{e.preventDefault();if(photoBusy){notice("Espera a que termine de cargar la foto.");return;}notice("");try{const phone=normalizePhone($("phone").value,$("country").value);if(!phone)throw Error("Revisa el país y el número. Usa el formato internacional completo si es necesario.");const name=$("name").value.trim();if(name.length<2)throw Error("Introduce tu nombre.");const r=await db.from("whatseli_contacts").upsert({user_id:user.id,display_name:name,phone,updated_at:new Date().toISOString()});if(r.error)throw r.error;const p=await db.from("whatseli_profile_details").upsert({user_id:user.id,photo:draftPhoto,share_presence:$("sharePresence").checked});if(p.error)throw p.error;lastHeartbeat=0;await loadProfile();}catch(e){error(e);}};
+let profileSaving=false;
+$("profileForm").onsubmit=async e=>{
+ e.preventDefault();
+ if(profileSaving)return;
+ if(photoBusy){notice("Espera a que termine de cargar la foto.");return;}
+ notice("");
+ const submit=$("profileForm").querySelector('button:not([type]),button[type="submit"]');
+ profileSaving=true;if(submit){submit.disabled=true;submit.textContent="Guardando…";}
+ try{
+ const phone=normalizePhone($("phone").value,$("country").value);
+ if(!phone)throw Error("Revisa el país y el número. Usa el formato internacional completo si es necesario.");
+ const name=$("name").value.trim();
+ if(name.length<2)throw Error("Introduce tu nombre.");
+ const uid=user?.id;if(!uid)throw Error("Inicia sesión nuevamente.");
+ const photo=draftPhoto,share=$("sharePresence").checked;
+ const data={display_name:name,phone,updated_at:new Date().toISOString()};
+ const r=await db.from("whatseli_contacts").upsert({user_id:uid,...data});
+ if(r.error)throw r.error;
+ const existing=await db.from("whatseli_profile_details").select("user_id").eq("user_id",uid).maybeSingle();
+ if(existing.error)throw existing.error;
+ const values={photo,share_presence:share};
+ const p=existing.data?await db.from("whatseli_profile_details").update(values).eq("user_id",uid).select("user_id").single():await db.from("whatseli_profile_details").insert({user_id:uid,...values}).select("user_id").single();
+ if(p.error)throw p.error;
+ contact={display_name:name,phone};details=values;lastHeartbeat=0;
+ paintAvatar($("ownAvatar"),name,photo);
+ $("identity").textContent=name+" · "+phone;
+ show("inbox");showPendingInvite();notice("Perfil guardado correctamente.");
+ Promise.allSettled([heartbeat(),loadPeople()]).then(()=>{});
+ }catch(e){error(e);}finally{profileSaving=false;if(submit){submit.disabled=false;submit.textContent="Guardar perfil";}}
+};
 $("edit").onclick=()=>{$("name").value=contact.display_name;$("phone").value=contact.phone;const match=prefixes.slice().sort((a,b)=>b[1].length-a[1].length).find(x=>contact.phone.startsWith("+"+x[1]));$("country").value=match?.[0]||"OTHER";editProfile();};$("logout").onclick=async()=>{const r=await db.auth.signOut({scope:"local"});if(r.error){error(r.error);return;}user=null;contact=null;details=null;draftPhoto=null;peers.clear();lastHeartbeat=0;activeThread=null;inviteData=null;$("invitePanel").hidden=true;$("inviteLink").value="";$("acceptPanel").hidden=true;clearPendingInvite();$("people").replaceChildren();$("messages").replaceChildren();$("identity").textContent="";$("name").value="";$("phone").value="";$("country").value="CU";$("message").value="";show("login");};
 $("openChat").onclick=async()=>{activeThread=null;paintAvatar($("chatAvatar"),"ELI",null);$("chatName").textContent="ELI";$("chatStatus").textContent="Asistente virtual";$("block").hidden=true;$("messages").replaceChildren();notice("");show("chat");try{await loadChat();}catch(e){error(e);}};$("back").onclick=()=>{if(busy)return;activeThread=null;notice("");show("inbox");loadPeople().catch(error);};
 $("send").onsubmit=async e=>{e.preventDefault();if(busy)return;const msg=$("message").value.trim();if(!msg)return;busy=true;$("sendButton").disabled=true;notice("");try{if(activeThread){const r=await db.rpc("whatseli_send_dm",{p_thread:activeThread.id,p_request:crypto.randomUUID(),p_body:msg});if(r.error)throw r.error;$("message").value="";await loadDirect();return;}const s=await db.auth.getSession();if(!s.data.session)throw Error("Vuelve a iniciar sesión.");const r=await fetch("https://ywkqfmxtceyktovyzhbt.supabase.co/functions/v1/whatseli-chat",{method:"POST",headers:{apikey:"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",Authorization:"Bearer "+s.data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({message:msg,request_id:crypto.randomUUID()})});const result=await r.json();if(!r.ok)throw Error(result.error||"No se pudo enviar.");$("message").value="";await loadChat();}catch(e){error(e);}finally{busy=false;$("sendButton").disabled=false;}};
