@@ -1,0 +1,59 @@
+{
+  "status": "draft",
+  "enabled": false,
+  "publicationApproved": false,
+  "paidServicesApproved": false,
+  "catalog": [
+    {
+      "id": "lashes-professional",
+      "courseRef": "course-draft.json",
+      "provider": "hotmart",
+      "productId": null,
+      "checkoutUrl": null,
+      "price": null,
+      "currency": null,
+      "enabled": false
+    }
+  ],
+  "futureCategories": [
+    "Cejas",
+    "Uñas",
+    "Estética facial"
+  ],
+  "access": {
+    "existingEDDELIStudents": "unchanged",
+    "hotmartBuyers": "Hotmart Club",
+    "syncEnabled": false
+  },
+  "webhooks": {
+    "enabled": false,
+    "requireServerSideAuthentication": true,
+    "idempotencyKey": "event_id",
+    "events": [
+      "purchase_approved",
+      "purchase_refunded",
+      "purchase_chargeback"
+    ]
+  },
+  "certificate": {
+    "requireAcademicCompletion": true,
+    "externalAccreditation": false
+  },
+  "releaseGates": [
+    "Full backup of code and database",
+    "Verify existing curriculum",
+    "Confirm Hotmart account and product",
+    "Verify Cuba eligibility and payment options",
+    "Test purchase and refund in supported test environment",
+    "Owner approval",
+    "Regression testing"
+  ],
+  "assistant": {
+    "enabled": false,
+    "knowledgeSources": [
+      "approved curriculum",
+      "approved academy FAQ"
+    ],
+    "whatsappEnabled": false
+  }
+}
