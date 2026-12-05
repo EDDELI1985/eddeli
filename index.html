@@ -1034,7 +1034,7 @@ function openModule(index){
 /* La lista se renderiza al final, cuando ya está disponible la función esc(). */
 
 const learningAreas={beauty:{name:"Belleza y estética",description:"ELI BEAUTY ACADEMY es la primera academia de EDDELI. Aquí se reúne la formación profesional relacionada con belleza, cabello, uñas, estética y bienestar.",status:"Disponible"},professional:{name:"Academia y cursos",description:"Un espacio para reunir programas de formación profesional de diferentes especialidades y nuevas academias.",status:"En preparación"},health:{name:"Salud y bienestar",description:"Aprendizaje sobre bienestar, hábitos saludables y cuidado personal.",status:"Próximamente"},food:{name:"Cocina y gastronomía",description:"Técnicas culinarias, cocina y formación gastronómica.",status:"Próximamente"},technology:{name:"Tecnología e innovación",description:"Herramientas digitales, informática e innovación.",status:"Próximamente"},art:{name:"Arte y creatividad",description:"Diseño, fotografía, arte y expresión creativa.",status:"Próximamente"},languages:{name:"Idiomas",description:"Aprende idiomas y desarrolla habilidades para comunicarte con el mundo.",status:"Próximamente"},business:{name:"Desarrollo personal y negocios",description:"Emprendimiento, productividad, liderazgo y habilidades para impulsar proyectos.",status:"Próximamente"},more:{name:"Nuevas áreas",description:"EDDELI está diseñada para incorporar nuevas especialidades, academias, profesores y cursos.",status:"En expansión"}};
-function openLearningArea(key){const area=learningAreas[key];if(!area)return;if(key==="beauty"){go("academia");return;}const box=document.getElementById("area-detail");if(!box)return;box.hidden=false;box.innerHTML="<span class='pill'>"+esc(area.status)+"</span><h2>"+esc(area.name)+"</h2><p>"+esc(area.description)+"</p><p>Esta área formará parte del catálogo de EDDELI. Estamos preparando su contenido.</p>";box.scrollIntoView({behavior:"smooth",block:"nearest"});}
+function openLearningArea(key){if(key==='business'){location.href='./salon-inteligente.html';return;}const area=learningAreas[key];if(!area)return;if(key==="beauty"){go("academia");return;}const box=document.getElementById("area-detail");if(!box)return;box.hidden=false;box.innerHTML="<span class='pill'>"+esc(area.status)+"</span><h2>"+esc(area.name)+"</h2><p>"+esc(area.description)+"</p><p>Esta área formará parte del catálogo de EDDELI. Estamos preparando su contenido.</p>";box.scrollIntoView({behavior:"smooth",block:"nearest"});}
 
 function searchContent(value){
  if(value.trim().length>1){
@@ -2665,6 +2665,7 @@ async function checkSystem(){const el=document.getElementById("system-status");t
     if(window.go("cocina")) renderCocinaPreview();
   }
   window.openLearningArea = function(key){
+    if(key==='business'){location.href='./salon-inteligente.html';return;}
     if(key === "food"){openCocinaForAdmin();return;}
     if(key === "beauty"){
       window.go("academia");
