@@ -23,5 +23,6 @@
 .club-presence-large { margin-top: -1.55rem; }
 .member-info .club-presence-large > .profile-avatar { margin-top: 0; }
 .club-presence-large .club-presence-dot { right: 4px; bottom: 4px; width: 20px; height: 20px; border-width: 3px; }
-.club-presence-label { margin-top: 3px; color: #166534; font-size: .68rem; font-weight: 750; line-height: 1.15; white-space: nowrap; }
+.club-presence-label { margin-top: 3px; color: #674656; font-size: .68rem; font-weight: 750; line-height: 1.15; white-space: nowrap; }
+.club-presence-label.is-online { color: #166534; }
 .club-presence [hidden] { display: none; }

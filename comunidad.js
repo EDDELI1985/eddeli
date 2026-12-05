@@ -21,7 +21,7 @@
   );
   const presence = window.clubPresence;
   presence?.start(client);
-  const withPresence = (avatar, id) => presence?.wrap(avatar, id) ?? avatar;
+  const withPresence = (avatar, id, label = false) => presence?.wrap(avatar, id, label) ?? avatar;
   const profiles = () => client.from('club_community_profiles');
   const posts = () => client.from('club_community_posts');
   const follows = () => client.from('club_community_follows');
@@ -317,7 +317,7 @@
       bio.className = 'profile-bio';
       meta.append(bio);
     }
-    info.append(withPresence(avatar, person.id), meta, actions);
+    info.append(withPresence(avatar, person.id, true), meta, actions);
     const tabs = el('nav');
     tabs.className = 'profile-tabs';
     tabs.setAttribute('aria-label', 'Contenido del perfil');
