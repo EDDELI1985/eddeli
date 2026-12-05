@@ -1,0 +1,353 @@
+{
+  "status": "draft",
+  "brand": "ELI BEAUTY ACADEMY",
+  "title": "Especialista Profesional en Extensiones de Pestañas",
+  "passingScore": 70,
+  "modules": [
+    {
+      "id": "M1",
+      "lessons": [
+        {
+          "id": "M1L1",
+          "title": "Introducción",
+          "status": "pending_content"
+        },
+        {
+          "id": "M1L2",
+          "title": "Ciclo de la pestaña natural",
+          "status": "pending_content"
+        },
+        {
+          "id": "M1L3",
+          "title": "Consulta y ficha",
+          "status": "pending_content"
+        },
+        {
+          "id": "M1L4",
+          "title": "Contraindicaciones",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M2",
+      "lessons": [
+        {
+          "id": "M2L1",
+          "title": "Higiene de manos",
+          "status": "pending_content"
+        },
+        {
+          "id": "M2L2",
+          "title": "Desinfección",
+          "status": "pending_content"
+        },
+        {
+          "id": "M2L3",
+          "title": "Preparación del puesto",
+          "status": "pending_content"
+        },
+        {
+          "id": "M2L4",
+          "title": "Prevención de incidentes",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M3",
+      "lessons": [
+        {
+          "id": "M3L1",
+          "title": "Pinzas",
+          "status": "pending_content"
+        },
+        {
+          "id": "M3L2",
+          "title": "Fibras y curvaturas",
+          "status": "pending_content"
+        },
+        {
+          "id": "M3L3",
+          "title": "Parches y cintas",
+          "status": "pending_content"
+        },
+        {
+          "id": "M3L4",
+          "title": "Selección de materiales",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M4",
+      "lessons": [
+        {
+          "id": "M4L1",
+          "title": "Composición del adhesivo",
+          "status": "pending_content"
+        },
+        {
+          "id": "M4L2",
+          "title": "Humedad y temperatura",
+          "status": "pending_content"
+        },
+        {
+          "id": "M4L3",
+          "title": "Dosificación",
+          "status": "pending_content"
+        },
+        {
+          "id": "M4L4",
+          "title": "Reacciones y seguridad",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M5",
+      "lessons": [
+        {
+          "id": "M5L1",
+          "title": "Aislamiento",
+          "status": "pending_content"
+        },
+        {
+          "id": "M5L2",
+          "title": "Dirección",
+          "status": "pending_content"
+        },
+        {
+          "id": "M5L3",
+          "title": "Colocación clásica",
+          "status": "pending_content"
+        },
+        {
+          "id": "M5L4",
+          "title": "Control de adherencias",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M6",
+      "lessons": [
+        {
+          "id": "M6L1",
+          "title": "Análisis ocular",
+          "status": "pending_content"
+        },
+        {
+          "id": "M6L2",
+          "title": "Mapeo natural",
+          "status": "pending_content"
+        },
+        {
+          "id": "M6L3",
+          "title": "Mapeo personalizado",
+          "status": "pending_content"
+        },
+        {
+          "id": "M6L4",
+          "title": "Corrección visual",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M7",
+      "lessons": [
+        {
+          "id": "M7L1",
+          "title": "Abanicos",
+          "status": "pending_content"
+        },
+        {
+          "id": "M7L2",
+          "title": "Volumen seguro",
+          "status": "pending_content"
+        },
+        {
+          "id": "M7L3",
+          "title": "Técnica híbrida",
+          "status": "pending_content"
+        },
+        {
+          "id": "M7L4",
+          "title": "Control de peso",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M8",
+      "lessons": [
+        {
+          "id": "M8L1",
+          "title": "Consulta previa",
+          "status": "pending_content"
+        },
+        {
+          "id": "M8L2",
+          "title": "Preparación",
+          "status": "pending_content"
+        },
+        {
+          "id": "M8L3",
+          "title": "Aplicación supervisada",
+          "status": "pending_content"
+        },
+        {
+          "id": "M8L4",
+          "title": "Revisión final",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M9",
+      "lessons": [
+        {
+          "id": "M9L1",
+          "title": "Cuidados posteriores",
+          "status": "pending_content"
+        },
+        {
+          "id": "M9L2",
+          "title": "Relleno",
+          "status": "pending_content"
+        },
+        {
+          "id": "M9L3",
+          "title": "Retirada profesional",
+          "status": "pending_content"
+        },
+        {
+          "id": "M9L4",
+          "title": "Seguimiento",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M10",
+      "lessons": [
+        {
+          "id": "M10L1",
+          "title": "Retención deficiente",
+          "status": "pending_content"
+        },
+        {
+          "id": "M10L2",
+          "title": "Adherencias",
+          "status": "pending_content"
+        },
+        {
+          "id": "M10L3",
+          "title": "Irritación y derivación",
+          "status": "pending_content"
+        },
+        {
+          "id": "M10L4",
+          "title": "Corrección de errores",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M11",
+      "lessons": [
+        {
+          "id": "M11L1",
+          "title": "Costes",
+          "status": "pending_content"
+        },
+        {
+          "id": "M11L2",
+          "title": "Precios",
+          "status": "pending_content"
+        },
+        {
+          "id": "M11L3",
+          "title": "Fotografía con consentimiento",
+          "status": "pending_content"
+        },
+        {
+          "id": "M11L4",
+          "title": "Atención al cliente",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "M12",
+      "lessons": [
+        {
+          "id": "M12L1",
+          "title": "Práctica en maniquí",
+          "status": "pending_content"
+        },
+        {
+          "id": "M12L2",
+          "title": "Práctica supervisada",
+          "status": "pending_content"
+        },
+        {
+          "id": "M12L3",
+          "title": "Portafolio",
+          "status": "pending_content"
+        },
+        {
+          "id": "M12L4",
+          "title": "Examen final",
+          "status": "pending_content"
+        }
+      ],
+      "assessment": {
+        "status": "pending"
+      }
+    }
+  ],
+  "finalExam": {
+    "questionCount": 25,
+    "status": "pending"
+  },
+  "certificate": {
+    "issuer": "ELI BEAUTY ACADEMY",
+    "externalAccreditation": false
+  },
+  "publicationApproved": false
+}
