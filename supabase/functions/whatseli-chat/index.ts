@@ -161,6 +161,52 @@ async function ownerMemory(msg,rid,rpc){
  return null;
 }
 
+
+const privateContextSeparator="\n\nRecuerdos privados relacionados:\n";
+const managePattern=/^(corrige|elimina|completa)\s+(?:el recuerdo|la tarea|recuerdo|tarea)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s*:\s*([\s\S]+))?$/i;
+const taskPattern=/^(?:anota como pendiente|añade una tarea|crea una tarea)\s*[:\s]\s*([\s\S]+)$/i;
+const listPattern=/^[¿¡]?(?:lista mis recuerdos|mis tareas pendientes|qué tareas tengo pendientes|que tareas tengo pendientes)[?!. ]*$/i;
+const investigatePattern=/^(?:investiga|comprueba)\s+(?:el estado del |la automatización del )?monitor[?!. ]*$/i;
+async function memoryManage(rpc,action,id=null,text=null){
+ const response=await rpc("eli_memory_manage",{p_action:action,p_id:id,p_text:text});
+ if(!response.ok)throw Error("Memory unavailable");
+ return response.json();
+}
+async function ownerWork(msg,rid,rpc){
+ const change=msg.match(managePattern);
+ if(change){
+  const [,verb,id,text]=change;
+  const action={corrige:"edit",elimina:"archive",completa:"complete"}[verb.toLowerCase()];
+  if(action==="edit"&&(!text?.trim()||text.length>700))return memoryOutput+" Escribe el texto corregido después de los dos puntos, con un máximo de 700 caracteres.";
+  const changed=await memoryManage(rpc,action,id,text??null);
+  return memoryOutput+(changed?" Cambio registrado.":" El identificador no corresponde a un elemento activo que admita ese cambio.");
+ }
+ const task=msg.match(taskPattern)?.[1]?.trim();
+ if(task){
+  if(task.length>700)return memoryOutput+" Usa un máximo de 700 caracteres por tarea.";
+  await memoryManage(rpc,"task",rid,task);
+  return memoryOutput+" Tarea registrada como pendiente. ID "+rid+".";
+ }
+ if(listPattern.test(msg)||recallPattern.test(msg)){
+  const rows=await memoryManage(rpc,/tareas/i.test(msg)?"tasks":"list");
+  return memoryOutput+(rows.length?"\n"+rows.map(row=>"• "+row.note+" — "+(row.kind==="task"?(row.completed_at?"completada":"pendiente"):"recuerdo")+" — ID "+row.id).join("\n"):" No hay elementos en esta consulta.");
+ }
+ return ownerMemory(msg,rid,rpc);
+}
+async function monitorInvestigation(rpc){
+ const res=await rpc("eli_control_read",{});
+ if(!res.ok)return "No pude leer el estado autorizado del monitor.";
+ const data=await res.json();
+ const job=data.jobs?.find(row=>row.jobname==="eli-control-monitor");
+ if(!job)return "No consta la tarea eli-control-monitor en el diagnóstico. Puedes confirmar su restablecimiento.";
+ const status=job.active?"activa":"inactiva";
+ const cause=!job.active?"La tarea figura desactivada. No consta quién la desactivó ni por qué."
+  :job.last_status==="failed"?"La última ejecución figura como fallida. El resumen no contiene la causa del error."
+  :job.last_status==="succeeded"?"La última ejecución terminó correctamente."
+  :"No consta una ejecución exitosa reciente en esta respuesta.";
+ return "Tarea "+status+". Última ejecución: "+(job.last_run||"sin registro")+" ("+(job.last_status||"sin estado")+"). "+cause;
+}
+
 const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
 const modelTools=[
  ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
@@ -175,9 +221,11 @@ async function ownerReasoning(msg,history,rpc,secret){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
-  return (await res.json())===true?"Restablecí el monitor de supervisión.":"El monitor ya estaba configurado.";
+  const restored=await res.json();
+  if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
+  return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const messages=[{role:"system",content:eddeliKnowledge+" "+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body)})),{role:"user",content:scrubGroq(msg)}];
+ const messages=[{role:"system",content:eddeliKnowledge+" "+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
  let expectedClub401=false;
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
@@ -263,7 +311,7 @@ Deno.serve(async req=>{
  const identity=verifiedEliIdentity(user,role);
  let aiReply=null;
  if(identity==="owner") {
-  try { aiReply=await ownerMemory(msg,rid,rpc); }
+  try { aiReply=investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc); }
   catch { aiReply=memoryOutput+" No pude verificar la operación."; }
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
@@ -282,7 +330,13 @@ Deno.serve(async req=>{
  const toolsReply=aiReply?null:await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
- const reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
+ let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
+ if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
+  try{
+   const relevant=await memoryManage(rpc,"match",null,msg);
+   if(relevant.length)reply=reply.slice(0,1250)+privateContextSeparator+relevant.map(row=>"• "+row.note).join("\n");
+  }catch{}
+ }
  const records=[{user_id:user.id,request_id:rid,sender:"user",body:msg},{user_id:user.id,request_id:rid,sender:"eli",body:reply}];
  const saved=await fetch(root+"?on_conflict=user_id,request_id,sender",{method:"POST",headers:{...headers,Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(records)});
  if(!saved.ok)return respond({error:"No se pudo guardar el mensaje"},503);
