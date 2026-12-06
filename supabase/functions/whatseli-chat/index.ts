@@ -136,6 +136,66 @@ async function staffAgendaReply(role, message, previous, rpc) {
   return "En la agenda del salón del "+label+" hay "+rows.length+(rows.length===1?" turno registrado":" turnos registrados")+". Ya consta la realización de "+completed+". Puedes ver las horas, los servicios y los cobros autorizados en "+agendaLink;
 }
 
+
+const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
+const modelTools=[
+ ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
+ ["elianne","Estado agregado de consultas a Elianne",{}],
+ ["agenda","Conteos de citas del salón en Cuba",{fecha:{type:"string",description:"YYYY-MM-DD"}}]
+].map(([name,description,properties])=>({type:"function",function:{name,description,parameters:{type:"object",properties,required:Object.keys(properties),additionalProperties:false}}}));
+function scrubGroq(text){
+ return String(text).replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[ ().-]*){8,}|\b(?:gsk_|sk-|sb_secret_)\S+|\beyJ[\w.-]+/gi,"[dato oculto]")
+ .replace(/\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+\b/g,"[nombre oculto]").slice(0,800);
+}
+async function ownerReasoning(msg,history,rpc,secret){
+ if(msg.toUpperCase()===confirmRestore){
+  const res=await rpc("eli_control_restore_monitor",{});
+  if(!res.ok) return "No pude verificar el restablecimiento.";
+  return (await res.json())===true?"Restablecí el monitor de supervisión.":"El monitor ya estaba configurado.";
+ }
+ const messages=[{role:"system",content:"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body)})),{role:"user",content:scrubGroq(msg)}];
+ const signal=AbortSignal.timeout(10500);
+ for(let round=0;round<3;round++){
+  const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
+  if(!res.ok) throw Error("Provider unavailable");
+  const reply=(await res.json()).choices?.[0]?.message;
+  if(!reply?.tool_calls?.length){
+   if(!reply?.content?.trim())throw Error("Empty response");
+   return reply.content.trim().slice(0,2600);
+  }
+  if(round===2||reply.tool_calls.length>3)throw Error("Tool call limit");
+  messages.push({role:"assistant",content:reply.content??null,tool_calls:reply.tool_calls});
+  const outputs=await Promise.all(reply.tool_calls.map(async call=>{
+   try{
+    const name=call.function.name;
+    if(name==="diagnostico"){
+     const response=await rpc("eli_control_read",{});
+     if(!response.ok)throw Error();
+     const {measured_at,metrics,services,jobs}=await response.json();
+     return {measured_at,metrics,services,jobs};
+    }
+    if(name==="elianne"){
+     const response=await rpc("whatseli_admin_agenda_checkin",{});
+     if(!response.ok)throw Error();
+     const {enabled,sent,pending,expired}=await response.json();
+     return {enabled,sent,pending,expired};
+    }
+    if(name==="agenda"){
+     const {fecha}=JSON.parse(call.function.arguments);
+     if(typeof fecha!=="string"||!/^20\d\d-\d\d-\d\d$/.test(fecha)||new Date(fecha+"T00:00:00Z").toISOString().slice(0,10)!==fecha)throw Error();
+     const response=await rpc("whatseli_agenda_day",{p_date:fecha});
+     if(!response.ok)throw Error();
+     const rows=await response.json();
+     return {fecha,citas:rows.length,realizadas:rows.filter(row=>row.realizada===true).length};
+    }
+   }catch{}
+   return {error:"Consulta no disponible"};
+  }));
+  outputs.forEach((value,i)=>messages.push({role:"tool",tool_call_id:reply.tool_calls[i].id,content:JSON.stringify(value)}));
+ }
+ throw Error("No response");
+}
+
 const origin="https://eddeli1985.github.io";
 const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
 const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
@@ -170,10 +230,24 @@ Deno.serve(async req=>{
  const rpc=(name,args)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():"client").catch(()=>"client");
  const identity=verifiedEliIdentity(user,role);
- const toolsReply=await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
+ let aiReply=null;
+ const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
+ if(identity==="owner"&&(groqKey||msg.toUpperCase()===confirmRestore)){
+   try{
+    let recent=[];
+    if(msg.toUpperCase()!==confirmRestore){
+     const result=await fetch(root+filter+"&select=sender,body&order=id.desc&limit=8",{headers,signal:AbortSignal.timeout(2000)});
+     if(result.ok)recent=(await result.json()).reverse();
+    }
+    aiReply=await ownerReasoning(msg,recent,rpc,groqKey);
+   }catch{
+    if(msg.toUpperCase()===confirmRestore)aiReply="No pude verificar el restablecimiento.";
+   }
+ }
+ const toolsReply=aiReply?null:await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
- const reply=(identity==="owner"?"Dairovis, ":"")+(toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
+ const reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  const records=[{user_id:user.id,request_id:rid,sender:"user",body:msg},{user_id:user.id,request_id:rid,sender:"eli",body:reply}];
  const saved=await fetch(root+"?on_conflict=user_id,request_id,sender",{method:"POST",headers:{...headers,Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(records)});
  if(!saved.ok)return respond({error:"No se pudo guardar el mensaje"},503);
