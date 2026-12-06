@@ -1302,7 +1302,8 @@ const helpMenuButton=clubButton('Pregúntale a ELI',()=>{
  const assistant=document.querySelector('#eli-floating-help .eli-orb');
  if(assistant?.getAttribute('aria-expanded')==='false')assistant.click();
 });
-leadActions.append(communityMenuButton,helpMenuButton);
+const whatsEliMenuButton=clubButton('Abrir WhatsEli',()=>location.assign('./whatseli/?desde=comunidad'));
+leadActions.append(communityMenuButton,whatsEliMenuButton,helpMenuButton);
 menuGrid.prepend(academyPreviewButton);
 appointment.open = true;
 appointment.hidden=true;
