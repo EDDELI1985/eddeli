@@ -299,7 +299,7 @@
       const publishLabel = el('summary', 'Publicar');
       publishLabel.className = 'button';
       publish.append(publishLabel, choices);
-      for (const [label, href] of [['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]]) {
+      for (const [label, href] of [['Abrir WhatsEli', './whatseli/?desde=comunidad'], ['Editar perfil', '#editar-perfil'], ['Datos de mi tarjeta', cardProfileUrl]]) {
         const shortcut = link(label, href);
         shortcut.className = 'button secondary';
         actions.append(shortcut);
