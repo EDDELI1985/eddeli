@@ -139,7 +139,7 @@ async function init(){
  if(viaClub){
    const club=window.supabase.createClient("https://zhqgtbbcnycsieqzbpro.supabase.co","sb_publishable_d3KzzBG8sXIz_p9YJ1jR4A_2x6xbKJb",{auth:{storageKey:"eddeli-club-community-auth",detectSessionInUrl:false}});
    const session=(await club.auth.getSession()).data.session;
-   if(!session){location.replace("../comunidad.html?volver=whatseli#perfil");return;}
+   if(!session){location.replace("../comunidad.html?volver=whatseli#entrar");return;}
    club.auth.onAuthStateChange((_event,current)=>{if(current?.user.id!==session.user.id)location.replace("../comunidad.html#perfil");});
    async function exchange(body){
      const current=(await club.auth.getSession()).data.session;
