@@ -14,6 +14,7 @@ section.panel{margin:1rem 0;background:white;border:1px solid var(--line);border
 .actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}button{font:inherit;font-weight:600;min-height:44px;background:var(--accent);color:white;border:0;border-radius:.5rem;padding:.55rem .9rem;cursor:pointer}button:disabled{opacity:.6;cursor:default}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem;margin:0}dl div{background:#f1f5f8;padding:.75rem;border-radius:.65rem}dt{color:var(--muted)}dd{margin:0;font-size:1.35rem;font-weight:700}
 ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywhere}.alert{color:var(--alert);font-weight:600}.muted{color:var(--muted)}#status{min-height:1.5em}a{color:var(--accent)}a:focus-visible,button:focus-visible{outline:3px solid #e6a233;outline-offset:3px}
+#eli-diagnosis textarea{display:block;width:100%;margin:.5rem 0 1rem;padding:.7rem;border:1px solid var(--line);border-radius:.5rem;font:inherit;color:inherit}#eli-diagnosis ol{list-style:none;padding:0}#eli-diagnosis li{border-left:3px solid var(--line);padding-left:.8rem}#eli-diagnosis li p{white-space:pre-wrap;margin:.15rem 0 1rem}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -24,6 +25,16 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <p id="login" hidden><a href="./">Entrar en WhatsEli</a> y volver a este panel.</p>
 <div id="dashboard" hidden>
 <div class="actions"><button id="refresh" type="button">Actualizar panel</button><span id="measured" class="muted"></span></div>
+<section class="panel" id="eli-diagnosis">
+<h2>Conversar con ELI sobre EDDELI</h2>
+<p class="muted">Gemini Nano genera las respuestas en un Chrome de escritorio compatible. La primera consulta puede descargar el modelo. ELI consulta el informe de Supabase en cada respuesta.</p>
+<form>
+<label for="eli-question">Tu pregunta</label>
+<textarea id="eli-question" maxlength="800" rows="3" required placeholder="¿Cómo está funcionando EDDELI y qué debo revisar hoy?"></textarea>
+<div class="actions"><button type="submit">Consultar a ELI</button><button type="button" data-reset>Borrar conversación local</button></div>
+</form>
+<p role="status"></p><ol aria-label="Conversación de diagnóstico" aria-live="polite"></ol>
+</section>
 <section class="panel"><h2>Alertas técnicas</h2><ul id="alerts"></ul></section>
 <section class="panel"><h2>Servicios y última revisión de GitHub</h2><ul id="services"></ul><p class="muted">Club ELI indica disponibilidad de su puerta de acceso. La prueba web comprueba la respuesta HTTP de cada sitio.</p></section>
 <section class="panel"><h2>Operación de EDDELI</h2><dl id="metrics"></dl></section>
@@ -32,7 +43,8 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 </div>
 <noscript>Activa JavaScript para consultar el Centro de Control.</noscript>
 </main>
-<script>
+<script type="module">
+import { mountEliDiagnosis } from "./eli-diagnosis.js";
 document.addEventListener("DOMContentLoaded", () => {
   const db = window.supabase?.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf");
   const get = id => document.getElementById(id);
@@ -157,6 +169,7 @@ document.addEventListener("DOMContentLoaded", () => {
       get("status").textContent = "No se pudo verificar el restablecimiento.";
     }
   });
+  if (db) mountEliDiagnosis(db, labels, names);
   load();
 });
 </script>
