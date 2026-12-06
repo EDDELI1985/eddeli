@@ -229,12 +229,20 @@ async function incidentSummary(rpc){
 
 async function diagnosticsCommand(msg,rid,rpc){
  const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const objective=/^(?:investiga|revisa|diagnostica)\s+(?:los? |las? )?(?:(?:retrasos|fallos|errores|problemas)\s+(?:de|en)\s+(?:los? |las? )?)?(mensajes|mensajeria|notificaciones|push|agenda|reservas|elianne|registro|acceso|autenticacion|perfiles)[?.! ]*$/.exec(normalized)?.[1];
+ if(objective){
+  const plan=/mensaj|notificaciones|push/.test(objective)?"delivery":/agenda|reservas|elianne/.test(objective)?"agenda":"access";
+  const queued=await rpc("eli_queue_investigation",{p_id:rid,p_plan:plan});
+  if(!queued.ok||await queued.json()!==true)return "No pude verificar que la investigación quedara en cola.";
+  return "Investigación en cola. Plan: consultar registros, distinguir estados y guardar evidencia. Avisaré en este chat al finalizar. ID "+rid+".";
+ }
+ const statusId=/^(?:estado de (?:mi |la )?investigacion)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(normalized)?.[1];
  const isQueue=/^(?:audita eddeli|programa (?:una |la )?auditoria de eddeli)[.!? ]*$/.test(normalized);
- const isStatus=/^(?:estado de (?:mi |la )?auditoria|como va (?:mi |la )?auditoria)[.!? ]*$/.test(normalized.replace(/^¿/,""));
+ const isStatus=!!statusId||/^(?:estado de (?:mi |la )?auditoria|como va (?:mi |la )?auditoria)[.!? ]*$/.test(normalized.replace(/^¿/,""));
  const club=/\bclub\b/.test(normalized)&&/\b401\b|puerta publica|caida/.test(normalized);
  const full=/^(?:diagnostico integral(?: de eddeli)?|investiga (?:el |la )?(?:autenticacion|registro|perfiles|notificaciones|mensajeria|agenda|academia|club|supabase|github|automatizaciones))[.!? ]*$/.test(normalized);
  if(!isQueue&&!isStatus&&!club&&!full)return null;
- const result=await rpc("eli_diagnostic_task",{p_action:isQueue?"queue":isStatus?"status":"read",p_id:isQueue?rid:null});
+ const result=await rpc("eli_diagnostic_task",{p_action:isQueue?"queue":isStatus?"status":"read",p_id:isQueue?rid:statusId||null});
  if(!result.ok)return "No pude verificar el diagnóstico administrativo.";
  const data=await result.json();
  if(!data)return "No hay una auditoría registrada.";
@@ -243,6 +251,10 @@ async function diagnosticsCommand(msg,rid,rpc){
  const prefix=isStatus?"Auditoría "+({queued:"pendiente",verified:"verificada",blocked:"bloqueada"}[data.estado]||data.estado)+". ": "";
  if(!snapshot)return prefix;
  if(snapshot.error)return prefix+snapshot.error;
+ if(snapshot.tipo&&snapshot.resultados){
+  const entries=Object.entries(snapshot.resultados).map(([label,value])=>"• "+label+": "+value);
+  return prefix+"Consulta "+snapshot.consultado+".\nPasos ejecutados: "+snapshot.pasos.join(" → ")+".\n"+entries.join("\n")+"\n\nLímites de la evidencia: "+snapshot.impedimentos;
+ }
  const labels={informacion_insuficiente:"Información insuficiente",normal_prueba_sin_credenciales:"Normal en prueba sin credenciales",fallo_de_sonda_confirmado:"Fallo confirmado de la sonda",posible_problema:"Posible problema",normal_en_sonda:"Normal en la sonda"};
  const services=(snapshot.servicios||[]).filter(s=>!club||s.nombre==="Club ELI · API").map(s=>"• "+s.nombre+": "+labels[s.estado]+(s.http?" (HTTP "+s.http+")":"")+" · "+(s.medido||"sin medición"));
  if(club)return prefix+"Consulta "+snapshot.consultado+".\n"+services.join("\n")+"\nLa sonda comprueba la puerta pública; el acceso autenticado y las funciones internas requieren otra comprobación.";
