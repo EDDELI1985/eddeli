@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Centro de Control Inteligente de ELI · EDDELI</title>
+<style>
+:root{color-scheme:light;--ink:#172838;--muted:#41586b;--line:#d5e0e8;--accent:#124977;--alert:#a12627}
+*{box-sizing:border-box}body{margin:0;background:#f1f5f8;color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+header{background:#12283e;color:white}header>div,main{max-width:65rem;margin:auto;padding:1.5rem}
+header a{color:#d5ecff}h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.15;margin:.65rem 0}h2{font-size:1.2rem;margin-top:0}
+section.panel{margin:1rem 0;background:white;border:1px solid var(--line);border-radius:1rem;padding:1rem}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}button{font:inherit;font-weight:600;min-height:44px;background:var(--accent);color:white;border:0;border-radius:.5rem;padding:.55rem .9rem;cursor:pointer}button:disabled{opacity:.6;cursor:default}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem;margin:0}dl div{background:#f1f5f8;padding:.75rem;border-radius:.65rem}dt{color:var(--muted)}dd{margin:0;font-size:1.35rem;font-weight:700}
+ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywhere}.alert{color:var(--alert);font-weight:600}.muted{color:var(--muted)}#status{min-height:1.5em}a{color:var(--accent)}a:focus-visible,button:focus-visible{outline:3px solid #e6a233;outline-offset:3px}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
+</head>
+<body>
+<header><div><a href="./agenda.html">← Agenda privada</a><h1>Centro de Control Inteligente de ELI</h1></div></header>
+<main>
+<p id="status" role="status">Comprobando la sesión de EDDELI…</p>
+<p id="login" hidden><a href="./">Entrar en WhatsEli</a> y volver a este panel.</p>
+<div id="dashboard" hidden>
+<div class="actions"><button id="refresh" type="button">Actualizar panel</button><span id="measured" class="muted"></span></div>
+<section class="panel"><h2>Alertas técnicas</h2><ul id="alerts"></ul></section>
+<section class="panel"><h2>Servicios y última revisión de GitHub</h2><ul id="services"></ul><p class="muted">Club ELI indica disponibilidad de su puerta de acceso. La prueba web comprueba la respuesta HTTP de cada sitio.</p></section>
+<section class="panel"><h2>Operación de EDDELI</h2><dl id="metrics"></dl></section>
+<section class="panel"><h2>Automatizaciones de Supabase</h2><ul id="jobs"></ul></section>
+<section class="panel"><h2>Reparación autorizada</h2><p>Restablece la tarea del Centro de Control a su programación de cada 15 minutos.</p><button id="restore" type="button">Restablecer supervisión</button><ul id="repairs"></ul></section>
+</div>
+<noscript>Activa JavaScript para consultar el Centro de Control.</noscript>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const db = window.supabase?.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf");
+  const get = id => document.getElementById(id);
+  const number = new Intl.NumberFormat("es");
+  const dates = new Intl.DateTimeFormat("es", {dateStyle:"short", timeStyle:"short"});
+  const date = value => value ? dates.format(new Date(value)) : "Pendiente";
+  const labels = {
+    registered:"Cuentas registradas",
+    whatseli_recent_presence:"Perfiles con actividad en 15 min",
+    whatseli_messages_24h:"Mensajes directos en 24 h",
+    whatseli_undelivered_24h:"Mensajes de las últimas 24 h sin confirmar entrega tras 15 min",
+    eli_replies_24h:"Respuestas de ELI en 24 h",
+    cuba_reservations_today:"Citas de hoy en Cuba",
+    academy_published_courses:"Cursos publicados",
+    academy_certificates:"Certificados emitidos",
+    club_import_pending:"Solicitudes del Club pendientes de importar",
+    elianne_checkins_24h:"Consultas a Elianne en 24 h",
+    elianne_checkins_answered_24h:"Consultas respondidas por Elianne en 24 h"
+  };
+  const names = {
+    "eli-control-monitor":"Centro de Control",
+    "whatseli-staff-reminders":"Recordatorios del salón",
+    "whatseli-push-dispatch":"Distribución de avisos de WhatsEli",
+    "whatseli-agenda-checkin":"Consultas de agenda a Elianne"
+  };
+  const statuses = {succeeded:"correcta", failed:"fallida", running:"en ejecución", starting:"iniciando"};
+  const putList = (id, entries, fallback) => {
+    const field = get(id);
+    field.replaceChildren();
+    for (const entry of entries.length ? entries : [fallback]) {
+      const row = document.createElement("li");
+      row.textContent = entry;
+      field.append(row);
+    }
+  };
+  function render(data) {
+    const alerts = [];
+    get("measured").textContent = "Supabase · Última medición " + date(data.measured_at);
+    if (!data.measured_at || Date.now() - Date.parse(data.measured_at) > 40 * 60 * 1000) alerts.push("El monitor no tiene una medición reciente.");
+    const services = (data.services || []).map(service => {
+      if (service.healthy === false) alerts.push(service.name + " · incidencia desde " + date(service.incident_since));
+      if (service.checked_at && Date.now() - Date.parse(service.checked_at) > 40 * 60 * 1000) alerts.push(service.name + " · verificación antigua");
+      const state = service.healthy === null ? "Pendiente" : service.healthy ? "Disponible" : "Incidencia";
+      const code = service.http_status ? " · HTTP " + service.http_status : "";
+      const revision = service.detail ? " · " + service.detail.slice(0, 12) : "";
+      const recovered = service.recovered_at ? " · Última recuperación " + date(service.recovered_at) : "";
+      return service.name + " · " + state + code + revision + " · " + date(service.checked_at) + recovered;
+    });
+    const jobs = data.jobs || [];
+    for (const [id,label] of Object.entries(names)) {
+      const job = jobs.find(item => item.jobname === id);
+      if (!job?.active) alerts.push(label + " · tarea inactiva o ausente");
+      else if (job.last_status === "failed") alerts.push(label + " · última ejecución fallida");
+    }
+    get("alerts").classList.toggle("alert", alerts.length > 0);
+    putList("alerts", alerts, services.length && (data.services || []).every(s => s.checked_at) ? "Sin alertas activas en las comprobaciones disponibles." : "Hay verificaciones pendientes.");
+    putList("services", services, "Verificaciones pendientes.");
+    putList("jobs", jobs.map(job => (names[job.jobname] || job.jobname) + " · " + (job.active ? "Activa" : "Pausada") + " · Última ejecución " + date(job.last_run) + (job.last_status ? " · " + (statuses[job.last_status] || job.last_status) : "")), "Sin tareas disponibles.");
+    putList("repairs", (data.repairs || []).map(item => date(item.happened_at) + " · " + item.action), "Sin reparaciones registradas.");
+    const metrics = get("metrics");
+    metrics.replaceChildren();
+    for (const [key,label] of Object.entries(labels)) {
+      const wrapper = document.createElement("div");
+      const title = document.createElement("dt");
+      title.textContent = label;
+      const value = document.createElement("dd");
+      value.textContent = typeof data.metrics?.[key] === "number" ? number.format(data.metrics[key]) : "Pendiente";
+      wrapper.append(title,value);
+      metrics.append(wrapper);
+    }
+  }
+  async function load() {
+    get("refresh").disabled = true;
+    get("restore").disabled = true;
+    get("status").textContent = "Consultando diagnóstico…";
+    try {
+      if (!db) throw new Error("No se pudo cargar la conexión a EDDELI.");
+      const {data:session} = await db.auth.getSession();
+      if (!session.session) {
+        get("dashboard").hidden = true;
+        get("login").hidden = false;
+        get("status").textContent = "Inicia sesión con tu cuenta de administradora.";
+        return;
+      }
+      get("login").hidden = true;
+      const {data,error} = await db.rpc("eli_control_read");
+      if (error) {
+        get("dashboard").hidden = true;
+        throw new Error(error.code === "42501" ? "El Centro de Control está reservado a la administradora general." : "El diagnóstico de Supabase no está disponible.");
+      }
+      render(data);
+      get("dashboard").hidden = false;
+      get("status").textContent = "Sesión administrativa de " + data.administrator;
+      get("restore").disabled = false;
+    } catch (error) {
+      get("dashboard").hidden = true;
+      get("status").textContent = error.message;
+    } finally {
+      get("refresh").disabled = false;
+    }
+  }
+  get("refresh").addEventListener("click",load);
+  get("restore").addEventListener("click", async () => {
+    if (!confirm("¿Restablecer la tarea de supervisión a cada 15 minutos?")) return;
+    get("restore").disabled = true;
+    get("refresh").disabled = true;
+    try {
+      const {data,error} = await db.rpc("eli_control_restore_monitor");
+      if (error) throw error;
+      await load();
+      if (!get("dashboard").hidden) get("status").textContent = data ? "Supervisión restablecida." : "La supervisión ya tiene la configuración correcta.";
+    } catch {
+      get("restore").disabled = false;
+      get("refresh").disabled = false;
+      get("status").textContent = "No se pudo verificar el restablecimiento.";
+    }
+  });
+  load();
+});
+</script>
+</body>
+</html>
