@@ -1234,6 +1234,7 @@
     }
     if (version !== sessionVersion) return;
     connected = true;
+    if(profile && new URLSearchParams(location.search).get("volver")==="whatseli"){location.replace("./whatseli/?desde=comunidad");return;}
     await render();
   }
 
