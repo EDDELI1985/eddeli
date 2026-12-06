@@ -13,7 +13,7 @@ const tools=[{
   if(!res.ok)return prefix+": consulta no disponible.";
   const result=await res.json();
   if(!result?.resultados)return prefix+": no encontré ese número de socia.";
-  const lines=Object.entries(result.resultados).map(([name,value])=>name+": "+(Array.isArray(value)?value.join(", ")||"sin registros":value??"sin datos"));
+  const lines=Object.entries(result.resultados).map(([name,value])=>name+": "+(Array.isArray(value)?(value.some(item=>item&&typeof item==="object")?value.length:value.join(", ")||"sin registros"):value??"sin datos"));
   return prefix+" · "+result.consultado+"\n"+lines.join("\n")+"\n"+result.limites;
  }
 }];
