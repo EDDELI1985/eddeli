@@ -7,13 +7,17 @@ Deno.serve(async req=>{
  try{
   const verified=await fetch(endpoint,{method:"POST",headers:{authorization,apikey:"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf","Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(3500)});
   if(!verified.ok)return reply({error:"Acceso administrativo requerido"},403);
+  const raw=await req.text();
+  const input=raw?JSON.parse(raw):{};
+  const member=input.member;
+  if(member!==undefined&&!/^[1-9][0-9]{0,14}$/.test(String(member)))return reply({error:"Número no válido"},400);
   const legacy=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const secret=legacy||JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default;
   const base=Deno.env.get("SUPABASE_URL");
   if(!base||!secret)return reply({error:"Diagnóstico no configurado"},503);
   const headers={apikey:secret,"Content-Type":"application/json"};
   if(legacy)headers.Authorization="Bearer "+legacy;
-  const result=await fetch(base+"/rest/v1/rpc/eli_club_health_snapshot",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(4500)});
+  const result=await fetch(base+"/rest/v1/rpc/"+(member===undefined?"eli_club_health_snapshot":"eli_club_member_snapshot"),{method:"POST",headers,body:JSON.stringify(member===undefined?{}:{p_member:member}),signal:AbortSignal.timeout(4500)});
   if(!result.ok)return reply({error:"Diagnóstico no disponible"},503);
   return reply(await result.json());
  }catch{return reply({error:"Diagnóstico no disponible"},503);}
