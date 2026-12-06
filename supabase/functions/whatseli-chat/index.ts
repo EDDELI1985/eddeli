@@ -269,6 +269,36 @@ async function dailyReportCommand(text,rpc){
  return "Informe diario "+(settings.activo?"activo":"pausado")+". Hora programada: "+String(settings.hora).padStart(2,"0")+":00 de Cuba. Último día enviado: "+(settings.ultimo||"sin envíos registrados")+".";
 }
 
+
+async function clubAndAdminReport(message,rpc,token){
+ const text=message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const joint=/\b(?:informe conjunto|informe integral|informe de todas las areas)\b/.test(text);
+ const club=/\b(?:club|socias|sellos|tarjetas|fidelizacion)\b/.test(text)&&/\b(?:diagnostico interno|revisa|investiga|comprueba|informe|estado|cuantas|cuantos)\b/.test(text);
+ if(!joint&&!club)return null;
+ const aggregate=async(promise)=>{
+  try{const response=await promise;return response.ok?await response.json():null;}catch{return null;}
+ };
+ const jobs=[aggregate(fetch("https://zhqgtbbcnycsieqzbpro.supabase.co/functions/v1/eli-club-health",{method:"POST",headers:{Authorization:token},signal:AbortSignal.timeout(8500)}))];
+ if(joint){
+  for(const area of ["access","academy","delivery","resources"])jobs.push(aggregate(rpc("eli_internal_diagnostics",{p_area:area})));
+  jobs.push(aggregate(rpc("eli_diagnostic_task",{p_action:"read",p_id:null})));
+ }
+ const reports=await Promise.all(jobs);
+ const labels=["Club ELI","Acceso y perfiles","Academia","Mensajería y avisos","Recursos"];
+ const sections=reports.slice(0,labels.length).map((report,i)=>{
+  if(!report?.resultados)return labels[i]+": consulta no disponible.";
+  const entries=Object.entries(report.resultados).slice(0,joint?(i===0?5:3):20).map(([k,v])=>k+": "+(v&&typeof v==="object"?JSON.stringify(v):v??"sin datos"));
+  return labels[i]+" · "+report.consultado+"\n"+(entries.join("\n")||"Sin mediciones")+"\n"+(joint?"":report.limites);
+ });
+ if(joint){
+  const summary=reports[5];
+  sections.push(summary?"Operación · "+summary.consultado+"\nCitas en Cuba: "+(summary.operacion?.cuba_reservations_today??"sin medición")+
+    "\nConsultas a Elianne (24 h): "+(summary.operacion?.elianne_checkins_24h??"sin medición")+
+    "\n"+(summary.servicios||[]).map(s=>s.nombre+": "+s.estado.replaceAll("_"," ")).join("\n"):"Operación: consulta no disponible.");
+ }
+ return sections.join("\n\n").slice(0,2750);
+}
+
 async function diagnosticsCommand(msg,rid,rpc){
  const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const internal=/^(?:diagnostico interno(?: de| del| de la)?|investiga (?:los )?registros de)\s+(acceso|autenticacion|registro|perfiles|academia|cursos|certificados|mensajeria|notificaciones|push|recursos|cuota|groq)[?.! ]*$/.exec(normalized);
@@ -437,7 +467,7 @@ Deno.serve(async req=>{
  let aiReply=null;
  let relevant=[];
  if(identity==="owner") {
-  try { aiReply=(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
+  try { aiReply=(await clubAndAdminReport(msg,rpc,token))??(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
   catch { aiReply=memoryOutput+" No pude verificar la operación."; }
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
