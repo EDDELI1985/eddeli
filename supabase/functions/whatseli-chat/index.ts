@@ -227,9 +227,40 @@ async function incidentSummary(rpc){
 }
 
 
+
+function naturalInvestigation(text){
+ if(!/\b(?:revisa|investiga|comprueba|diagnostica|verifica|averigua)\b/.test(text))return null;
+ const matches=[
+  [/\b(?:push|notificaciones?|mensajeria|mensajes?)\b/,"notificaciones"],
+  [/\b(?:elianne|reservas?|citas?|agenda)\b/,"agenda"],
+  [/\b(?:registro|registrarse|acceso|entrar|autenticacion|perfiles?|iniciar sesion)\b/,"acceso"],
+  [/\bclub\b/,"club"]
+ ].filter(([pattern])=>pattern.test(text));
+ return matches.length===1?matches[0][1]:null;
+}
+async function operationalRepairCommand(text,rpc){
+ const retry=/^reintenta (?:el |la )?(?:diagnostico|investigacion) ([a-f0-9-]{36})[.! ]*$/.exec(text);
+ const confirm=/^confirmo reactivar el despacho push[.! ]*$/.test(text);
+ const inspect=/\b(?:soluciona|repara|reactiva|restablece)\b/.test(text)&&/\b(?:push|notificaciones|problemas)\b/.test(text);
+ if(!retry&&!confirm&&!inspect)return null;
+ const response=await rpc("eli_operational_repair",{p_action:retry?"retry_diagnostic":confirm?"resume_push":"inspect_push",p_id:retry?.[1]||null});
+ if(!response.ok)return "No pude verificar la operación. No hay confirmación de ningún cambio.";
+ const result=await response.json();
+ if(result.estado==="reencolada")return "Reencolé la investigación una sola vez por un fallo transitorio registrado. El resultado se verificará cuando termine.";
+ if(result.estado==="reactivada")return "Verifiqué que el despacho push estaba detenido y tenía pendientes elegibles. Reactivé la tarea y confirmé que quedó activa. La entrega de los avisos queda por comprobar.";
+ if(result.estado==="detenida"&&result.elegibles>0)return "El despacho push está detenido y tiene pendientes elegibles. Para autorizar su reactivación escribe «Confirmo reactivar el despacho push».";
+ if(result.estado==="activa"||result.estado==="ya_activa")return "El despacho push está activo. Última ejecución registrada: "+(result.ultima||"sin datos")+". Dispositivos con pendientes elegibles: "+result.elegibles+".";
+ if(result.estado==="no_reintentable")return "No hay un fallo transitorio recuperable para ese identificador, o ya se usó su reintento.";
+ if(result.estado==="sin_tarea")return "No encontré la tarea de despacho autorizada.";
+ return "El despacho está detenido y no hay pendientes elegibles. No se modificó.";
+}
+
 async function diagnosticsCommand(msg,rid,rpc){
  const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const objective=/^(?:investiga|revisa|diagnostica)\s+(?:los? |las? )?(?:(?:retrasos|fallos|errores|problemas)\s+(?:de|en)\s+(?:los? |las? )?)?(mensajes|mensajeria|notificaciones|push|agenda|reservas|elianne|registro|acceso|autenticacion|perfiles)[?.! ]*$/.exec(normalized)?.[1];
+ const repair=await operationalRepairCommand(normalized,rpc);
+ if(repair)return repair;
+ const natural=naturalInvestigation(normalized);
+ const objective=/^(?:investiga|revisa|diagnostica)\s+(?:los? |las? )?(?:(?:retrasos|fallos|errores|problemas)\s+(?:de|en)\s+(?:los? |las? )?)?(mensajes|mensajeria|notificaciones|push|agenda|reservas|elianne|registro|acceso|autenticacion|perfiles)[?.! ]*$/.exec(normalized)?.[1]||(natural==="club"?null:natural);
  if(objective){
   const plan=/mensaj|notificaciones|push/.test(objective)?"delivery":/agenda|reservas|elianne/.test(objective)?"agenda":"access";
   const queued=await rpc("eli_queue_investigation",{p_id:rid,p_plan:plan});
@@ -239,7 +270,7 @@ async function diagnosticsCommand(msg,rid,rpc){
  const statusId=/^(?:estado de (?:mi |la )?investigacion)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(normalized)?.[1];
  const isQueue=/^(?:audita eddeli|programa (?:una |la )?auditoria de eddeli)[.!? ]*$/.test(normalized);
  const isStatus=!!statusId||/^(?:estado de (?:mi |la )?auditoria|como va (?:mi |la )?auditoria)[.!? ]*$/.test(normalized.replace(/^¿/,""));
- const club=/\bclub\b/.test(normalized)&&/\b401\b|puerta publica|caida/.test(normalized);
+ const club=natural==="club"||/\bclub\b/.test(normalized)&&/\b401\b|puerta publica|caida/.test(normalized);
  const full=/^(?:diagnostico integral(?: de eddeli)?|investiga (?:el |la )?(?:autenticacion|registro|perfiles|notificaciones|mensajeria|agenda|academia|club|supabase|github|automatizaciones))[.!? ]*$/.test(normalized);
  if(!isQueue&&!isStatus&&!club&&!full)return null;
  const result=await rpc("eli_diagnostic_task",{p_action:isQueue?"queue":isStatus?"status":"read",p_id:isQueue?rid:statusId||null});
