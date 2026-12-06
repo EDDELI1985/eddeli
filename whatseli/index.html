@@ -116,7 +116,7 @@ let msgDialog=null,messageMutationBusy=false;
 function closeMessageMenu(){if(msgDialog){msgDialog.remove();msgDialog=null;}}
 function messageMenu(title,description,actions){closeMessageMenu();const d=document.createElement("dialog");d.className="msg-actions-dialog";const h=document.createElement("h3");h.textContent=title;d.append(h);const p=document.createElement("p");p.textContent=description;d.append(p);for(const action of actions){const b=document.createElement("button");b.type="button";b.textContent=action.label;if(action.danger)b.className="destructive";b.onclick=()=>{closeMessageMenu();action.run();};d.append(b);}const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancelar";cancel.onclick=closeMessageMenu;d.append(cancel);d.addEventListener("cancel",e=>{e.preventDefault();closeMessageMenu();});document.body.append(d);msgDialog=d;d.showModal();}
 function chatStillOpen(uid,thread){return user?.id===uid&&(activeThread?.id||null)===thread&&!$("chat").hidden;}
-async function applyMessageAction(meta,everyone,clear=false){if(messageMutationBusy||!user)return;const uid=user.id,thread=meta.thread;if(!chatStillOpen(uid,thread))return;messageMutationBusy=true;try{const r=clear?await db.rpc("whatseli_clear_chat",{p_thread:thread}):await db.rpc("whatseli_delete_message",{p_kind:meta.kind,p_id:meta.id,p_everyone:everyone});if(r.error)throw r.error;if(user?.id!==uid)return;if(olderHistory?.thread===thread){if(clear)olderHistory=null;else if(everyone)olderHistory.rows=olderHistory.rows.map(row=>row.id===meta.id?{...row,body:"",revoked_at:new Date().toISOString()}:row);else olderHistory.rows=olderHistory.rows.filter(row=>row.id!==meta.id);}directRenderKey=null;eliRenderKey=null;previewChecked=0;await Promise.allSettled([loadPreviews(uid),refreshUnread()]);if(chatStillOpen(uid,thread))await loadChat();notice(clear?"Conversación vaciada para ti.":everyone?"Mensaje eliminado para todos.":"Mensaje eliminado para ti.");}catch(e){error(e);}finally{messageMutationBusy=false;}}
+async function applyMessageAction(meta,everyone,clear=false){if(messageMutationBusy||!user)return;const uid=user.id,thread=meta.thread;if(!chatStillOpen(uid,thread))return;messageMutationBusy=true;try{const r=clear?await db.rpc("whatseli_clear_chat",{p_thread:thread}):await db.rpc("whatseli_delete_message",{p_kind:meta.kind,p_id:meta.id,p_everyone:everyone});if(r.error)throw r.error;if(user?.id!==uid)return;if(olderHistory?.thread===(thread||"eli")){if(clear)olderHistory=null;else if(everyone)olderHistory.rows=olderHistory.rows.map(row=>row.id===meta.id?{...row,body:"",revoked_at:new Date().toISOString()}:row);else olderHistory.rows=olderHistory.rows.filter(row=>row.id!==meta.id);}directRenderKey=null;eliRenderKey=null;previewChecked=0;await Promise.allSettled([loadPreviews(uid),refreshUnread()]);if(chatStillOpen(uid,thread))await loadChat();notice(clear?"Conversación vaciada para ti.":everyone?"Mensaje eliminado para todos.":"Mensaje eliminado para ti.");}catch(e){error(e);}finally{messageMutationBusy=false;}}
 function confirmMessageAction(meta,everyone,clear=false){const uid=user?.id;if(!chatStillOpen(uid,meta.thread))return;messageMenu(clear?"Vaciar conversación":everyone?"Eliminar para todos":"Eliminar para mí",clear?"Se ocultarán los mensajes actuales de tu historial. La otra persona conservará su conversación.":everyone?"Se sustituirá tu mensaje por un aviso de eliminación para ambas personas. No se pueden retirar copias o capturas ya realizadas.":"El mensaje dejará de aparecer en tu cuenta. La otra persona conservará su copia.",[{label:clear?"Vaciar para mí":everyone?"Eliminar para todos":"Eliminar para mí",danger:true,run:()=>{if(chatStillOpen(uid,meta.thread))applyMessageAction(meta,everyone,clear);}}]);}
 function messageActions(meta,mine,body){if(!user||!chatStillOpen(user.id,meta.thread))return;const actions=[];if(!meta.revoked){actions.push({label:"Copiar mensaje",run:()=>{navigator.clipboard?.writeText(body).then(()=>notice("Mensaje copiado.")).catch(()=>notice("No se pudo copiar."));}});actions.push({label:"Responder",run:()=>{const input=$("message");input.value=("↪ "+body.replace(/\s+/g," ").slice(0,180)+"\n"+input.value).slice(0,1000);input.focus();}});}actions.push({label:"Eliminar para mí",danger:true,run:()=>confirmMessageAction(meta,false)});if(mine&&meta.kind==="dm"&&!meta.revoked)actions.push({label:"Eliminar para todos",danger:true,run:()=>confirmMessageAction(meta,true)});messageMenu("Opciones del mensaje",body,actions);}
 $("clearChat").onclick=()=>{if(user&&!$("chat").hidden)confirmMessageAction({thread:activeThread?.id||null},false,true);};
@@ -139,7 +139,7 @@ $("removePhoto").onclick=()=>{draftPhoto=null;paintAvatar($("photoPreview"),$("n
 $("cancelEdit").onclick=()=>{if(contact&&!profileSaving){notice("");show("inbox");}};$("profileBack").onclick=()=>$("cancelEdit").click();
 $("photoFile").onchange=async()=>{const file=$("photoFile").files?.[0];$("photoFile").value="";if(!file||photoBusy)return;if(file.size>15*1024*1024||!file.type.startsWith("image/")){notice("Selecciona una imagen de hasta 15 MB.");return;}photoBusy=true;const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();const size=192,canvas=document.createElement("canvas");canvas.width=canvas.height=size;const ctx=canvas.getContext("2d");const side=Math.min(image.width,image.height);ctx.fillStyle="#fff";ctx.fillRect(0,0,size,size);ctx.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,size,size);let result=canvas.toDataURL("image/jpeg",.76);if(result.length>48000)result=canvas.toDataURL("image/jpeg",.45);if(result.length>48000)throw Error("La foto es demasiado grande.");draftPhoto=result;paintAvatar($("photoPreview"),$("name").value,draftPhoto);notice("");}catch(e){error(e);}finally{URL.revokeObjectURL(url);photoBusy=false;}};
 
-async function loadChat(){if(activeThread)return loadDirect();const uid=user?.id;const r=await db.from("whatseli_messages").select("sender,body,created_at,id").eq("user_id",user.id).order("id",{ascending:false}).limit(100);if(r.error)throw r.error;if(activeThread||user?.id!==uid||$("chat").hidden)return;const key=uid+":"+JSON.stringify(r.data.map(m=>[m.id,m.sender,m.body,m.created_at]));if(key===eliRenderKey)return;eliRenderKey=key;const box=$("messages");const oldScroll=box.scrollTop;const nearBottom=box.scrollHeight-box.clientHeight-oldScroll<100||box.childElementCount===0;box.replaceChildren();bubble(staffAccess?(staffRole==="admin"?"¡Hola! Soy ELI 💕 Bienvenida a tu cuenta de administración. Puedes consultar la agenda y los cobros del salón desde Administración.":"¡Hola! Soy ELI 💕 Te reconozco como representante autorizada. Tu agenda está disponible en Administración."):"¡Hola! Soy ELI 💕 ¿En qué puedo ayudarte?");let day=null;for(const m of r.data.reverse()){day=appendDay(m.created_at,day);bubble(m.body,m.sender==="user",m.created_at,m.sender==="user"?1:0,null,{kind:"eli",id:m.id,thread:null});}box.scrollTop=nearBottom?box.scrollHeight:oldScroll;}
+async function loadChat(){if(activeThread)return loadDirect();const uid=user?.id;const r=await db.from("whatseli_messages").select("sender,body,created_at,id").eq("user_id",user.id).order("id",{ascending:false}).limit(100);if(r.error)throw r.error;if(activeThread||user?.id!==uid||$("chat").hidden)return;mergeMessageHistory("eli",r.data);const key=uid+":"+JSON.stringify(r.data.map(m=>[m.id,m.sender,m.body,m.created_at]));if(key===eliRenderKey)return;eliRenderKey=key;const box=$("messages");const oldScroll=box.scrollTop;const nearBottom=box.scrollHeight-box.clientHeight-oldScroll<100||box.childElementCount===0;box.replaceChildren();bubble(staffAccess?(staffRole==="admin"?"¡Hola! Soy ELI 💕 Bienvenida a tu cuenta de administración. Puedes consultar la agenda y los cobros del salón desde Administración.":"¡Hola! Soy ELI 💕 Te reconozco como representante autorizada. Tu agenda está disponible en Administración."):"¡Hola! Soy ELI 💕 ¿En qué puedo ayudarte?");let day=null;for(const m of r.data.reverse()){day=appendDay(m.created_at,day);bubble(m.body,m.sender==="user",m.created_at,m.sender==="user"?1:0,null,{kind:"eli",id:m.id,thread:null});}box.scrollTop=historyScrollHeight===null?(nearBottom?box.scrollHeight:oldScroll):oldScroll+box.scrollHeight-historyScrollHeight;historyScrollHeight=null;}
 async function init(){
  if(!window.supabase)throw Error("No se pudo cargar el acceso. Comprueba tu conexión.");
  const viaClub=new URLSearchParams(location.search).get("desde")==="comunidad";
@@ -454,35 +454,39 @@ $("messageSearchForm").onsubmit = async event => {
 
 let olderHistory = null;
 let historyScrollHeight = null;
+function mergeMessageHistory(thread, rows) {
+  if (olderHistory?.thread === thread) {
+    const firstLive = rows.at(-1)?.id ?? Infinity;
+    const earlier = olderHistory.rows.filter(row => row.id < firstLive);
+    rows.push(...earlier.sort((a,b) => b.id-a.id));
+    olderHistory.rows = rows.slice();
+  }
+  $("olderMessages").hidden = rows.length < 100 || (olderHistory?.thread === thread && olderHistory.exhausted);
+  $("olderMessages").dataset.anchor = String(rows.at(-1)?.id ?? "");
+}
 $("olderMessages").onclick = async () => {
-  const thread = activeThread?.id;
+  const thread = draftKey();
   const owner = user?.id;
   const button = $("olderMessages");
   const anchor = button.dataset.anchor;
   if (!thread || !owner || !anchor || button.disabled) return;
   button.disabled = true;
   try {
-    const {data, error: issue} = await db.from("whatseli_direct_messages")
-      .select("id,sender_id,body,created_at,delivered_at,read_at,revoked_at")
-      .eq("thread_id", thread).lt("id", anchor).order("id", {ascending:false}).limit(100);
+    const request = thread === "eli"
+      ? db.from("whatseli_messages").select("sender,body,created_at,id").eq("user_id", owner)
+      : db.from("whatseli_direct_messages").select("id,sender_id,body,created_at,delivered_at,read_at,revoked_at").eq("thread_id", thread);
+    const {data, error: issue} = await request.lt("id", anchor).order("id", {ascending:false}).limit(100);
     if (issue) throw issue;
-    if (activeThread?.id !== thread || user?.id !== owner || $("chat").hidden) return;
+    if (draftKey() !== thread || user?.id !== owner || $("chat").hidden) return;
     if (olderHistory?.thread !== thread) olderHistory = {thread, rows:[], exhausted:false};
     olderHistory.rows.push(...data);
     olderHistory.exhausted = data.length < 100;
     if (data.length) historyScrollHeight = $("messages").scrollHeight;
-    await loadDirect();
+    await loadChat();
   } catch (issue) { error(issue); }
   finally { button.disabled = false; }
 };
-async function loadDirect(){const t=activeThread,uid=user?.id;if(!t||!uid)return;const r=await db.from("whatseli_direct_messages").select("id,sender_id,body,created_at,delivered_at,read_at,revoked_at").eq("thread_id",t.id).order("id",{ascending:false}).limit(100);if(r.error)throw r.error;if(activeThread?.id!==t.id||user?.id!==uid||$("chat").hidden)return;triMark(r.data.filter(m=>m.sender_id!==uid&&!m.delivered_at).map(m=>m.id)).catch(()=>{});if(olderHistory?.thread===t.id){
- const firstLive=r.data.at(-1)?.id??Infinity;
- const extra = olderHistory.rows.filter(row => row.id < firstLive);
- r.data.push(...extra.sort((a,b) => b.id-a.id));
- olderHistory.rows = r.data.slice();
-}
-$("olderMessages").hidden = r.data.length<100 || (olderHistory?.thread===t.id && olderHistory.exhausted);
-$("olderMessages").dataset.anchor = String(r.data.at(-1)?.id??"");
+async function loadDirect(){const t=activeThread,uid=user?.id;if(!t||!uid)return;const r=await db.from("whatseli_direct_messages").select("id,sender_id,body,created_at,delivered_at,read_at,revoked_at").eq("thread_id",t.id).order("id",{ascending:false}).limit(100);if(r.error)throw r.error;if(activeThread?.id!==t.id||user?.id!==uid||$("chat").hidden)return;triMark(r.data.filter(m=>m.sender_id!==uid&&!m.delivered_at).map(m=>m.id)).catch(()=>{});mergeMessageHistory(t.id,r.data);
 const key=t.id+":"+JSON.stringify(r.data.map(m=>[m.id,m.sender_id,m.body,m.created_at,m.delivered_at,m.read_at,m.revoked_at]));if(key===directRenderKey)return;directRenderKey=key;const el=$("messages");const bottom=el.childElementCount===0||el.scrollHeight-el.scrollTop-el.clientHeight<80;const previous=el.scrollTop;el.replaceChildren();if(!r.data.length){const empty=document.createElement("div");empty.className="chat-welcome";empty.textContent="Aquí comienza vuestra conversación. Envía un saludo 💬";el.append(empty);}let day=null;for(const m of r.data.reverse()){day=appendDay(m.created_at,day);bubble(m.revoked_at?"Mensaje eliminado":m.body,m.sender_id===uid,m.created_at,m.revoked_at?0:m.sender_id===uid?(m.read_at?3:m.delivered_at?2:1):0,!m.revoked_at&&m.sender_id!==uid&&!m.read_at?m.id:null,{kind:"dm",id:m.id,thread:t.id,revoked:!!m.revoked_at});}el.scrollTop=historyScrollHeight===null?(bottom?el.scrollHeight:previous):previous+el.scrollHeight-historyScrollHeight;
 historyScrollHeight=null;triObserve();}
 
