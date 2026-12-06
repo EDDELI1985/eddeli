@@ -137,6 +137,30 @@ async function staffAgendaReply(role, message, previous, rpc) {
 }
 
 
+const eddeliKnowledge="EDDELI reúne el salón Eli Beauty Studio, el Club de Fans ELI, la comunidad, WhatsEli y ELI BEAUTY ACADEMY. WhatsEli mantiene el chat privado y la agenda administrativa. La comunidad usa perfiles y publicaciones; la mensajería privada pertenece a sus participantes. Blogger recibe solicitudes de cita y el salón confirma disponibilidad; una solicitud no es una reserva confirmada. La representante registra citas presenciales en la agenda; los horarios se interpretan en America/Havana. Las solicitudes del Club pendientes de importar son una cola distinta de las citas confirmadas. La tarjeta digital del Club se habilita mediante perfil y cita; el QR del salón acredita sellos por pago, con nueve sellos y beneficios cada tres. El chat no emite sellos. La Academia gestiona cursos, acceso, evaluaciones y certificados; distinguir cursos publicados, matrículas y certificados emitidos. Push pendientes y dispositivos con fallos son métricas distintas; el correo del panel mide despachos de citas, no correos de bienvenida. El saldo cero de reservas, correos o certificados solo indica el conteo del periodo o alcance medido. Las cifras de mensajes y respuestas son contadores distintos: no calcular porcentaje de respuesta sin emparejamiento. Las comprobaciones HTTP solo prueban el acceso web, GitHub muestra revisión y Supabase aporta diagnóstico. Un HTTP 401 en la comprobación pública del Club es esperado y solo acredita que la puerta responde; nunca etiquetarlo como anomalía ni recomendar cambiar credenciales por ese dato. Clasifica cada hallazgo como confirmado, normal, sin evidencia suficiente, fuera de cobertura o recomendación. Verifica una avería con evidencia reciente y separa una causa confirmada de una hipótesis. Las herramientas de lectura pueden consultar diagnóstico, automatizaciones y sus últimas ejecuciones, seguimiento de Elianne y conteos de agenda; no dan acceso a registros detallados, tokens, mensajes ajenos, correos individuales ni configuración externa. La única reparación ejecutable aquí es reactivar la tarea del Centro de Control con confirmación literal y volver a inspeccionar su estado; no promete arreglar servicios ni modificar reservas, sellos, perfiles o automatizaciones ajenas al monitor. La memoria administrativa se guarda y consulta localmente mediante «Recuerda que …» y «¿Qué recuerdas?».";
+
+const notePattern=/^\s*(?:recuerda(?:\s+que)?|anota(?:\s+que)?|guarda en (?:tu )?memoria)\s*[:\s]\s*(.+)$/is;
+const recallPattern=/^\s*[¿¡]?(?:qué recuerdas|que recuerdas|mu[eé]strame (?:mi|la) memoria|consulta (?:mi|la) memoria)[?!. ]*$/i;
+const memoryOutput="Memoria administrativa privada.";
+function isMemoryMessage(row){
+ return notePattern.test(row.body)||recallPattern.test(row.body)||row.body.startsWith("Dairovis, "+memoryOutput);
+}
+async function ownerMemory(msg,rid,rpc){
+ const note=msg.match(notePattern)?.[1]?.trim();
+ if(note){
+  if(note.length>700)return memoryOutput+" Limita cada nota a 700 caracteres.";
+  const res=await rpc("eli_memory_save",{p_request:rid,p_note:note});
+  return memoryOutput+(res.ok&&await res.json()===true?" Guardé tu instrucción.":" No pude verificar el guardado.");
+ }
+ if(recallPattern.test(msg)){
+  const res=await rpc("eli_memory_recent",{});
+  if(!res.ok)return memoryOutput+" No pude consultar tus notas.";
+  const notes=await res.json();
+  return memoryOutput+(notes.length?" Últimas tres notas:\n"+notes.map(n=>"• "+n).join("\n"):" Aún no hay notas.");
+ }
+ return null;
+}
+
 const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
 const modelTools=[
  ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
@@ -153,7 +177,7 @@ async function ownerReasoning(msg,history,rpc,secret){
   if(!res.ok) return "No pude verificar el restablecimiento.";
   return (await res.json())===true?"Restablecí el monitor de supervisión.":"El monitor ya estaba configurado.";
  }
- const messages=[{role:"system",content:"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body)})),{role:"user",content:scrubGroq(msg)}];
+ const messages=[{role:"system",content:eddeliKnowledge+" "+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body)})),{role:"user",content:scrubGroq(msg)}];
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
   const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
@@ -172,7 +196,7 @@ async function ownerReasoning(msg,history,rpc,secret){
      const response=await rpc("eli_control_read",{});
      if(!response.ok)throw Error();
      const {measured_at,metrics,services,jobs}=await response.json();
-     return {measured_at,metrics,services,jobs};
+     return {measured_at,metrics,services:(services||[]).map(s=>s.name==="Club ELI · API"&&s.http_status===401 ? {...s,http_status:null,interpretacion:"Respuesta esperada de la puerta pública; el acceso autenticado queda fuera de esta prueba."}:s),jobs};
     }
     if(name==="elianne"){
      const response=await rpc("whatseli_admin_agenda_checkin",{});
@@ -231,8 +255,12 @@ Deno.serve(async req=>{
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():"client").catch(()=>"client");
  const identity=verifiedEliIdentity(user,role);
  let aiReply=null;
+ if(identity==="owner") {
+  try { aiReply=await ownerMemory(msg,rid,rpc); }
+  catch { aiReply=memoryOutput+" No pude verificar la operación."; }
+ }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
- if(identity==="owner"&&(groqKey||msg.toUpperCase()===confirmRestore)){
+ if(!aiReply&&identity==="owner"&&(groqKey||msg.toUpperCase()===confirmRestore)){
    try{
     let recent=[];
     if(msg.toUpperCase()!==confirmRestore){
