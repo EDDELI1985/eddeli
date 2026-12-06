@@ -41,8 +41,8 @@
   const bytesPerMB = 1024 * 1024;
   const pageSize = 12;
   const storyVisibilityMs = 24 * 60 * 60 * 1000;
-  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
-  const sections = ['feed', 'access', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery', 'private-messages'];
+  const pageNames = ['descubrir', 'siguiendo', 'publicar', 'perfil', 'entrar', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'recuperar-perfil', 'moderacion', 'normas'];
+  const sections = ['feed', 'access', 'profile-guest', 'profile', 'publication-options', 'composer', 'moderation', 'rules', 'session-retry', 'recovery', 'private-messages'];
   const privateMessages = window.eddeliPrivateMessages?.({
     client, get, el, link, result, pictureUrl, ownProfile: () => profile
   });
@@ -143,7 +143,7 @@
   }
 
   function show(section) {
-    sections.forEach(id => { get(id).hidden = id !== section; });
+    sections.forEach(id => { { const panel = get(id); if (panel) panel.hidden = id !== section; }; });
   }
 
   function clearImages() {
@@ -1014,7 +1014,7 @@
     get('stories').replaceChildren();
     const ownProfile = Boolean(profile && (page === 'perfil' || page === 'persona' && id === profile.id));
     get('publish-link').hidden = ownProfile || page === 'publicar';
-    get('my-profile-link').textContent = account ? 'Mi perfil' : 'Entrar a mi perfil';
+    get('my-profile-link').textContent = 'Mi perfil';
     get('change-account-link').hidden = !account;
     clearImages();
     get('recovery-code-result').hidden = true;
@@ -1056,7 +1056,7 @@
         show('recovery');
         return;
       }
-      if (sessionFailed && ['perfil', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'editar-publicacion', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+      if (sessionFailed && ['perfil', 'entrar', 'crear-perfil', 'cambiar-cuenta', 'editar-perfil', 'editar-publicacion', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
         show('session-retry');
         return;
       }
@@ -1065,13 +1065,17 @@
         show('access');
         return;
       }
-      if (!account && ['perfil', 'crear-perfil', 'editar-perfil', 'editar-publicacion', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
-        configureAccess(page === 'crear-perfil' ? 'signup' : 'login');
-        show('access');
-        if (page === 'perfil') void showCardPhoto(get('card-photo-access'), version);
+      if (!account && page === 'perfil') {
+        show('profile-guest');
         return;
       }
-      if (page === 'crear-perfil') {
+      if (!account && ['entrar', 'crear-perfil', 'editar-perfil', 'editar-publicacion', 'siguiendo', 'publicar', 'moderacion'].includes(page)) {
+        configureAccess(page === 'crear-perfil' ? 'signup' : 'login');
+        show('access');
+        if (page === 'entrar') void showCardPhoto(get('card-photo-access'), version);
+        return;
+      }
+      if (page === 'crear-perfil' || page === 'entrar') {
         location.hash = 'perfil';
         return;
       }
@@ -1261,7 +1265,7 @@
     get('recovery-link').hidden = signup || switching;
     const alternate = get('account-alternate');
     alternate.textContent = switching ? 'Volver a mi perfil' : signup ? 'Ya tengo cuenta' : 'Registrarme';
-    alternate.href = switching || signup ? '#perfil' : '#crear-perfil';
+    alternate.href = switching ? '#perfil' : signup ? '#entrar' : '#crear-perfil';
     fields.given_name.required = signup;
     fields.family_name.required = signup;
     fields.password.minLength = signup ? 8 : 1;
@@ -1375,7 +1379,7 @@
         if (error) {
           const reply = await error.context?.json?.().catch(() => null);
           if (reply?.code === 'account_exists') {
-            history.replaceState(null, '', '#perfil');
+            history.replaceState(null, '', '#entrar');
             await render();
           }
           throw reply || error;
