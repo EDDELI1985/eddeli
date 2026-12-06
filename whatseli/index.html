@@ -124,7 +124,7 @@ async function refreshAgendaCheckin(payload={}) {
   checkinForm.elements.last.value=data.last_hour;
   checkinForm.elements.cadence.value=data.cadence_hours;
   for(const field of checkinForm.querySelectorAll('[name="day"]'))field.checked=data.workdays.includes(Number(field.value));
-  status.textContent=(data.enabled?"Horario activado. ":"Envío pausado. ")+"Consultas enviadas: "+data.sent+". Pendientes de respuesta: "+data.pending+".";
+  status.textContent=(data.enabled?"Horario activado. ":"Envío pausado. ")+"Consultas enviadas: "+data.sent+". Pendientes de respuesta: "+data.pending+". Vencidas sin respuesta: "+(data.expired??0)+".";
   control.disabled=false;
  }catch(issue){if(user?.id===owner){status.textContent=issue.message;control.disabled=!Object.keys(payload).length;}}
 }
