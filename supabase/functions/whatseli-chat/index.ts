@@ -207,6 +207,25 @@ async function monitorInvestigation(rpc){
  return "Tarea "+status+". Última ejecución: "+(job.last_run||"sin registro")+" ("+(job.last_status||"sin estado")+"). "+cause;
 }
 
+
+function approvedMemoryPreferences(notes) {
+ const phrases=[
+  [/comprobaciones normales.*incidencias confirmadas/i,"Separa comprobaciones normales de incidencias confirmadas."],
+  [/respuestas? (?:breves?|cortas?)/i,"Prefiere una respuesta breve."],
+  [/hor(?:a|ario) (?:local )?de cuba/i,"Presenta horarios operativos del salón en hora de Cuba."],
+  [/verifica.*antes de.*concluir/i,"Verifica la evidencia antes de concluir."]
+ ];
+ return [...new Set(notes.slice(0,2).flatMap(row=>phrases.filter(([pattern])=>pattern.test(row.note)).map(([,value])=>value)))].slice(0,2);
+}
+async function incidentSummary(rpc){
+ const res=await rpc("eli_incident_report",{});
+ if(!res.ok)return "No pude consultar el historial de incidencias.";
+ const data=await res.json();
+ const events=data.events.map(e=>"• "+e.service+" · "+e.occurred_at+" · "+(e.state==="recovered"?"recuperado":"incidencia")+" · "+(e.http_status?"HTTP "+e.http_status:"sin respuesta HTTP registrada"));
+ const failures=data.cron_failures.map(e=>"• "+e.jobname+" · "+e.start_time);
+ return "Cambios observados por el monitor desde que se habilitó el registro:\n"+(events.join("\n")||"Sin cambios registrados.")+"\n\nEjecuciones fallidas de las últimas 24 horas:\n"+(failures.join("\n")||"Sin fallos registrados en las tareas consultadas.")+"\nEl registro muestra estados observados. La causa interna requiere evidencia adicional.";
+}
+
 const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
 const modelTools=[
  ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
@@ -217,7 +236,7 @@ function scrubGroq(text){
  return String(text).replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[ ().-]*){8,}|\b(?:gsk_|sk-|sb_secret_)\S+|\beyJ[\w.-]+/gi,"[dato oculto]")
  .replace(/\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+\b/g,"[nombre oculto]").slice(0,800);
 }
-async function ownerReasoning(msg,history,rpc,secret){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -225,11 +244,12 @@ async function ownerReasoning(msg,history,rpc,secret){
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const messages=[{role:"system",content:eddeliKnowledge+" "+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
+ const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
  let expectedClub401=false;
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
   const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
+  if(res.status===429) throw Error("GROQ_LIMIT");
   if(!res.ok) throw Error("Provider unavailable");
   const reply=(await res.json()).choices?.[0]?.message;
   if(!reply?.tool_calls?.length){
@@ -310,8 +330,9 @@ Deno.serve(async req=>{
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():"client").catch(()=>"client");
  const identity=verifiedEliIdentity(user,role);
  let aiReply=null;
+ let relevant=[];
  if(identity==="owner") {
-  try { aiReply=investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc); }
+  try { aiReply=/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc); }
   catch { aiReply=memoryOutput+" No pude verificar la operación."; }
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
@@ -322,8 +343,15 @@ Deno.serve(async req=>{
      const result=await fetch(root+filter+"&select=sender,body&order=id.desc&limit=8",{headers,signal:AbortSignal.timeout(2000)});
      if(result.ok)recent=(await result.json()).reverse();
     }
-    aiReply=await ownerReasoning(msg,recent,rpc,groqKey);
-   }catch{
+    if(msg.toUpperCase()!==confirmRestore){
+     try {
+      const topics=msg.match(/comprobaciones normales|incidencias confirmadas|respuestas? breves?|hora de cuba/gi);
+      relevant=await memoryManage(rpc,"match",null,topics?.join(" ")||msg);
+     }catch{}
+    }
+    aiReply=await ownerReasoning(msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant));
+   }catch(error){
+    if(error?.message==="GROQ_LIMIT")aiReply="Groq alcanzó su cuota. Puedes seguir consultando los estados del monitor, incidencias, memoria y tareas desde este chat.";
     if(msg.toUpperCase()===confirmRestore)aiReply="No pude verificar el restablecimiento.";
    }
  }
@@ -333,7 +361,7 @@ Deno.serve(async req=>{
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
-   const relevant=await memoryManage(rpc,"match",null,msg);
+   if(!relevant.length)relevant=await memoryManage(rpc,"match",null,msg);
    if(relevant.length){
     const summary=relevant.map(row=>"• "+row.note).join("\n");
     const available=2950-reply.length-privateContextSeparator.length;
