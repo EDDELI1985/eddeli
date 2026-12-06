@@ -50,7 +50,13 @@ document.addEventListener("DOMContentLoaded", () => {
     academy_certificates:"Certificados emitidos",
     club_import_pending:"Solicitudes del Club pendientes de importar",
     elianne_checkins_24h:"Consultas a Elianne en 24 h",
-    elianne_checkins_answered_24h:"Consultas respondidas por Elianne en 24 h"
+    elianne_checkins_answered_24h:"Consultas respondidas por Elianne en 24 h",
+    elianne_cadence:"Intervalo de consultas a Elianne (h)",
+    push_pending:"Notificaciones push pendientes",
+    push_devices_with_failures:"Dispositivos push con fallos registrados",
+    email_claimed:"Correos de cita en proceso",
+    email_sent:"Correos de cita enviados",
+    email_review:"Correos de cita por revisar"
   };
   const names = {
     "eli-control-monitor":"Centro de Control",
@@ -72,6 +78,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const alerts = [];
     get("measured").textContent = "Supabase · Última medición " + date(data.measured_at);
     if (!data.measured_at || Date.now() - Date.parse(data.measured_at) > 40 * 60 * 1000) alerts.push("El monitor no tiene una medición reciente.");
+    if (data.metrics?.email_review > 0) alerts.push("Hay correos de cita que requieren revisión.");
     const services = (data.services || []).map(service => {
       if (service.healthy === false) alerts.push(service.name + " · incidencia desde " + date(service.incident_since));
       if (service.checked_at && Date.now() - Date.parse(service.checked_at) > 40 * 60 * 1000) alerts.push(service.name + " · verificación antigua");
