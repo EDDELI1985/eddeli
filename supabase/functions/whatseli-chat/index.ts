@@ -226,6 +226,36 @@ async function incidentSummary(rpc){
  return "Cambios observados por el monitor desde que se habilitó el registro:\n"+(events.join("\n")||"Sin cambios registrados.")+"\n\nEjecuciones fallidas de las últimas 24 horas:\n"+(failures.join("\n")||"Sin fallos registrados en las tareas consultadas.")+"\nEl registro muestra estados observados. La causa interna requiere evidencia adicional.";
 }
 
+
+async function diagnosticsCommand(msg,rid,rpc){
+ const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const isQueue=/^(?:audita eddeli|programa (?:una |la )?auditoria de eddeli)[.!? ]*$/.test(normalized);
+ const isStatus=/^(?:estado de (?:mi |la )?auditoria|como va (?:mi |la )?auditoria)[.!? ]*$/.test(normalized.replace(/^¿/,""));
+ const club=/\bclub\b/.test(normalized)&&/\b401\b|puerta publica|caida/.test(normalized);
+ const full=/^(?:diagnostico integral(?: de eddeli)?|investiga (?:el |la )?(?:autenticacion|registro|perfiles|notificaciones|mensajeria|agenda|academia|club|supabase|github|automatizaciones))[.!? ]*$/.test(normalized);
+ if(!isQueue&&!isStatus&&!club&&!full)return null;
+ const result=await rpc("eli_diagnostic_task",{p_action:isQueue?"queue":isStatus?"status":"read",p_id:isQueue?rid:null});
+ if(!result.ok)return "No pude verificar el diagnóstico administrativo.";
+ const data=await result.json();
+ if(!data)return "No hay una auditoría registrada.";
+ if(isQueue)return "Auditoría registrada. Plan: recoger el estado y guardar la evidencia. Se ejecuta en el servidor cada cinco minutos. Consulta «Estado de mi auditoría». ID "+data.id+".";
+ const snapshot=isStatus?data.evidencia:data;
+ const prefix=isStatus?"Auditoría "+({queued:"pendiente",verified:"verificada",blocked:"bloqueada"}[data.estado]||data.estado)+". ": "";
+ if(!snapshot)return prefix;
+ if(snapshot.error)return prefix+snapshot.error;
+ const labels={informacion_insuficiente:"Información insuficiente",normal_prueba_sin_credenciales:"Normal en prueba sin credenciales",fallo_de_sonda_confirmado:"Fallo confirmado de la sonda",posible_problema:"Posible problema",normal_en_sonda:"Normal en la sonda"};
+ const services=(snapshot.servicios||[]).filter(s=>!club||s.nombre==="Club ELI · API").map(s=>"• "+s.nombre+": "+labels[s.estado]+(s.http?" (HTTP "+s.http+")":"")+" · "+(s.medido||"sin medición"));
+ if(club)return prefix+"Consulta "+snapshot.consultado+".\n"+services.join("\n")+"\nLa sonda comprueba la puerta pública; el acceso autenticado y las funciones internas requieren otra comprobación.";
+ const auth=snapshot.autenticacion;
+ const op=snapshot.operacion||{};
+ const jobs=(snapshot.automatizaciones||[]).map(j=>"• "+j.nombre+": "+(j.activa?"activa":"inactiva")+" · "+(j.resultado||"sin ejecución registrada"));
+ return prefix+"Consulta "+snapshot.consultado+".\n"+services.join("\n")+
+ "\n\nRegistro: "+auth.cuentas+" cuentas, "+auth.confirmadas+" confirmadas; "+auth.eventos_auditoria_24h+" eventos de auditoría en 24 h.\n"+
+ "Perfiles: "+snapshot.perfiles.whatseli+" en WhatsEli y "+snapshot.perfiles.academia+" en EDDELI.\n"+
+ "Última medición operativa: "+(snapshot.medicion_operacion||"sin medición")+". Mensajes en 24 h: "+(op.whatseli_messages_24h??"sin datos")+". Citas de hoy en Cuba: "+(op.cuba_reservations_today??"sin datos")+". Certificados: "+(op.academy_certificates??"sin datos")+".\n\n"+
+ jobs.join("\n")+"\n\n"+snapshot.cobertura+"\n"+snapshot.limites;
+}
+
 const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
 const modelTools=[
  ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
@@ -332,7 +362,7 @@ Deno.serve(async req=>{
  let aiReply=null;
  let relevant=[];
  if(identity==="owner") {
-  try { aiReply=/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc); }
+  try { aiReply=(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
   catch { aiReply=memoryOutput+" No pude verificar la operación."; }
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
