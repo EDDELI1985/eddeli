@@ -1,0 +1,164 @@
+function answer(input, previous={}) {
+  const q=String(input||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
+  const app="https://eddeli1985.github.io/eddeli/";
+  const booking="https://elibeautystudio.blogspot.com/";
+  const old=previous||{};
+  let service=/\b(largas?|long nails)\b/.test(q)?"long_nails":/\b(cortas?|short nails)\b/.test(q)?"short_nails":/pest[a-z]{2,}|lash|extensiones/.test(q)?"lashes":/u[nñ]as|manicura|acrilic|relleno/.test(q)?"nails":/facial|limpieza de cutis/.test(q)?"facial":/cejas|microblading/.test(q)?"brows":"";
+  const explicitService=!!service;
+  if(!service && !/otra cosa|otro tema|cambiar de tema/.test(q)) service=old.service||"";
+  const label={lashes:"extensiones de pestañas",nails:"uñas",short_nails:"relleno de uñas cortas",long_nails:"relleno de uñas largas",facial:"facial",brows:"cejas"};
+  const result=(reply,topic=old.topic||"",s=service)=>({reply,topic,service:s});
+  if(!q) return result("¡Hola! Soy ELI 💕 Por ahora puedo interpretar mensajes de texto. Escríbeme tu consulta y te ayudo con citas, servicios, el Club de Fans ELI o la academia.");
+  if(/dolor (fuerte|intenso)|no veo|vision borrosa|ojo hinchado|ojo inflamado|reaccion alergica|ardor intenso/.test(q)) return result("Siento que estés pasando por eso. Si tienes dolor intenso, cambios en la visión o una reacción importante, busca atención médica urgente. No intentes retirar las extensiones por tu cuenta. Nuestro equipo también puede orientarte sobre el servicio realizado.","human","");
+  if(/hablar con (una persona|alguien|la administradora|dairovis)|atencion humana|persona real|reclamo|queja|devolucion|reembolso/.test(q)) return result("Entiendo 💕 Deja aquí tu consulta y, si corresponde, el código de tu reserva. Nuestro equipo podrá revisarla en este chat. No me envíes contraseñas ni datos bancarios.","human","");
+  const price=/precio|cu[aá]nt[oa]s? (cuesta|vale|sale|cobran|es)|cost[oa]|tarifa|cuanto (cobran|sale|vale|cuesta)|\bcuanto\b|\bcuestan\b/.test(q);
+  const book=/cita|reserv|turno|agend|disponib|horario|manana|hoy|pasado manana|cancel|reprogram|cambiar (la|mi)|\bsabado\b|\bdomingo\b/.test(q);
+  const club=/club|socia|socio|sello|tarjeta|carnet|descuento|beneficio|premio|\bqr\b|fidelidad/.test(q);
+  const academy=/curso|academia|estudi|alumn|matricula|certific|leccion|aprender|formacion/.test(q);
+  const account=/contrasena|clave|iniciar sesion|no puedo entrar|no me deja|recuper|registr|crear (mi |un )?perfil|mi perfil/.test(q);
+  const appIntent=/eddeli|aplicacion|descargar|instalar|\blink\b|enlace/.test(q);
+  const care=/cuidad|duran|duracion|mantenimiento|mojar|lavar|retocar|retiro|retirar/.test(q);
+  const parts=[]; let topic="";
+  if(price){
+    topic="price";
+    if(service==="facial") parts.push("El facial tiene un precio de referencia de 1.000 CUP. Confirma la tarifa vigente al solicitar tu cita.");
+    else if(service==="short_nails") parts.push("El relleno de uñas cortas tiene un precio de referencia de 1.000 CUP. Confirma la tarifa vigente al reservar.");
+    else if(service==="long_nails") parts.push("El relleno de uñas largas tiene un precio de referencia de 1.500 CUP. Confirma la tarifa vigente al reservar.");
+    else if(service==="nails") parts.push("Para relleno de uñas, las tarifas de referencia son 1.000 CUP para cortas y 1.500 CUP para largas. Otros trabajos pueden tener precios distintos. ¿Buscas un relleno u otro diseño?");
+    else if(service) parts.push("Para conocer el precio actualizado de "+label[service]+", consulta el servicio en "+booking+" . No quiero darte una tarifa incorrecta.");
+    else if(academy) parts.push("El precio y las condiciones de cada curso deben confirmarse en la Academia de EDDELI.");
+    else parts.push("¿De qué servicio quieres conocer el precio: pestañas, uñas, facial o cejas?");
+  }
+  if(book){
+    topic="booking";
+    if(/cancel|reprogram|cambiar|modificar/.test(q)) parts.push("Para modificar o cancelar tu cita, escribe aquí tu código de reserva y la fecha que tenías. Nuestro equipo debe confirmar cualquier cambio.");
+    else parts.push("Puedes solicitar tu cita"+(service?" de "+label[service]:"")+" desde "+booking+" → Reservar citas. Selecciona el servicio, fecha y hora y envía la solicitud. Nuestro equipo confirmará la disponibilidad; la solicitud no confirma por sí sola el turno.");
+  }
+  if(club){
+    topic="club";
+    if(/sello|\bqr\b|premio|beneficio/.test(q)) parts.push("Con tu tarjeta digital del Club de Fans ELI acumulas sellos. Después de cada pago, pide a la administradora el QR para desbloquear tu próximo sello. Cada 3 sellos puedes acceder a los beneficios previstos por el club. Consulta tu progreso en EDDELI.");
+    if(/tarjeta|carnet|perfil|codigo/.test(q)) parts.push("Para acceder a tu tarjeta, crea tu perfil y solicita una cita vinculada al Club en EDDELI. Si ya tienes número de socia, conserva el mismo; si el sistema solicita algún dato adicional, nuestro equipo te orientará.");
+    if(/descuento|beneficio|premio/.test(q)) parts.push("Al pedir una cita y marcar «Unirme al Club de Fans ELI» puedes optar al 5 % de descuento según las condiciones vigentes.");
+    if(!/sello|\bqr\b|premio|beneficio|tarjeta|carnet|perfil|codigo|descuento/.test(q)) parts.push("¡Nos encantará tenerte en el Club de Fans ELI! Solicita tu cita en "+booking+" y marca «Unirme al Club de Fans ELI». Una vez confirmada la incorporación, conserva tu número de socia.");
+    parts.push("Accede al club desde "+app);
+  }
+  if(academy){
+    topic="academy";
+    parts.push("En ELI BEAUTY ACADEMY encontrarás formación de belleza, incluido el curso de extensiones de pestañas. Entra en "+app+" → Academia, crea tu cuenta o inicia sesión y solicita el acceso. El equipo confirma las condiciones, evaluación y certificación de cada curso.");
+  }
+  if(account){
+    topic="account";
+    parts.push("Entra en "+app+" y abre la sección de acceso o tu perfil. Si olvidaste tu contraseña, utiliza la opción de recuperación si está disponible. Si no puedes entrar, indícame qué mensaje de error ves; nunca compartas tu contraseña.");
+  }
+  if(appIntent&&!academy&&!club&&!account){
+    topic="app";
+    parts.push("EDDELI es nuestra aplicación para acceder al Club de Fans ELI, la comunidad y ELI BEAUTY ACADEMY. Entra aquí: "+app+" . ¿Quieres ayuda para acceder al club, crear tu perfil o conocer los cursos?");
+  }
+  if(care && !academy){
+    topic=topic||"aftercare";
+    if(service==="lashes") parts.push("Para cuidar tus extensiones, evita frotarte los ojos y tirar de las pestañas. Límpialas suavemente con un producto adecuado y consulta a tu especialista sobre el mantenimiento según la técnica.");
+    else parts.push("Los cuidados dependen del servicio y de la técnica utilizada. ¿Te refieres a pestañas, uñas, cejas o facial?");
+  }
+  if(parts.length) return result(parts.join("\n\n"),topic);
+  if(/^(gracias|muchas gracias|perfecto|ok|vale|entendido|muy bien|genial|listo)(\s|$)/.test(q)) return result("¡Con mucho gusto! 💕 Estoy aquí si necesitas algo más.");
+  if(/^(si|claro|quiero|me interesa|dale|y como|como hago|como|donde)(\s|$)/.test(q)&&old.topic){
+    const follow={booking:"¡Perfecto! Para solicitar tu cita, entra en "+booking+" y selecciona Reservar citas. Si necesitas ayuda, dime qué servicio quieres.",price:"¿Quieres conocer la tarifa de "+(label[service]||"algún servicio en particular")+" o prefieres solicitar una cita?",club:"Para continuar, entra en "+app+" y abre el Club de Fans ELI. ¿Necesitas ayuda con tu perfil, tu tarjeta o tus sellos?",academy:"Entra en "+app+" y abre Academia. ¿Quieres conocer los cursos o necesitas ayuda con el acceso?",account:"¿Qué problema aparece al entrar en EDDELI? Dime el mensaje que ves, sin enviarme tu contraseña.",app:"Abre "+app+" . ¿Quieres entrar al club o a la academia?",services:"¿Quieres saber el precio o solicitar una cita?",aftercare:"Dime qué servicio te realizaste y qué duda tienes.",human:"Cuéntame aquí qué necesitas que revise nuestro equipo."};
+    return result(follow[old.topic]||"Cuéntame un poco más para ayudarte.");
+  }
+  if(explicitService) return result("¡Claro! 💕 ¿Quieres conocer el precio de "+label[service]+", solicitar una cita o recibir información sobre el servicio?","services");
+  if(/^(hola|buenas|buenos dias|buenas tardes|buenas noches|holi|hey)(\s|$)/.test(q)) return result("¡Hola! 💕 Bienvenida a Eli Beauty Studio. Soy ELI, tu asistente. ¿Te ayudo a pedir una cita, conocer nuestros servicios, entrar al Club de Fans ELI o descubrir la academia?");
+  return result("Quiero ayudarte bien 💕 ¿Puedes contarme un poco más? Puedo orientarte sobre citas, precios, servicios, Club de Fans ELI, EDDELI y la academia. Si necesitas algo distinto, nuestro equipo puede revisar tu consulta.");
+}
+
+
+async function staffPaymentReply(base, publicKey, token, message, fetcher = fetch) {
+  const clean = message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  if (!/\b(pag[oó]|pago|cobr[oó]|cobro|abon[oó]|abono)\b/.test(clean)) return null;
+  const rpc = (name, args) => fetcher(base+"/rest/v1/rpc/"+name, {
+    method:"POST", headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},
+    body:JSON.stringify(args), signal:AbortSignal.timeout(6000),
+  });
+  const role = await rpc("whatseli_admin_role", {});
+  if (!role.ok || !["admin","representative"].includes(await role.json())) return null;
+  const agendaLink = "https://eddeli1985.github.io/eddeli/whatseli/agenda.html";
+  if (/\b(no pago|no cobro|sin pagar|sin cobrar|pendiente de pago)\b/.test(clean)) return "Si el pago sigue pendiente, puedes revisar la reserva en "+agendaLink+" . Cuando se reciba, registra el importe real desde Servicios realizados y cobros.";
+  return "¿Qué reserva corresponde y cuánto recibió el salón en CUP? Abre "+agendaLink+" , selecciona la cita y guarda el servicio realizado con el importe real. Si la clienta pertenece al Club y le corresponde, ofrécele el QR del salón después del pago.";
+}
+
+const salonClock = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Havana", year:"numeric", month:"2-digit", day:"2-digit" });
+
+function salonAgendaDay(message, previous, now = new Date()) {
+  const clean = message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const prior = previous.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if (/cancel|mueve|modifi|cambia|reservame|anota|registra|confirma (la|una|el)/.test(clean)) return null;
+  const asksAgenda = /\bagenda\b|\bcitas? (tengo|tenemos|hay|quedan|de hoy|de manana|programadas|confirmadas)|\bturnos? (tengo|tenemos|hay|quedan|de hoy|de manana)/.test(clean);
+  const followsAgenda = /\bagenda\b|\bcitas? (tenemos|hay|tengo|quedan)/.test(prior) && /^(y |para )?(hoy|manana|pasado manana)[?!. ]*$/.test(clean.trim());
+  if (!asksAgenda && !followsAgenda) return null;
+  if (/\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo|semana|mes)\b|\d/.test(clean)) return null;
+  const parts = Object.fromEntries(salonClock.formatToParts(now).map(item=>[item.type,item.value]));
+  const offset = /pasado manana/.test(clean) ? 2 : /manana/.test(clean) ? 1 : 0;
+  return new Date(Date.UTC(+parts.year,+parts.month-1,+parts.day+offset)).toISOString().slice(0,10);
+}
+
+async function staffAgendaReply(base, publicKey, token, message, previous, fetcher = fetch) {
+  const date = salonAgendaDay(message, previous);
+  if (!date) return null;
+  const rpc = (name, args) => fetcher(base+"/rest/v1/rpc/"+name, {
+    method:"POST", headers:{apikey:publicKey, Authorization:token, "Content-Type":"application/json"},
+    body:JSON.stringify(args), signal:AbortSignal.timeout(6000),
+  });
+  const role = await rpc("whatseli_admin_role", {});
+  if (!role.ok) return null;
+  const access = await role.json();
+  if (!["admin","representative"].includes(access)) return null;
+  const agendaLink = "https://eddeli1985.github.io/eddeli/whatseli/agenda.html";
+  const agenda = await rpc("whatseli_agenda_day", {p_date:date});
+  if (!agenda.ok) return "No pude consultar la agenda autorizada. Prueba abrirla directamente: "+agendaLink;
+  const rows = await agenda.json();
+  if (!Array.isArray(rows)) return "La agenda no respondió con un listado válido. Revisa "+agendaLink;
+  const label = date.split("-").reverse().join("/");
+  if (!rows.length) return "La agenda del salón del "+label+" no tiene turnos registrados. Puedes revisar las solicitudes en "+agendaLink;
+  const completed = rows.filter(row => row.realizada === true).length;
+  return "En la agenda del salón del "+label+" hay "+rows.length+(rows.length===1?" turno registrado":" turnos registrados")+". Ya consta la realización de "+completed+". Puedes ver las horas, los servicios y los cobros autorizados en "+agendaLink;
+}
+
+const origin="https://eddeli1985.github.io";
+const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
+const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
+Deno.serve(async req=>{
+ if(req.method==="OPTIONS")return new Response(null,{headers:cors});
+ if(req.method!=="POST")return respond({error:"Método no permitido"},405);
+ const base=Deno.env.get("SUPABASE_URL"), publicKey=Deno.env.get("SUPABASE_ANON_KEY")||"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf";
+ const legacy=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");let key=legacy;
+ if(!key){try{key=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default;}catch{}}
+ if(!base||!key)return respond({error:"Configuración pendiente"},503);
+ const token=req.headers.get("authorization")||"";
+ if(!token.startsWith("Bearer "))return respond({error:"Inicia sesión"},401);
+ try{
+ const auth=await fetch(base+"/auth/v1/user",{headers:{apikey:publicKey,Authorization:token}});
+ if(!auth.ok)return respond({error:"Sesión no válida"},401);
+ const user=await auth.json();if(!user.id)return respond({error:"Sesión no válida"},401);
+ const payload=await req.json();const msg=String(payload.message||"").trim(),rid=String(payload.request_id||"");
+ if(!msg||msg.length>1000||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(rid))return respond({error:"Mensaje no válido"},400);
+ const headers={apikey:key,"Content-Type":"application/json"};if(legacy)headers.Authorization="Bearer "+key;
+ const root=base+"/rest/v1/whatseli_messages";
+ const filter="?user_id=eq."+encodeURIComponent(user.id);
+ const contact=await fetch(base+"/rest/v1/whatseli_contacts"+filter+"&select=user_id",{headers});
+ if(!contact.ok||!(await contact.json()).length)return respond({error:"Completa tu perfil de WhatsEli"},403);
+ const existing=await fetch(root+filter+"&request_id=eq."+rid+"&sender=eq.eli&select=body",{headers});
+ if(existing.ok){const rows=await existing.json();if(rows.length)return respond({reply:rows[0].body});}
+ const history=await fetch(root+filter+"&sender=eq.user&select=body,created_at&order=id.desc&limit=5",{headers});
+ if(!history.ok)return respond({error:"No se pudo consultar la conversación"},503);
+ const rows=await history.json();
+ if(rows.filter(x=>Date.parse(x.created_at)>Date.now()-60000).length>=5)return respond({error:"Espera un minuto antes de enviar más mensajes"},429);
+ const lastMessage=rows[0]?.body||"";
+ let previous={};for(const row of rows.reverse())if(Date.parse(row.created_at)>Date.now()-1800000){const result=answer(row.body,previous);previous={topic:result.topic,service:result.service};}
+ const paymentReply=await staffPaymentReply(base,publicKey,token,msg).catch(()=>null);
+ const agendaReply=paymentReply?null:await staffAgendaReply(base,publicKey,token,msg,lastMessage).catch(()=>null);
+ const reply=paymentReply??agendaReply??answer(msg,previous).reply;
+ const records=[{user_id:user.id,request_id:rid,sender:"user",body:msg},{user_id:user.id,request_id:rid,sender:"eli",body:reply}];
+ const saved=await fetch(root+"?on_conflict=user_id,request_id,sender",{method:"POST",headers:{...headers,Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(records)});
+ if(!saved.ok)return respond({error:"No se pudo guardar el mensaje"},503);
+ return respond({reply});
+ }catch{return respond({error:"Error de conexión. Intenta de nuevo."},503);}
+});
