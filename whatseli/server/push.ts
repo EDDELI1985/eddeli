@@ -21,7 +21,7 @@ Deno.serve(async(req)=>{
  if(input.action==="dispatch"){
  const secret=req.headers.get("x-whatseli-dispatch")||"";
  if(!/^[a-f0-9]{64}$/.test(secret)||!(await rpc("whatseli_push_dispatch_allowed",{p_secret:secret})))return reply({error:"No autorizado"},403);
- const jobs=await rpc("whatseli_push_claim");if(!jobs?.length)return reply({processed:0});const k=await keys();let ok=0;
+ const k=await keys();const jobs=await rpc("whatseli_push_claim");if(!jobs?.length)return reply({processed:0,ready:true});let ok=0;
  for(const j of jobs){let result="retry";try{result=await send(j.endpoint,k)}catch{}if(result==="ok")ok++;await rpc("whatseli_push_finish",{p_endpoint:j.endpoint,p_user:j.user_id,p_session:j.session_id,p_pending:j.pending,p_result:result});}
  return reply({processed:jobs.length,accepted:ok});
  }
