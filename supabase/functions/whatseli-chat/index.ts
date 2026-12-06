@@ -255,8 +255,24 @@ async function operationalRepairCommand(text,rpc){
  return "El despacho está detenido y no hay pendientes elegibles. No se modificó.";
 }
 
+
+async function dailyReportCommand(text,rpc){
+ const activate=/^activa (?:el |mi )?informe diario(?: a las (\d{1,2})(?::00)?(?: h)?(?: de cuba)?)?[.! ]*$/.exec(text);
+ const pause=/^(?:pausa|desactiva) (?:el |mi )?informe diario[.! ]*$/.test(text);
+ const inspect=/^[¿]?(?:estado (?:del|de mi) )?informe diario[?!. ]*$/.test(text);
+ if(!activate&&!pause&&!inspect)return null;
+ const hour=activate?.[1]===undefined?null:Number(activate[1]);
+ if(hour!==null&&hour>23)return "Indica una hora entera entre 0 y 23 de Cuba.";
+ const res=await rpc("eli_daily_report_settings",{p_enabled:activate?true:pause?false:null,p_hour:hour});
+ if(!res.ok)return "No pude verificar la configuración del informe diario.";
+ const settings=await res.json();
+ return "Informe diario "+(settings.activo?"activo":"pausado")+". Hora programada: "+String(settings.hora).padStart(2,"0")+":00 de Cuba. Último día enviado: "+(settings.ultimo||"sin envíos registrados")+".";
+}
+
 async function diagnosticsCommand(msg,rid,rpc){
  const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const daily=await dailyReportCommand(normalized,rpc);
+ if(daily)return daily;
  const repair=await operationalRepairCommand(normalized,rpc);
  if(repair)return repair;
  const natural=naturalInvestigation(normalized);
