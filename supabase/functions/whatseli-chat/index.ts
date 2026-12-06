@@ -334,7 +334,11 @@ Deno.serve(async req=>{
  if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    const relevant=await memoryManage(rpc,"match",null,msg);
-   if(relevant.length)reply=reply.slice(0,1250)+privateContextSeparator+relevant.map(row=>"• "+row.note).join("\n");
+   if(relevant.length){
+    const summary=relevant.map(row=>"• "+row.note).join("\n");
+    const available=2950-reply.length-privateContextSeparator.length;
+    if(available>20)reply+=privateContextSeparator+(summary.length<=available?summary:summary.slice(0,available-1)+"…");
+   }
   }catch{}
  }
  const records=[{user_id:user.id,request_id:rid,sender:"user",body:msg},{user_id:user.id,request_id:rid,sender:"eli",body:reply}];
