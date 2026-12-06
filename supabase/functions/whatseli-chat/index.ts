@@ -1,3 +1,4 @@
+import { isPrivateToolMessage, runAdministrativeTool } from "./admin-tools.ts";
 function answer(input, previous={}) {
   const q=String(input||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
   const app="https://eddeli1985.github.io/eddeli/";
@@ -372,7 +373,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
+ const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
  let expectedClub401=false;
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
@@ -467,7 +468,7 @@ Deno.serve(async req=>{
  let aiReply=null;
  let relevant=[];
  if(identity==="owner") {
-  try { aiReply=(await clubAndAdminReport(msg,rpc,token))??(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
+  try { aiReply=(await runAdministrativeTool({identity,message:msg,token,requestId:rid}))??(await clubAndAdminReport(msg,rpc,token))??(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
   catch { aiReply=memoryOutput+" No pude verificar la operación."; }
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
