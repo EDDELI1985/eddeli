@@ -271,6 +271,15 @@ async function dailyReportCommand(text,rpc){
 
 async function diagnosticsCommand(msg,rid,rpc){
  const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const internal=/^(?:diagnostico interno(?: de| del| de la)?|investiga (?:los )?registros de)\s+(acceso|autenticacion|registro|perfiles|academia|cursos|certificados|mensajeria|notificaciones|push|recursos|cuota|groq)[?.! ]*$/.exec(normalized);
+ if(internal){
+  const area=/academia|cursos|certificados/.test(internal[1])?"academy":/mensajeria|notificaciones|push/.test(internal[1])?"delivery":/recursos|cuota|groq/.test(internal[1])?"resources":"access";
+  const res=await rpc("eli_internal_diagnostics",{p_area:area});
+  if(!res.ok)return "No pude verificar el diagnóstico interno.";
+  const data=await res.json();
+  const lines=Object.entries(data.resultados).map(([label,value])=>"• "+label+": "+(value??"sin datos"));
+  return "Diagnóstico interno · "+data.consultado+"\n"+(lines.join("\n")||"Aún no hay una medición registrada.")+"\n\n"+data.limites;
+ }
  const daily=await dailyReportCommand(normalized,rpc);
  if(daily)return daily;
  const repair=await operationalRepairCommand(normalized,rpc);
@@ -338,6 +347,13 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
   const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
+  if(round===0||res.status===429){
+   const quotaNumber=name=>{
+    const value=res.headers.get(name);
+    return value!==null&&/^\d{1,9}$/.test(value)?Number(value):null;
+   };
+   await rpc("eli_record_groq_quota",{p_http:res.status,p_requests:quotaNumber("x-ratelimit-remaining-requests"),p_tokens:quotaNumber("x-ratelimit-remaining-tokens")}).catch(()=>null);
+  }
   if(res.status===429) throw Error("GROQ_LIMIT");
   if(!res.ok) throw Error("Provider unavailable");
   const reply=(await res.json()).choices?.[0]?.message;
