@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="./club-presence.css?v=2">
   <script defer src="./club-presence.js?v=2"></script>
   <script defer src="./comunidad-mensajes.js?v=presencia-1"></script>
-  <script defer src="./comunidad.js?v=presencia-2"></script>
+  <script defer src="./comunidad.js?v=perfil-3"></script>
 </head>
 <body>
   <header class="top">
@@ -26,7 +26,7 @@
       <h1>Comunidad</h1>
     </div>
     <nav aria-label="Mi cuenta" class="account-actions">
-      <a class="button secondary" href="#perfil" id="my-profile-link">Entrar a mi perfil</a>
+      <a class="button secondary" href="#perfil" id="my-profile-link">Mi perfil</a>
       <a class="button secondary dm-link" href="#mensajes" id="private-messages-link" hidden><span aria-hidden="true">✉</span> Mensajes <span class="dm-count" id="private-message-count" hidden></span></a>
       <a class="button secondary" href="#cambiar-cuenta" id="change-account-link" hidden>Cambiar de cuenta</a>
     </nav>
@@ -78,6 +78,14 @@
       <button id="more" class="secondary" type="button" hidden>Ver más publicaciones</button>
     </section>
 
+    <section id="profile-guest" class="box" hidden>
+      <h2>Mi perfil</h2>
+      <p>Entra para ver tu foto, tus publicaciones y abrir WhatsEli.</p>
+      <div class="account-actions">
+        <a class="button" href="#entrar">Entrar</a>
+        <a class="button secondary" href="#crear-perfil">Registrarme</a>
+      </div>
+    </section>
     <section id="access" class="box" hidden>
       <h2 id="access-title">Entrar a mi perfil</h2>
       <p id="change-account-hint" hidden>Escribe el correo y la contraseña de la cuenta que quieres abrir.</p>
