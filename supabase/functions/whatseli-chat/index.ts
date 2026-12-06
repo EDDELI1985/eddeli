@@ -178,6 +178,7 @@ async function ownerReasoning(msg,history,rpc,secret){
   return (await res.json())===true?"Restablecí el monitor de supervisión.":"El monitor ya estaba configurado.";
  }
  const messages=[{role:"system",content:eddeliKnowledge+" "+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isMemoryMessage(row)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body)})),{role:"user",content:scrubGroq(msg)}];
+ let expectedClub401=false;
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
   const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
@@ -185,7 +186,12 @@ async function ownerReasoning(msg,history,rpc,secret){
   const reply=(await res.json()).choices?.[0]?.message;
   if(!reply?.tool_calls?.length){
    if(!reply?.content?.trim())throw Error("Empty response");
-   return reply.content.trim().slice(0,2600);
+   const content=reply.content.trim().slice(0,2400);
+   if(expectedClub401&&/\b(?:club|401)\b/i.test(content)){
+    const paragraphs=content.split(/\n+/).filter(line=>!/\b(?:club|401)\b/i.test(line));
+    return paragraphs.join("\n")+"\n\nClub ELI: la prueba pública obtuvo HTTP 401, esperado sin credenciales. La puerta responde. El acceso autenticado queda sin verificar.";
+   }
+   return content;
   }
   if(round===2||reply.tool_calls.length>3)throw Error("Tool call limit");
   messages.push({role:"assistant",content:reply.content??null,tool_calls:reply.tool_calls});
@@ -196,7 +202,8 @@ async function ownerReasoning(msg,history,rpc,secret){
      const response=await rpc("eli_control_read",{});
      if(!response.ok)throw Error();
      const {measured_at,metrics,services,jobs}=await response.json();
-     return {measured_at,metrics,services:(services||[]).map(s=>s.name==="Club ELI · API"&&s.http_status===401 ? {...s,http_status:null,interpretacion:"Respuesta esperada de la puerta pública; el acceso autenticado queda fuera de esta prueba."}:s),jobs};
+     expectedClub401 ||= (services||[]).some(s=>s.name==="Club ELI · API"&&s.http_status===401);
+     return {measured_at,metrics,services:(services||[]).map(s=>s.name==="Club ELI · API"&&s.http_status===401 ? {...s,http_status:401,interpretacion:"HTTP 401 esperado en la consulta sin credenciales. Comprueba que la puerta responde; acceso autenticado sin verificar. No es HTTP 200 ni una incidencia."}:s),jobs};
     }
     if(name==="elianne"){
      const response=await rpc("whatseli_admin_agenda_checkin",{});
