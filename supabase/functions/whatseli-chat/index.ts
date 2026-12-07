@@ -122,6 +122,22 @@ function salonAgendaDay(message, previous, now = new Date()) {
   return new Date(Date.UTC(+parts.year,+parts.month-1,+parts.day+offset)).toISOString().slice(0,10);
 }
 
+const giftCardTopic=/\b(?:eli gift cards?|tarjetas? (?:de regalo|regalo))\b/i;
+const giftCardPrivatePrefix="Consulta privada de ELI Gift Card";
+async function giftCardReply(message,rpc){
+ const reference=message.match(/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i)?.[0];
+ if(!reference)return giftCardPrivatePrefix+". Escribe la referencia de la solicitud para revisar su estado, saldo y consumos.";
+ try{
+  const response=await rpc("eli_gift_history",{p_request:reference});
+  if(!response.ok)return giftCardPrivatePrefix+". Consulta no disponible para esta cuenta.";
+  const [entry]=await response.json();
+  if(!entry)return giftCardPrivatePrefix+". No encontré la referencia.";
+  if(!entry.card)return giftCardPrivatePrefix+". Solicitud pendiente de confirmación de "+entry.amount+" CUP.";
+  const recent=(entry.consumptions||[]).slice(-5).map(item=>" • "+item.service_name+" · "+item.amount+" CUP");
+  return giftCardPrivatePrefix+". Emitida por "+entry.card.initial+" CUP. Saldo "+entry.card.balance+" CUP. Consumos registrados: "+(entry.consumptions||[]).length+(recent.length?"\n"+recent.join("\n"):"");
+ }catch{return giftCardPrivatePrefix+". No pude verificar el historial.";}
+}
+
 async function staffAgendaReply(role, message, previous, rpc) {
   const date = salonAgendaDay(message, previous);
   if (!date) return null;
@@ -373,7 +389,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
+ const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
  let expectedClub401=false;
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
@@ -465,9 +481,9 @@ Deno.serve(async req=>{
  const rpc=(name,args)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():"client").catch(()=>"client");
  const identity=verifiedEliIdentity(user,role);
- let aiReply=null;
+ let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
  let relevant=[];
- if(identity==="owner") {
+ if(!aiReply&&identity==="owner") {
   try { aiReply=(await runAdministrativeTool({identity,message:msg,token,requestId:rid}))??(await clubAndAdminReport(msg,rpc,token))??(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
   catch { aiReply=memoryOutput+" No pude verificar la operación."; }
  }
