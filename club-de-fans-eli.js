@@ -1073,94 +1073,32 @@ const bookingProfile = clubButton('Ir a Mi perfil',()=>openMemberView('profile')
 bookingHint.append(document.createElement('br'),bookingProfile);
 
 
- // ELI Gift Card: personalizador de vales, sin emisión ni cobro.
+ // ELI Gift Card: vista visual aislada; sin emisión, cobros ni operaciones de saldo.
  const giftCatalog=document.createElement('div');
  giftCatalog.className='fan-gift-catalog';
- const giftStyle=document.createElement('style');
- giftStyle.textContent=`
- #club-eli .fan-gift-catalog{display:grid;gap:1rem}
- #club-eli .fan-gift-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
- #club-eli .fan-gift-card{box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1.586;border:1px solid #fff9;border-radius:12px;background:var(--gift-bg);color:var(--gift-ink);padding:7%;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 6px 16px #54243e35,inset 0 0 0 1px #ffffff30;text-align:left;min-width:0}
- #club-eli .fan-gift-card:before{content:'';position:absolute;inset:0;z-index:-1;background:var(--gift-art);opacity:.85}
- #club-eli .fan-gift-card:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(125deg,#fff3,transparent 35%,transparent 60%,#fff2);pointer-events:none}
- #club-eli .fan-gift-logo{font-family:Georgia,serif;font-style:italic;font-weight:bold;font-size:clamp(.65rem,2.7vw,1.05rem);line-height:1.05;text-shadow:0 1px 5px #0003;letter-spacing:-.02em}
- #club-eli .fan-gift-value{font-size:clamp(.72rem,3vw,1.2rem);font-weight:700;line-height:1.15;letter-spacing:.015em}
- #club-eli .fan-gift-person{font-size:clamp(.55rem,2.4vw,.95rem);font-weight:600;letter-spacing:.08em;text-transform:uppercase;overflow-wrap:anywhere;line-height:1.15}
- #club-eli .fan-gift-grid button.fan-gift-choice{padding:3px;border:2px solid transparent;background:transparent;margin:0;border-radius:16px;min-width:0;width:100%;color:#74284e;font-size:.8rem}
- #club-eli .fan-gift-grid button[aria-pressed=true]{border-color:#b92372;background:#fff0f8;box-shadow:0 0 0 2px #f4c1db}
- #club-eli .fan-gift-choice>span{display:block;padding:.35rem 0 0;color:#74284e}
- #club-eli .fan-gift-preview{width:min(100%,430px);margin:auto}
- #club-eli .fan-gift-preview .fan-gift-card{border-radius:18px}
- #club-eli .fan-gift-preview .fan-gift-logo{font-size:clamp(1.05rem,5vw,1.7rem)}
- #club-eli .fan-gift-preview .fan-gift-value{font-size:clamp(1.4rem,6vw,2.2rem)}
- #club-eli .fan-gift-preview .fan-gift-person{font-size:clamp(.8rem,3.8vw,1.1rem)}
- #club-eli .fan-gift-form{background:#fff8fc;border:1px solid #e8c5d6;border-radius:16px;padding:1rem}
- #club-eli .fan-gift-form button{width:100%;background:#a52061}
- #club-eli .fan-gift-note{font-size:.82rem;text-align:center;color:#67445a}
- #club-eli .fan-gift-link{display:block;background:#166c48;color:white;padding:.75rem;border-radius:10px;text-align:center;font-weight:700;text-decoration:none}
- #club-eli .fan-gift-choice:focus-visible{outline:3px solid #7b285f;outline-offset:2px}
- `;
- giftCatalog.append(giftStyle,clubText('p','Elige tu diseño.'));
- const giftModels=[
-  ['Pink','Rosa','linear-gradient(135deg,#9a0a50,#ff63a7 55%,#c51472)','#fff8eb','radial-gradient(ellipse at 98% 5%,#ffe4f0 0%,transparent 28%),repeating-radial-gradient(ellipse at 110% 100%,transparent 0 17px,#f9c0df99 18px 19px,transparent 20px 29px)'],
-  ['Aqua','Turquesa','linear-gradient(135deg,#00536b,#20c6c6 56%,#006d8c)','#fffdf3','repeating-radial-gradient(ellipse at 105% -20%,transparent 0 17px,#bdfefa88 18px 20px,transparent 21px 32px)'],
-  ['Purple','Violeta','linear-gradient(135deg,#3b0d7c,#ba63e6 50%,#6b24a9)','#fff6e6','radial-gradient(ellipse at 90% 10%,#ffe8ffb0,transparent 25%),repeating-linear-gradient(130deg,transparent 0 22px,#f6c6ff40 23px 24px,transparent 25px 48px)'],
-  ['Sapphire','Azul','linear-gradient(135deg,#112477,#388cf5 55%,#263aa2)','#fff6e1','repeating-radial-gradient(ellipse at 100% 100%,transparent 0 20px,#c3dbff88 21px 22px,transparent 23px 35px)'],
-  ['Gold','Dorado','linear-gradient(135deg,#7a431d,#ffe4a0 49%,#b77b35 75%,#714017)','#39200d','repeating-linear-gradient(125deg,transparent 0 8px,#fff6cf55 9px 10px,transparent 11px 18px)'],
-  ['Royal VIP','Rojo rubí','linear-gradient(135deg,#700622,#f04470 52%,#a20b32)','#fff1d8','radial-gradient(ellipse at 90% 5%,#ffd1c2a8,transparent 30%),repeating-radial-gradient(ellipse at 110% 110%,transparent 0 19px,#ffd49a88 20px 21px,transparent 22px 36px)']
- ];
- let giftSelected=0;
- const giftGrid=document.createElement('div');giftGrid.className='fan-gift-grid';
- const giftChoices=[];
- function makeGiftFace(model,preview=false){
-  const face=document.createElement('div');face.className='fan-gift-card';
-  face.style.setProperty('--gift-bg',model[2]);face.style.setProperty('--gift-ink',model[3]);face.style.setProperty('--gift-art',model[4]);
-  const logo=clubText('div','✧ Eli Beauty Studio ✧');logo.className='fan-gift-logo';
-  const value=clubText('div',preview?'0,00 CUP':'');value.className='fan-gift-value';
-  const person=clubText('div',preview?'Tu nombre':'');person.className='fan-gift-person';
-  face.append(logo,value,person);
-  return {face,value,person};
- }
- const giftForm=document.createElement('form');giftForm.className='fan-gift-form';
- const giftPreview=document.createElement('div');giftPreview.className='fan-gift-preview';
- const giftRecipient=document.createElement('input');giftRecipient.required=true;giftRecipient.maxLength=60;giftRecipient.placeholder='Ej. María Pérez';giftRecipient.autocomplete='off';
- const giftAmount=document.createElement('input');giftAmount.type='number';giftAmount.min='0.01';giftAmount.step='0.01';giftAmount.required=true;giftAmount.inputMode='decimal';giftAmount.placeholder='Ej. 3500';
- const giftLabel=(title,field)=>{const label=clubText('label',title);label.append(field);return label;};
- const giftSubmit=document.createElement('button');giftSubmit.type='submit';giftSubmit.textContent='Preparar solicitud';
- const giftLink=clubText('a','Abrir WhatsApp del salón');giftLink.className='fan-gift-link';giftLink.hidden=true;giftLink.rel='noopener noreferrer';
- const giftStatus=clubText('p','');giftStatus.setAttribute('role','status');
- const giftMoney=n=>new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'}).format(n)+' CUP';
- const giftValidAmount=()=>{const v=giftAmount.value.trim();if(!/^\d+(?:\.\d{1,2})?$/.test(v))return null;const n=Number(v);return Number.isSafeInteger(Math.round(n*100))&&n>0?n:null;};
- function renderGiftPreview(){
-  const display=makeGiftFace(giftModels[giftSelected],true);
-  display.person.textContent=giftRecipient.value.trim()||'Tu nombre';
-  display.value.textContent=giftMoney(giftValidAmount()||0);
-  giftPreview.replaceChildren(display.face);
-  giftChoices.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===giftSelected)));
-  giftLink.hidden=true;giftLink.removeAttribute('href');giftStatus.textContent='';
- }
- giftModels.forEach((model,index)=>{
-  const choose=clubButton('',()=>{giftSelected=index;renderGiftPreview();});
-  choose.className='fan-gift-choice';
-  choose.setAttribute('aria-label','Elegir modelo '+model[1]);
-  choose.append(makeGiftFace(model).face,clubText('span',model[1]));
-  giftChoices.push(choose);giftGrid.append(choose);
+ const giftFrame=document.createElement('iframe');
+ giftFrame.title='Personaliza tu ELI Gift Card';
+ giftFrame.loading='lazy';
+ giftFrame.style.cssText='display:block;width:100%;height:520px;min-height:320px;border:0;border-radius:12px;background:#fff3f8';
+ let giftResizeObserver;
+ giftFrame.addEventListener('load',()=>{
+  try{
+   giftResizeObserver?.disconnect();
+   const main=giftFrame.contentDocument?.querySelector('main');
+   if(!main)return;
+   const resize=()=>{const h=Math.ceil(main.getBoundingClientRect().height)+2;if(h>100)giftFrame.style.height=h+'px';};
+   resize();
+   if(typeof ResizeObserver==='function'){giftResizeObserver=new ResizeObserver(resize);giftResizeObserver.observe(main);}
+  }catch(error){console.warn('ELI Gift Card: ajuste de vista no disponible');}
  });
- giftRecipient.addEventListener('input',renderGiftPreview);
- giftAmount.addEventListener('input',renderGiftPreview);
- giftForm.addEventListener('submit',event=>{
-  event.preventDefault();
-  const amount=giftValidAmount(),recipient=giftRecipient.value.trim();
-  if(amount===null||!recipient){giftStatus.textContent='Escribe el nombre y un importe válido en CUP.';return;}
-  const message=['Hola, ELI Beauty Studio. Quisiera consultar una tarjeta de regalo.','Modelo: '+giftModels[giftSelected][1],'Para: '+recipient,'Importe: '+giftMoney(amount),'¿Podrían indicarme cómo confirmar el pago?'].join('\n');
-  giftLink.href='https://wa.me/393509537237?text='+encodeURIComponent(message);
-  giftLink.hidden=false;giftStatus.textContent='Solicitud preparada, aún no enviada. No se ha registrado ningún pago.';
- });
- giftForm.append(giftLabel('Nombre en la tarjeta',giftRecipient),giftLabel('Importe en CUP',giftAmount),giftSubmit,giftLink,giftStatus);
- const giftNote=clubText('p','Vista previa · No activada. Solo para servicios del salón.');
- giftNote.className='fan-gift-note';
- giftCatalog.append(giftGrid,clubText('h4','Tu tarjeta'),giftPreview,giftNote,giftForm);
- renderGiftPreview();
+ giftCatalog.append(giftFrame);
+ const openGiftPreview=()=>{if(!giftFrame.hasAttribute('src'))giftFrame.src='./eli-gift-card-preview.html';};
+ if(typeof IntersectionObserver==='function'){
+  const giftVisibility=new IntersectionObserver(entries=>{
+   if(entries.some(entry=>entry.isIntersecting)){openGiftPreview();giftVisibility.disconnect();}
+  });
+  giftVisibility.observe(giftCatalog);
+ }else openGiftPreview();
 
 for (const [name, label, icon, content] of [
  ['card','Mi tarjeta','▦',[detailedCard,stampProgress,stampInstructions,cardBenefits,get('fan-refresh')]],
