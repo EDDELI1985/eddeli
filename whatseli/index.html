@@ -38,7 +38,7 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 #messageSearchForm button{width:auto;margin:0}
 #messageSearchResults{padding-left:1.35rem}
 #messageSearchResults li{overflow-wrap:anywhere;white-space:pre-wrap;margin-block:.6rem}
-</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
+</style><link rel="stylesheet" href="./eli-marketing.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
 <header><div><h1>WhatsEli</h1><small>Tu espacio de comunicación</small></div><a href="../#club-eli">Volver al Club</a></header>
 <div id="notice" class="notice" role="status" hidden></div>
 <section id="clubEntry" class="panel" hidden><h2>Tu WhatsEli</h2><p id="clubGuide">Elige cómo entrar la primera vez.</p><button id="clubStart">Empezar con mi perfil del Club</button><button id="clubRecover">Recuperar mis chats anteriores</button><form id="clubProof" hidden><label>Correo de tu WhatsEli anterior<input type="email" name="email" autocomplete="username" required></label><label>Contraseña de WhatsEli<input type="password" name="password" autocomplete="current-password" required></label><button>Vincular y abrir mis chats</button></form><a href="../comunidad.html#perfil">Volver a Comunidad</a></section><section id="login" class="panel" hidden><div style="text-align:center;padding:18px 0"><div class="avatar profile-photo" style="border:2px solid #d5b674">E</div><h2>Bienvenida a WhatsEli</h2><p>Tu espacio para conversar.</p><a href="?desde=comunidad">Entrar con mi perfil de Comunidad</a></div><div class="actions"><button type="button" id="showLogin">Iniciar sesión</button><button type="button" id="showSignup">Crear cuenta gratis</button></div><form id="loginForm"><label for="email">Tu correo electrónico</label><input id="email" type="email" autocomplete="email" required><label for="password">Tu contraseña de WhatsEli o EDDELI</label><input id="password" type="password" autocomplete="current-password" required><button id="loginSubmit">Entrar</button></form><form id="signupForm" hidden><label for="signupName">Nombre y apellidos</label><input id="signupName" maxlength="100" autocomplete="name" required><label for="signupEmail">Tu correo electrónico</label><input id="signupEmail" type="email" autocomplete="email" required><label for="signupPassword">Crea tu contraseña</label><input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required><p class="muted">Mínimo 8 caracteres. Combina letras y números; no uses la contraseña de tu correo. El servidor puede pedir requisitos adicionales.</p><button id="signupSubmit">Crear cuenta</button></form><label class="privacy-option"><input id="showAuthPassword" type="checkbox"> Mostrar contraseña</label><div id="signupStatus" role="status" style="padding:14px 0;white-space:pre-wrap"></div><details id="emailAccess"><summary>Entrar por correo sin contraseña</summary><form id="emailAccessForm"><label for="accessEmail">Tu correo electrónico</label><input id="accessEmail" type="email" autocomplete="email" required><button id="accessSubmit">Enviar enlace de acceso</button></form><p class="muted">Sujeto a los límites de envío del servidor.</p></details><button type="button" class="return-link" id="resendConfirmation">Reenviar confirmación de mi correo</button><button type="button" class="return-link" id="recoverAccount">Olvidé mi contraseña</button><p class="muted">Si ya tienes cuenta en EDDELI, utiliza el mismo correo y contraseña. No necesitas registrarte otra vez.</p><p class="muted">La Academia conserva sus propios requisitos de acceso.</p></section>
@@ -52,7 +52,68 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 <div id="people"></div><div id="emptySearch" class="empty-search" hidden></div>
 </div>
 <div id="contactsView" hidden><button class="invite-shortcut" id="newContact"><span aria-hidden="true">＋</span><strong>Nuevo contacto</strong></button><div id="newContactPanel" class="panel" hidden><h3>Agregar por número</h3><form id="newContactForm"><label for="newContactCountry">País y prefijo</label><select id="newContactCountry" style="width:100%;padding:12px;border:1px solid #bacbc5;border-radius:10px;font:inherit"></select><label for="newContactPhone">Número de teléfono</label><input id="newContactPhone" type="tel" autocomplete="off" placeholder="Número nacional o +prefijo" required><button id="findContact">Agregar contacto</button><button type="button" class="return-link" id="closeNewContact">Cancelar</button></form><p class="muted" id="newContactResult" role="status"></p><p class="muted">Si no puedes encontrarlo, comparte una invitación privada. La persona debe tener activada la búsqueda por número.</p></div><button class="invite-shortcut" id="invite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><strong>Invitar contacto</strong></button><div id="invitePanel" class="panel" hidden><h3>Invita a una persona</h3><p>El enlace es privado, válido durante 24 horas y para una sola persona. Crear otro enlace invalida el anterior si no se ha usado.</p><input id="inviteLink" readonly aria-label="Enlace de invitación"><div class="actions"><button id="shareInvite">Compartir enlace</button><button id="copyInvite">Copiar enlace</button><button id="pickContact">Elegir de mi teléfono</button><button id="manualInvite">Enviar por WhatsApp</button><button id="closeInvite">Cerrar</button></div><p class="muted" id="pickerHint"></p></div><div class="searchbar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="contactSearch" type="search" placeholder="Buscar contactos" aria-label="Buscar en contactos"></div><div id="contactList"></div><p id="contactsEmpty" class="empty-search" hidden>Aún no tienes contactos. Invita a una persona para conversar.</p><div class="panel"><button id="add" style="background:#e8f2ed;color:#075e54">Añadir con código</button></div></div>
-<section id="adminView" class="panel" hidden aria-labelledby="adminTitle"><div style="background:#075e54;color:white;padding:18px;border-radius:16px"><small>ELI BEAUTY STUDIO · ACCESO PRIVADO</small><h2 id="adminTitle" style="margin:8px 0">Administración</h2><p id="adminGreeting" style="margin:0"></p></div><p class="muted" id="adminRoleLabel" style="margin:16px 0"></p><div style="display:grid;gap:12px"><a href="./agenda.html" style="background:#edf5f1;padding:16px;border-radius:12px;text-decoration:none"><strong>📅 Agenda de citas</strong><br><small>Consultar y registrar reservas del salón</small></a><a href="./agenda.html#bookings" style="background:#edf5f1;padding:16px;border-radius:12px;text-decoration:none"><strong>✓ Servicios realizados y cobros</strong><br><small>Registrar trabajos terminados y revisar ingresos diarios en CUP</small></a><button type="button" id="adminEli" style="text-align:left;background:#edf5f1;color:#075e54;padding:16px"><strong>✦ Conversar con ELI</strong><br><small>Asistente del salón</small></button></div><details id="eliMarketing" style="margin:16px 0;padding:16px;border:1px solid #bacbc5;border-radius:12px"><summary><strong>✦ ELI Marketing</strong></summary><p class="muted">Preparación manual de campañas. No envía automáticamente ni verifica disponibilidad.</p><label for="emGroup">Grupo destinatario</label><select id="emGroup"><option>ELI BEAUTY STUDIO</option><option>Club de Fans ELI</option></select><label for="emText">Texto de publicidad</label><textarea id="emText" rows="6" maxlength="2000" style="width:100%;font:inherit"></textarea><label for="emImage">Imagen opcional (local)</label><input id="emImage" type="file" accept="image/png,image/jpeg,image/webp"><img id="emPreview" alt="Vista previa de publicidad" hidden style="max-width:100%;max-height:240px"><div class="actions"><button id="emTemplate" type="button">Preparar borrador</button><button id="emAskEli" type="button">Pedir campaña a ELI (administración general)</button><button id="emApprove" type="button">Aprobar borrador</button><button id="emShare" type="button" disabled>Compartir en WhatsApp</button></div><p id="emStatus" role="status" class="muted">Selecciona manualmente el grupo correcto en WhatsApp. Compartir no confirma la entrega.</p></details><div id="adminEliShortcuts" hidden>
+<section id="adminView" class="panel" hidden aria-labelledby="adminTitle"><div style="background:#075e54;color:white;padding:18px;border-radius:16px"><small>ELI BEAUTY STUDIO · ACCESO PRIVADO</small><h2 id="adminTitle" style="margin:8px 0">Administración</h2><p id="adminGreeting" style="margin:0"></p></div><p class="muted" id="adminRoleLabel" style="margin:16px 0"></p><div style="display:grid;gap:12px"><a href="./agenda.html" style="background:#edf5f1;padding:16px;border-radius:12px;text-decoration:none"><strong>📅 Agenda de citas</strong><br><small>Consultar y registrar reservas del salón</small></a><a href="./agenda.html#bookings" style="background:#edf5f1;padding:16px;border-radius:12px;text-decoration:none"><strong>✓ Servicios realizados y cobros</strong><br><small>Registrar trabajos terminados y revisar ingresos diarios en CUP</small></a><button type="button" id="adminEli" style="text-align:left;background:#edf5f1;color:#075e54;padding:16px"><strong>✦ Conversar con ELI</strong><br><small>Asistente del salón</small></button></div><details id="eliMarketing" class="eli-marketing">
+  <summary><strong>ELI Marketing</strong></summary>
+  <div id="emContent" hidden>
+    <div class="actions">
+      <button id="emNew" type="button">Nueva campaña</button>
+      <button id="emRefresh" type="button">Actualizar historial</button>
+    </div>
+    <form id="emForm">
+      <fieldset id="emFields">
+        <label for="emGroup">Grupo de WhatsApp Business</label>
+        <select id="emGroup" name="audience"><option value="studio">ELI BEAUTY STUDIO</option><option value="club">Club de Fans ELI</option></select>
+        <label for="emTopic">Servicio</label>
+        <select id="emTopic"><option value="salon">Servicios del salón</option><option value="lashes">Pestañas</option><option value="nails">Uñas</option><option value="brows">Cejas</option><option value="facial">Cuidado facial</option></select>
+        <label for="emKind">Tipo de campaña</label>
+        <select id="emKind"><option value="ad">Publicidad</option><option value="offer">Oferta</option></select>
+        <div class="actions">
+          <button id="emTemplate" type="button">Usar plantilla</button>
+          <button id="emAskEli" type="button">Redactar con ELI</button>
+        </div>
+        <label for="emText">Texto de la campaña</label>
+        <textarea id="emText" name="body" rows="6" maxlength="2000" required></textarea>
+        <label for="emImage">Añadir foto</label>
+        <input id="emImage" name="image" type="file" accept="image/png,image/jpeg,image/webp">
+        <div class="actions">
+          <button id="emGenerateImage" type="button">Generar pieza gráfica</button>
+          <button id="emRemoveImage" type="button" disabled>Quitar imagen</button>
+        </div>
+        <label for="emSchedule">Fecha y hora para compartir (Cuba, opcional)</label>
+        <input id="emSchedule" name="schedule" type="datetime-local">
+        <div class="actions"><button type="submit">Guardar campaña</button></div>
+      </fieldset>
+    </form>
+    <img id="emPreview" alt="Vista previa de la campaña" hidden>
+    <div class="actions">
+      <button id="emApprove" type="button" disabled>Aprobar campaña</button>
+      <button id="emPrepare" type="button" disabled>Preparar para compartir</button>
+    </div>
+    <div id="emSharing" hidden>
+      <p id="emShareGroup"></p>
+      <textarea id="emCopyFallback" aria-label="Texto para copiar" rows="4" readonly hidden></textarea>
+      <div class="actions">
+        <button id="emShare" type="button">Compartir desde el teléfono</button>
+        <button id="emCopy" type="button">Copiar texto</button>
+        <a id="emDownload" download="eli-marketing.png" hidden>Descargar imagen</a>
+        <a id="emWhatsapp" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">Abrir WhatsApp Web</a>
+        <button id="emConfirmSent" type="button">Registrar que lo envié</button>
+      </div>
+    </div>
+    <div>
+      <label for="emDate">Consultar agenda del salón (Cuba)</label>
+      <input id="emDate" type="date">
+      <button id="emAvailability" type="button">Consultar horarios</button>
+      <p id="emSlots" role="status" class="muted"></p>
+    </div>
+    <details><summary>Historial de campañas</summary><ul id="emHistory"></ul><div class="actions">
+      <button id="emPrevious" type="button" disabled>Anterior</button>
+      <button id="emNext" type="button" disabled>Siguiente</button>
+    </div></details>
+    <ul id="emEvents" aria-label="Actividad de la campaña"></ul>
+  </div>
+  <p id="emStatus" role="status" class="muted"></p>
+</details><div id="adminEliShortcuts" hidden>
 <button type="button" id="adminAskAgenda">Preguntar a ELI por las citas de hoy</button>
 <button type="button" id="adminAskElianne">Consultar con ELI el estado de Elianne</button>
 </div><details id="agendaCheckinSettings" hidden><summary>Consultas de agenda a Elianne</summary>
@@ -71,7 +132,7 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 <section id="chat" hidden><div class="chathead"><button id="back" class="chat-back" aria-label="Volver a chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg><span>Chats</span><span id="backUnread" class="unread-count" hidden></span></button><span class="avatar" id="chatAvatar">E</span><div class="chat-person"><strong id="chatName">ELI</strong><div class="status" id="chatStatus">Asistente virtual</div></div><button id="block" hidden>Bloquear</button><button type="button" id="clearChat" aria-label="Vaciar conversación" title="Vaciar conversación">⋮</button></div><button id="soundUnlock" type="button" hidden>🔔 Activar sonido de mensajes en este teléfono</button><div id="otherChats" hidden aria-label="Otras conversaciones con mensajes nuevos"><span id="otherChatsLabel">Nuevos mensajes</span></div><button type="button" id="openMessageSearch" class="return-link" aria-expanded="false" aria-controls="messageSearch">Buscar mensajes</button><section id="messageSearch" class="panel" hidden aria-label="Buscar en la conversación">
 <form id="messageSearchForm"><label for="messageQuery">Texto del mensaje</label><input id="messageQuery" type="search" minlength="2" maxlength="80" required><button>Buscar</button></form>
 <p id="messageSearchStatus" role="status"></p><ol id="messageSearchResults"></ol></section><button id="olderMessages" type="button" class="return-link" hidden>Cargar mensajes anteriores</button><div class="chat-stage"><div id="messages" role="log" aria-live="polite"></div></div><div id="outboxStatus" class="notice" hidden><span id="outboxText" role="status"></span> <button type="button" id="outboxRetry" hidden>Reintentar</button> <button type="button" id="outboxDiscard" hidden>Descartar pendiente</button></div><form id="send" class="compose"><div class="compose-field"><input id="message" maxlength="1000" placeholder="Escribe un mensaje…" aria-label="Mensaje" autocomplete="off" required></div><button id="sendButton" aria-label="Enviar mensaje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></section>
-</main><script>
+</main><script src="./eli-marketing.js"></script><script>
 "use strict";
 const $=id=>document.getElementById(id);
 let triAudio=null,triSound=false,triSoundOwner=null,triSeen=new Map(),triPending=new Set(),triObserver=null;
@@ -109,7 +170,7 @@ $("pushDisable").onclick=async()=>{if(pushBusy)return;pushBusy=true;$("pushDisab
 const show=id=>{["login","profile","inbox","chat"].forEach(x=>$(x).hidden=x!==id);if(id==="chat"){triSyncSound();renderOtherChats();paintOutbox();}else{triObserver?.disconnect();closeMessageSearch();}document.querySelector("main").dataset.view=id;if(id==="inbox")selectTab("chats");if(id==="profile")$("profileBack").hidden=!contact;syncNavigation();};
 const notice=t=>{$("notice").textContent=t||"";$("notice").hidden=!t;};
 let db,user,contact,busy=false,activeThread=null,refreshBusy=false;
-let staffAccess=false,staffRole="client",eliRenderKey=null,directRenderKey=null;function clearStaffAccess(){emReset();staffAccess=false;staffRole="client";eliRenderKey=null;directRenderKey=null;$("tabAdmin").hidden=true;$("adminView").hidden=true;$("adminGreeting").textContent="";$("adminRoleLabel").textContent="";}const checkinPanel=$("agendaCheckinSettings");
+let staffAccess=false,staffRole="client",eliRenderKey=null,directRenderKey=null;function clearStaffAccess(){marketing?.reset();staffAccess=false;staffRole="client";eliRenderKey=null;directRenderKey=null;$("tabAdmin").hidden=true;$("adminView").hidden=true;$("adminGreeting").textContent="";$("adminRoleLabel").textContent="";}const checkinPanel=$("agendaCheckinSettings");
 const checkinForm=$("agendaCheckinForm");
 async function refreshAgendaCheckin(payload={}) {
  const owner=user?.id;
@@ -175,7 +236,7 @@ function paintAvatar(el,name,photo,online=false){
 }
 function presence(p){if(!p?.last_seen)return {text:"",online:false};const seconds=Math.max(0,(Date.now()-Date.parse(p.last_seen))/1000);if(seconds<75)return {text:"En línea",online:true};const min=Math.floor(seconds/60);return {text:min<60?"Hace "+min+" min":min<1440?"Hace "+Math.floor(min/60)+" h":"Últ. conexión: "+new Date(p.last_seen).toLocaleDateString("es"),online:false};}
 function editProfile(){if(!contact&&user?.user_metadata?.full_name)$("name").value=String(user.user_metadata.full_name).slice(0,100);draftPhoto=details?.photo||null;paintAvatar($("photoPreview"),contact?.display_name,draftPhoto);$("sharePresence").checked=details?.share_presence!==false;$("discoverPhone").checked=details?.discover_by_phone===true;$("cancelEdit").hidden=!contact;show("profile");}
-async function loadProfile(){const r=await db.from("whatseli_contacts").select("display_name,phone").eq("user_id",user.id).maybeSingle();if(r.error)throw r.error;contact=r.data;if(!contact){details=null;editProfile();return;}void startChatRealtime();const p=await db.from("whatseli_profile_details").select("photo,share_presence,discover_by_phone").eq("user_id",user.id).maybeSingle();if(p.error)throw p.error;details=p.data;paintAvatar($("ownAvatar"),contact.display_name,details?.photo);$("identity").textContent=[contact.display_name,contact.phone].filter(Boolean).join(" · ");show("inbox");await refreshSoundFeed();await checkStaffAccess();await heartbeat();await loadPeople();showPendingInvite();}
+async function loadProfile(){const r=await db.from("whatseli_contacts").select("display_name,phone").eq("user_id",user.id).maybeSingle();if(r.error)throw r.error;contact=r.data;if(!contact){details=null;editProfile();return;}void startChatRealtime();const p=await db.from("whatseli_profile_details").select("photo,share_presence,discover_by_phone").eq("user_id",user.id).maybeSingle();if(p.error)throw p.error;details=p.data;paintAvatar($("ownAvatar"),contact.display_name,details?.photo);$("identity").textContent=[contact.display_name,contact.phone].filter(Boolean).join(" · ");show("inbox");await refreshSoundFeed();const isStaff=await checkStaffAccess();if(isStaff&&new URLSearchParams(location.search).get("panel")==="marketing"){selectTab("admin");$("eliMarketing").open=true;}await heartbeat();await loadPeople();showPendingInvite();}
 async function heartbeat(){if(!user||!contact||document.hidden||details?.share_presence===false||Date.now()-lastHeartbeat<30000)return;lastHeartbeat=Date.now();const r=await db.rpc("whatseli_heartbeat");if(r.error)lastHeartbeat=0;}
 async function loadPeers(){const uid=user?.id;if(!uid)return;const r=await db.rpc("whatseli_peer_details");if(r.error)throw r.error;if(user?.id!==uid)return;peers=new Map((r.data||[]).map(p=>[p.user_id,p]));}
 function peerFor(t){return peers.get(t.a===user?.id?t.b:t.a);}
@@ -645,17 +706,7 @@ window.addEventListener("storage", event => { if (event.key?.startsWith(outboxPr
 let triRefreshTick=0;setInterval(()=>{flushOutbox();if(!$("chat").hidden||++triRefreshTick%2===0)refreshVisible();else refreshSoundFeed();},3000);
 
 
-let emApproved=null,emOwner=null,emImageUrl=null;
-function emInvalidate(){emApproved=null;$("emShare").disabled=true;}
-function emReset(){emInvalidate();emOwner=null;$("emText").value="";$("emImage").value="";if(emImageUrl)URL.revokeObjectURL(emImageUrl);emImageUrl=null;$("emPreview").hidden=true;$("emPreview").removeAttribute("src");$("eliMarketing").open=false;}
-async function emAuthorize(){const uid=user?.id;if(!uid||!await checkStaffAccess()||user?.id!==uid)return false;if(emOwner!==uid){emReset();emOwner=uid;} $("emAskEli").hidden=staffRole!=="admin";return true;}
-$("eliMarketing").addEventListener("toggle",async()=>{if($("eliMarketing").open){if(!await emAuthorize())emReset();else $("eliMarketing").open=true;}});
-$("emAskEli").onclick=async()=>{if(!await emAuthorize())return;if(staffRole!=="admin"){$("emStatus").textContent="La consulta inteligente está reservada a administración general. Puedes preparar un borrador manual.";return;}const group=$("emGroup").selectedIndex===0?"ELI BEAUTY STUDIO":"Club de Fans ELI";await openEliAdminQuestion("Prepara un borrador publicitario breve para el grupo "+group+". Consulta únicamente datos autorizados de agenda y beneficios vigentes. No inventes disponibilidad, precios ni descuentos; si no puedes verificarlos, omítelos y advierte por separado. No incluyas datos personales de clientas. Añade https://eddeli1985.github.io/eddeli/ . No publiques, no reserves ni modifiques registros. Devuelve texto listo para copiar al editor de ELI Marketing.");};
-$("emGroup").onchange=emInvalidate;$("emText").oninput=emInvalidate;
-$("emImage").onchange=()=>{emInvalidate();if(emImageUrl)URL.revokeObjectURL(emImageUrl);emImageUrl=null;$("emPreview").hidden=true;const f=$("emImage").files[0];if(!f)return;if(!["image/png","image/jpeg","image/webp"].includes(f.type)||f.size>10000000){$("emImage").value="";$("emStatus").textContent="Imagen no admitida o superior a 10 MB.";return;}emImageUrl=URL.createObjectURL(f);$("emPreview").src=emImageUrl;$("emPreview").hidden=false;};
-$("emTemplate").onclick=async()=>{if(!await emAuthorize())return;emInvalidate();$("emText").value=($("emGroup").selectedIndex===0?"✨ Realza tu belleza en ELI BEAUTY STUDIO. Consulta nuestros servicios y reserva tu cita.":"💖 Club de Fans ELI: consulta tu tarjeta, sellos y beneficios.")+"\nhttps://eddeli1985.github.io/eddeli/";$("emStatus").textContent="Borrador de plantilla, revisa antes de aprobar.";};
-$("emApprove").onclick=async()=>{if(!await emAuthorize())return;const body=$("emText").value.trim();if(!body)return;emApproved={uid:user.id,body,group:$("emGroup").value,file:$("emImage").files[0]||null};$("emShare").disabled=false;$("emStatus").textContent="Aprobado para compartir manualmente con "+emApproved.group;};
-$("emShare").onclick=async()=>{const a=emApproved;if(!a||!await emAuthorize()||a!==emApproved||a.uid!==user.id)return;emInvalidate();const data={text:a.body};if(a.file)data.files=[a.file];if(navigator.share&&(!a.file||navigator.canShare?.(data))){try{await navigator.share(data);$("emStatus").textContent="Compartición solicitada. No se ha verificado el envío.";return;}catch(e){$("emStatus").textContent="Compartición cancelada o no disponible. Aprueba de nuevo para reintentar.";return;}}if(a.file){$("emStatus").textContent="Este dispositivo no permite compartir imagen y texto juntos. Adjunta la imagen manualmente en WhatsApp.";return;}location.href="https://wa.me/?text="+encodeURIComponent(a.body);};
+const marketing = window.createEliMarketing?.({element: $, getClient: () => db, getUser: () => user});
 
 captureInvite();
 authMode("login");

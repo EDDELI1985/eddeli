@@ -1,0 +1,13 @@
+.eli-marketing { margin: 16px 0; padding: 16px; border: 1px solid #bacbc5; border-radius: 12px; }
+.eli-marketing summary { cursor: pointer; }
+.eli-marketing fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.eli-marketing label { display: block; margin-top: 12px; }
+.eli-marketing select, .eli-marketing textarea { width: 100%; padding: 10px; border: 1px solid #bacbc5; border-radius: 8px; font: inherit; }
+.eli-marketing textarea { resize: vertical; }
+.eli-marketing .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.eli-marketing .actions a { color: #075e54; text-decoration: underline; padding: 8px; }
+.eli-marketing img { max-width: 100%; max-height: 290px; border-radius: 8px; }
+.eli-marketing li { margin-block: 8px; overflow-wrap: anywhere; }
+.eli-marketing li button { text-align: left; }
+.eli-marketing button:disabled { opacity: .6; }
+.eli-marketing [hidden] { display: none !important; }

@@ -365,6 +365,38 @@ function scrubGroq(text){
  return String(text).replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[ ().-]*){8,}|\b(?:gsk_|sk-|sb_secret_)\S+|\beyJ[\w.-]+/gi,"[dato oculto]")
  .replace(/\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+\b/g,"[nombre oculto]").slice(0,800);
 }
+function requestGroqCompletion(secret, signal, messages, options) {
+ return fetch("https://api.groq.com/openai/v1/chat/completions", {
+  method:"POST", signal,
+  headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+  body:JSON.stringify({model:"openai/gpt-oss-20b",messages,reasoning_effort:"low",...options})
+ });
+}
+async function marketingDraft(payload, rpc) {
+ const check=await rpc("eli_marketing",{p_action:"access"});
+ if(!check.ok)return respond({error:"Acceso de marketing no autorizado."},check.status===403?403:503);
+ const groups={studio:"Clientas de ELI BEAUTY STUDIO. Invítalas a consultar los servicios o pedir cita.",club:"Socias del Club de Fans ELI. Invítalas a consultar su tarjeta y sus beneficios en el Club."};
+ const group=Object.hasOwn(groups,payload.audience)?groups[payload.audience]:null;
+ const topics={salon:"servicios de belleza",lashes:"extensiones de pestañas",nails:"uñas",brows:"cejas",facial:"cuidado facial"};
+ const topic=Object.hasOwn(topics,payload.topic)?topics[payload.topic]:null;
+ if(!group||!topic||!["ad","offer"].includes(payload.kind))return respond({error:"Selección de campaña no válida."},400);
+ const secret=Deno.env.get("WHATSELI_GROQ_API_KEY");
+ if(!secret)return respond({error:"La generación inteligente no está disponible."},503);
+ const quota=await rpc("eli_marketing",{p_action:"ai_quota"});
+ if(!quota.ok)return respond({error:"No se pudo comprobar la cuota de ELI."},503);
+ if(await quota.json()!==true)return respond({error:"Se alcanzó el límite de generación de ELI Marketing."},429);
+ const result=await requestGroqCompletion(secret,AbortSignal.timeout(10500),[
+  {role:"system",content:"Eres ELI, asistente de Eli Beauty Studio. Escribe en español una campaña breve, un máximo de tres frases, para el público indicado. Devuelve solo el texto de la campaña, sin título técnico, marcadores de edición, enlaces, precios, descuentos, cifras, fechas, horas, condiciones promocionales ni afirmaciones de disponibilidad. No prometas resultados. En ofertas invita a consultar las condiciones vigentes, sin inventar beneficios."},
+  {role:"user",content:group+" Tema: "+topic+". Tipo: "+(payload.kind==="offer"?"invitación a consultar ofertas":"publicidad")+"."}
+ ],{max_completion_tokens:550});
+ if(result.status===429)return respond({error:"ELI alcanzó la cuota del proveedor. Prueba más tarde."},429);
+ if(!result.ok)return respond({error:"No se pudo generar el borrador con ELI."},503);
+ const reply=(await result.json()).choices?.[0]?.message?.content?.trim();
+ if(!reply||reply.length>700||/[\d%$€]|https?:|www\.|CUP|\b(?:gratis|gratuito|garantizado)\b/i.test(reply)){
+  return respond({error:"ELI no devolvió un borrador apto para revisión. Inténtalo otra vez."},422);
+ }
+ return respond({reply});
+}
 async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
@@ -377,7 +409,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
  let expectedClub401=false;
  const signal=AbortSignal.timeout(10500);
  for(let round=0;round<3;round++){
-  const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
+  const res=await requestGroqCompletion(secret,signal,messages,{tools:modelTools,tool_choice:round===2?"none":"auto",max_completion_tokens:900});
   if(round===0||res.status===429){
    const quotaNumber=name=>{
     const value=res.headers.get(name);
@@ -447,7 +479,10 @@ Deno.serve(async req=>{
  const auth=await fetch(base+"/auth/v1/user",{headers:{apikey:publicKey,Authorization:token}});
  if(!auth.ok)return respond({error:"Sesión no válida"},401);
  const user=await auth.json();if(!user.id)return respond({error:"Sesión no válida"},401);
- const payload=await req.json();const msg=String(payload.message||"").trim(),rid=String(payload.request_id||"");
+ const payload=await req.json();
+ const rpc=(name,args)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+ if(payload?.mode==="marketing_draft")return await marketingDraft(payload,rpc);
+ const msg=String(payload.message||"").trim(),rid=String(payload.request_id||"");
  if(!msg||msg.length>1000||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(rid))return respond({error:"Mensaje no válido"},400);
  const headers={apikey:key,"Content-Type":"application/json"};if(legacy)headers.Authorization="Bearer "+key;
  const root=base+"/rest/v1/whatseli_messages";
@@ -462,7 +497,6 @@ Deno.serve(async req=>{
  if(rows.filter(x=>Date.parse(x.created_at)>Date.now()-60000).length>=5)return respond({error:"Espera un minuto antes de enviar más mensajes"},429);
  const lastMessage=rows[0]?.body||"";
  let previous={};for(const row of rows.reverse())if(Date.parse(row.created_at)>Date.now()-1800000){const result=answer(row.body,previous);previous={topic:result.topic,service:result.service};}
- const rpc=(name,args)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():"client").catch(()=>"client");
  const identity=verifiedEliIdentity(user,role);
  let aiReply=null;
