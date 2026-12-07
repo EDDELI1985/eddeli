@@ -1071,10 +1071,58 @@ function selectCardStamp(index){
 
 const bookingProfile = clubButton('Ir a Mi perfil',()=>openMemberView('profile'));
 bookingHint.append(document.createElement('br'),bookingProfile);
+
+ // ELI Gift Card: catálogo informativo; no emite tarjetas ni procesa pagos.
+ const giftCatalog=document.createElement('div');
+ giftCatalog.className='fan-gift-catalog';
+ const giftStyle=document.createElement('style');
+ giftStyle.textContent=`
+ #club-eli .fan-gift-catalog{display:grid;gap:1rem}
+ #club-eli .fan-gift-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem}
+ #club-eli .fan-gift-card{box-sizing:border-box;min-width:0;aspect-ratio:1.586;position:relative;overflow:hidden;isolation:isolate;border:1px solid #e8ba70;border-radius:16px;background:linear-gradient(145deg,var(--gift-dark),var(--gift-light) 55%,var(--gift-dark));color:#fff!important;padding:clamp(.65rem,2.4vw,1.15rem);box-shadow:0 6px 16px #54243e30;display:flex;flex-direction:column;justify-content:space-between}
+ #club-eli .fan-gift-card:before{content:'';position:absolute;inset:-85% -25% 35% 20%;border:2px solid #f9d99b;border-radius:50%;transform:rotate(-25deg);background:linear-gradient(110deg,transparent,#ffffff24,transparent);z-index:-1}
+ #club-eli .fan-gift-card:after{content:'';position:absolute;inset:65% -35% -70% 5%;border:2px solid #f9d99b;border-radius:50%;transform:rotate(-20deg);z-index:-1}
+ #club-eli .fan-gift-brand{font-family:Georgia,serif;font-weight:700;letter-spacing:.13em;color:#fff4d8;font-size:clamp(.85rem,3vw,1.3rem)}
+ #club-eli .fan-gift-card small{display:block;color:#fff;font-size:.7rem;line-height:1.2}
+ #club-eli .fan-gift-card strong{display:block;color:#fff4d8;font-size:clamp(1.4rem,5vw,2rem);line-height:1.1;text-shadow:0 1px 3px #0008}
+ #club-eli .fan-gift-name{font-weight:700;letter-spacing:.1em;color:#fff4d8}
+ #club-eli .fan-gift-notice{border:1px solid #dcb4c6;border-radius:12px;padding:.85rem;background:#fff7fb}
+ #club-eli .fan-gift-card .fan-gift-icon{position:absolute;right:9%;top:20%;font-size:clamp(2rem,7vw,3.3rem);color:#fff4d8;opacity:.8}
+ #club-eli .fan-gift-card p{margin:0;color:#fff}
+ `;
+ giftCatalog.append(giftStyle,clubText('p','Regala belleza, regala felicidad. Elige un valor para disfrutar de uñas, pestañas, cejas o tratamientos faciales según las tarifas vigentes.'));
+ const giftNotice=clubText('p','Próximamente: solicita tu tarjeta, confirma el pago con el salón y comparte el regalo. Este catálogo aún no admite compras ni canjes.');
+ giftNotice.className='fan-gift-notice';
+ giftCatalog.append(giftNotice);
+ const giftGrid=document.createElement('div');
+ giftGrid.className='fan-gift-grid';
+ for(const [giftName,amount,dark,light,motif] of [
+  ['Pink','2.000','#9d0754','#d52c77','❀'],
+  ['Aqua','2.500','#005d68','#078e9b','✿'],
+  ['Purple','3.000','#54216f','#9651a6','✦'],
+  ['Sapphire','4.000','#14357d','#285ebc','❈'],
+  ['Gold','5.000','#79501b','#a7752b','♕'],
+  ['Royal VIP','10.000','#8f0b2a','#c82a47','❖']
+ ]){
+  const giftCard=document.createElement('article');
+  giftCard.className='fan-gift-card';
+  giftCard.style.setProperty('--gift-dark',dark);
+  giftCard.style.setProperty('--gift-light',light);
+  const brand=clubText('div','ELI BEAUTY STUDIO');brand.className='fan-gift-brand';
+  const giftIcon=clubText('span',motif);giftIcon.className='fan-gift-icon';giftIcon.setAttribute('aria-hidden','true');
+  const giftNameLabel=clubText('div','ELI '+giftName.toUpperCase());giftNameLabel.className='fan-gift-name';
+  const giftValue=document.createElement('div');
+  giftValue.append(clubText('small','Valor de regalo'),clubText('strong',amount+' CUP'));
+  giftCard.append(brand,giftIcon,giftNameLabel,giftValue,clubText('small','ELI GIFT CARD · Solo para servicios del salón'));
+  giftGrid.append(giftCard);
+ }
+ giftCatalog.append(giftGrid,clubText('p','El saldo de consumo no es dinero bancario ni se puede retirar en efectivo. Los diseños son una vista previa.'));
+
 for (const [name, label, icon, content] of [
  ['card','Mi tarjeta','▦',[detailedCard,stampProgress,stampInstructions,cardBenefits,get('fan-refresh')]],
  ['appointment','Pedir citas','◷',[publicBooking]],
  ['rewards','Mis premios','✦',[get('fan-benefits')]],
+ ['gift-card','ELI Gift Card','🎁',[giftCatalog]],
  ['inspiration','Inspiración','❀',[inspiration]],
  ['entertainment','Entretenimiento','☆',[entertainment]],
  ['offers','Ofertas VIP','♕',[offers]],
