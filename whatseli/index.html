@@ -38,7 +38,7 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 #messageSearchForm button{width:auto;margin:0}
 #messageSearchResults{padding-left:1.35rem}
 #messageSearchResults li{overflow-wrap:anywhere;white-space:pre-wrap;margin-block:.6rem}
-</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
 <header><div><h1>WhatsEli</h1><small>Tu espacio de comunicación</small></div><a href="../#club-eli">Volver al Club</a></header>
 <div id="notice" class="notice" role="status" hidden></div>
 <section id="clubEntry" class="panel" hidden><h2>Tu WhatsEli</h2><p id="clubGuide">Elige cómo entrar la primera vez.</p><button id="clubStart">Empezar con mi perfil del Club</button><button id="clubRecover">Recuperar mis chats anteriores</button><form id="clubProof" hidden><label>Correo de tu WhatsEli anterior<input type="email" name="email" autocomplete="username" required></label><label>Contraseña de WhatsEli<input type="password" name="password" autocomplete="current-password" required></label><button>Vincular y abrir mis chats</button></form><a href="../comunidad.html#perfil">Volver a Comunidad</a></section><section id="login" class="panel" hidden><div style="text-align:center;padding:18px 0"><div class="avatar profile-photo" style="border:2px solid #d5b674">E</div><h2>Bienvenida a WhatsEli</h2><p>Tu espacio para conversar.</p><a href="?desde=comunidad">Entrar con mi perfil de Comunidad</a></div><div class="actions"><button type="button" id="showLogin">Iniciar sesión</button><button type="button" id="showSignup">Crear cuenta gratis</button></div><form id="loginForm"><label for="email">Tu correo electrónico</label><input id="email" type="email" autocomplete="email" required><label for="password">Tu contraseña de WhatsEli o EDDELI</label><input id="password" type="password" autocomplete="current-password" required><button id="loginSubmit">Entrar</button></form><form id="signupForm" hidden><label for="signupName">Nombre y apellidos</label><input id="signupName" maxlength="100" autocomplete="name" required><label for="signupEmail">Tu correo electrónico</label><input id="signupEmail" type="email" autocomplete="email" required><label for="signupPassword">Crea tu contraseña</label><input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required><p class="muted">Mínimo 8 caracteres. Combina letras y números; no uses la contraseña de tu correo. El servidor puede pedir requisitos adicionales.</p><button id="signupSubmit">Crear cuenta</button></form><label class="privacy-option"><input id="showAuthPassword" type="checkbox"> Mostrar contraseña</label><div id="signupStatus" role="status" style="padding:14px 0;white-space:pre-wrap"></div><details id="emailAccess"><summary>Entrar por correo sin contraseña</summary><form id="emailAccessForm"><label for="accessEmail">Tu correo electrónico</label><input id="accessEmail" type="email" autocomplete="email" required><button id="accessSubmit">Enviar enlace de acceso</button></form><p class="muted">Sujeto a los límites de envío del servidor.</p></details><button type="button" class="return-link" id="resendConfirmation">Reenviar confirmación de mi correo</button><button type="button" class="return-link" id="recoverAccount">Olvidé mi contraseña</button><p class="muted">Si ya tienes cuenta en EDDELI, utiliza el mismo correo y contraseña. No necesitas registrarte otra vez.</p><p class="muted">La Academia conserva sus propios requisitos de acceso.</p></section>
@@ -55,7 +55,16 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 <section id="adminView" class="panel" hidden aria-labelledby="adminTitle"><div style="background:#075e54;color:white;padding:18px;border-radius:16px"><small>ELI BEAUTY STUDIO · ACCESO PRIVADO</small><h2 id="adminTitle" style="margin:8px 0">Administración</h2><p id="adminGreeting" style="margin:0"></p></div><p class="muted" id="adminRoleLabel" style="margin:16px 0"></p><div style="display:grid;gap:12px"><a href="./agenda.html" style="background:#edf5f1;padding:16px;border-radius:12px;text-decoration:none"><strong>📅 Agenda de citas</strong><br><small>Consultar y registrar reservas del salón</small></a><a href="./agenda.html#bookings" style="background:#edf5f1;padding:16px;border-radius:12px;text-decoration:none"><strong>✓ Servicios realizados y cobros</strong><br><small>Registrar trabajos terminados y revisar ingresos diarios en CUP</small></a><button type="button" id="adminEli" style="text-align:left;background:#edf5f1;color:#075e54;padding:16px"><strong>✦ Conversar con ELI</strong><br><small>Asistente del salón</small></button></div><div id="adminEliShortcuts" hidden>
 <button type="button" id="adminAskAgenda">Preguntar a ELI por las citas de hoy</button>
 <button type="button" id="adminAskElianne">Consultar con ELI el estado de Elianne</button>
-</div><details id="agendaCheckinSettings" hidden><summary>Consultas de agenda a Elianne</summary>
+</div><details id="giftCardAdmin"><summary>ELI Gift Card</summary>
+<p id="giftAdminStatus" role="status"></p>
+<button type="button" id="giftList">Consultar solicitudes</button>
+<form id="giftSearch"><label>Referencia de solicitud <input name="request" required></label><button>Consultar historial</button></form>
+<div id="giftResults"></div>
+<form id="giftScanForm"><label>Código QR <input name="code" required></label><button>Consultar tarjeta</button></form>
+<button type="button" id="giftCamera">Escanear con cámara</button>
+<video id="giftVideo" playsinline muted hidden style="max-width:100%"></video>
+<div id="giftConsume"></div>
+</details><details id="agendaCheckinSettings" hidden><summary>Consultas de agenda a Elianne</summary>
 <form id="agendaCheckinForm">
 <p>Hora local de Cuba. El envío requiere una consulta de prueba respondida en el chat de ELI.</p>
 <label><input name="enabled" type="checkbox"> Activar consultas</label>
@@ -109,7 +118,7 @@ $("pushDisable").onclick=async()=>{if(pushBusy)return;pushBusy=true;$("pushDisab
 const show=id=>{["login","profile","inbox","chat"].forEach(x=>$(x).hidden=x!==id);if(id==="chat"){triSyncSound();renderOtherChats();paintOutbox();}else{triObserver?.disconnect();closeMessageSearch();}document.querySelector("main").dataset.view=id;if(id==="inbox")selectTab("chats");if(id==="profile")$("profileBack").hidden=!contact;syncNavigation();};
 const notice=t=>{$("notice").textContent=t||"";$("notice").hidden=!t;};
 let db,user,contact,busy=false,activeThread=null,refreshBusy=false;
-let staffAccess=false,staffRole="client",eliRenderKey=null,directRenderKey=null;function clearStaffAccess(){staffAccess=false;staffRole="client";eliRenderKey=null;directRenderKey=null;$("tabAdmin").hidden=true;$("adminView").hidden=true;$("adminGreeting").textContent="";$("adminRoleLabel").textContent="";}const checkinPanel=$("agendaCheckinSettings");
+let staffAccess=false,staffRole="client",eliRenderKey=null,directRenderKey=null;function clearStaffAccess(){stopGiftCamera();$("giftResults").replaceChildren();$("giftConsume").replaceChildren();$("giftCardAdmin").open=false;staffAccess=false;staffRole="client";eliRenderKey=null;directRenderKey=null;$("tabAdmin").hidden=true;$("adminView").hidden=true;$("adminGreeting").textContent="";$("adminRoleLabel").textContent="";}const checkinPanel=$("agendaCheckinSettings");
 const checkinForm=$("agendaCheckinForm");
 async function refreshAgendaCheckin(payload={}) {
  const owner=user?.id;
@@ -643,6 +652,221 @@ window.visualViewport?.addEventListener("resize",fitMobileViewport);
 updateConnection();fitMobileViewport();
 window.addEventListener("storage", event => { if (event.key?.startsWith(outboxPrefix)) paintOutbox(); });
 let triRefreshTick=0;setInterval(()=>{flushOutbox();if(!$("chat").hidden||++triRefreshTick%2===0)refreshVisible();else refreshSoundFeed();},3000);
+
+const giftUuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+const giftStatus=message=>{$("giftAdminStatus").textContent=message};
+let giftStream;
+function stopGiftCamera(){
+  giftStream?.getTracks().forEach(track=>track.stop());
+  giftStream=null;
+  $("giftVideo").srcObject=null;
+  $("giftVideo").hidden=true;
+}
+function giftElement(tag,text){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+}
+async function giftRpc(name,args){
+  if(!user||!staffAccess)throw Error("Acceso administrativo requerido.");
+  const owner=user.id;
+  const {data,error}=await db.rpc(name,args);
+  if(user?.id!==owner||!staffAccess)throw Error("La sesión administrativa cambió.");
+  if(error)throw error;
+  return data;
+}
+async function giftAction(button,work){
+  if(button.disabled)return;
+  button.disabled=true;
+  giftStatus("");
+  try{await work();}
+  catch(error){giftStatus(error.message||"No se pudo completar la operación.");}
+  finally{button.disabled=false;}
+}
+async function giftImage(card,holder,design){
+  const response=await fetch("../eli-gift-card-preview.html");
+  if(!response.ok)throw Error("No se pudo cargar el diseño aprobado.");
+  const source=await response.text();
+  const match=source.match(/const models=(\[[\s\S]*?\]);let selected=/);
+  if(!match||typeof window.qrcode!=="function")throw Error("No se pudo cargar el diseño o el generador QR.");
+  const model=JSON.parse(match[1])[design-1];
+  const art=new Image();
+  art.src=model.src;
+  await art.decode();
+  const canvas=document.createElement("canvas");
+  canvas.width=art.naturalWidth;
+  canvas.height=art.naturalHeight;
+  const w=canvas.width,h=canvas.height;
+  const pen=canvas.getContext("2d");
+  pen.drawImage(art,0,0);
+  const qr=window.qrcode(0,"M");
+  qr.addData(card.qr);
+  qr.make();
+  const modules=qr.getModuleCount();
+  const cell=Math.floor(Math.min(w*.157,h*.37)/(modules+8));
+  if(cell<1)throw Error("El diseño es demasiado pequeño para el QR.");
+  const size=cell*(modules+8);
+  const left=Math.round(w*.065+(w*.157-size)/2), top=Math.round(h*.26+(h*.37-size)/2);
+  pen.fillStyle="#fff";
+  pen.fillRect(left,top,size,size);
+  pen.fillStyle="#000";
+  for(let row=0;row<modules;row++){
+    for(let col=0;col<modules;col++){
+      if(qr.isDark(row,col))pen.fillRect(left+(col+4)*cell,top+(row+4)*cell,cell,cell);
+    }
+  }
+  pen.textBaseline="middle";
+  pen.fillStyle="#fff";
+  pen.shadowColor="#000";
+  pen.shadowBlur=3;
+  pen.font="italic bold "+Math.round(w*.043)+"px Georgia";
+  pen.fillText(holder,w*.065,h*.71,w*.57);
+  pen.shadowBlur=0;
+  pen.textAlign="center";
+  pen.fillStyle="#382003";
+  pen.font="italic bold "+Math.round(w*.041)+"px Georgia";
+  const amount=new Intl.NumberFormat("es-ES",{useGrouping:"always",maximumFractionDigits:2}).format(card.initial);
+  pen.fillText(amount+" CUP",w*.82,h*.135,w*.3);
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("No se pudo generar el PNG.")),"image/png"));
+}
+function giftArtworkActions(output,card,holder,design){
+  const prepare=giftElement("button","Preparar tarjeta personalizada");
+  prepare.type="button";
+  prepare.onclick=()=>giftAction(prepare,async()=>{
+    const blob=await giftImage(card,holder,design);
+    if(!output.isConnected||!staffAccess)return;
+    const url=URL.createObjectURL(blob);
+    const image=document.createElement("img");
+    image.src=url;
+    image.alt="ELI Gift Card de "+holder;
+    image.style.maxWidth="100%";
+    const download=giftElement("a","Descargar tarjeta PNG");
+    download.href=url;
+    download.download="ELI-Gift-Card.png";
+    const file=new File([blob],"ELI-Gift-Card.png",{type:"image/png"});
+    const share=giftElement("button","Compartir por WhatsApp");
+    share.type="button";
+    share.onclick=()=>giftAction(share,async()=>{
+      try{await navigator.share({files:[file],title:"ELI Gift Card"});}
+      catch(error){if(error.name!=="AbortError")throw error;}
+    });
+    const children=[image,download];
+    if(navigator.canShare?.({files:[file]}))children.push(share);
+    prepare.replaceWith(...children);
+    setTimeout(()=>URL.revokeObjectURL(url),300000);
+  });
+  output.append(prepare);
+}
+async function giftHistory(id=null){
+  const rows=await giftRpc("eli_gift_history",{p_request:id});
+  const output=$("giftResults");
+  output.replaceChildren();
+  if(!rows.length)output.append(giftElement("p","No hay solicitudes para esta consulta."));
+  for(const row of rows){
+    const detail=document.createElement("details");
+    detail.append(giftElement("summary",row.holder+" · "+row.amount+" CUP · "+(row.card?"Emitida":"Pendiente")));
+    detail.append(giftElement("p","Referencia "+row.id));
+    if(row.card){
+      detail.append(giftElement("p","Saldo disponible "+row.card.balance+" CUP · Emitida "+new Date(row.card.issued_at).toLocaleString("es")));
+      giftArtworkActions(detail,row.card,row.holder,row.design);
+      for(const consumption of row.consumptions||[]){
+        detail.append(giftElement("p",consumption.service_name+" · "+consumption.amount+" CUP · Saldo "+consumption.balance_after+" CUP"));
+      }
+    }else{
+      const form=document.createElement("form");
+      const label=giftElement("label","Referencia del pago recibido ");
+      const payment=document.createElement("input");
+      payment.required=true;
+      payment.minLength=3;
+      payment.maxLength=120;
+      label.append(payment);
+      const confirm=giftElement("button","Confirmar pago de "+row.amount+" CUP");
+      form.append(label,confirm);
+      form.onsubmit=event=>{
+        event.preventDefault();
+        void giftAction(confirm,async()=>{
+          await giftRpc("eli_gift_confirm",{p_request:row.id,p_payment_ref:payment.value,p_amount:row.amount});
+          await giftHistory(row.id);
+          giftStatus("Pago confirmado y tarjeta emitida.");
+        });
+      };
+      detail.append(form);
+    }
+    output.append(detail);
+  }
+}
+async function giftLookup(qr){
+  if(!giftUuid.test(qr))throw Error("El código no corresponde a una ELI Gift Card.");
+  const output=$("giftConsume");
+  output.replaceChildren();
+  const card=await giftRpc("eli_gift_lookup",{p_qr:qr});
+  output.append(giftElement("p",card.holder+" · Modelo "+card.design+" · Saldo "+card.balance+" CUP"));
+  giftArtworkActions(output,card,card.holder,card.design);
+  const form=document.createElement("form");
+  const select=document.createElement("select");
+  select.setAttribute("aria-label","Servicio");
+  for(const item of card.services){
+    const option=giftElement("option",item.servicio+" · "+item.precio+" CUP");
+    option.value=item.id;
+    select.append(option);
+  }
+  const button=giftElement("button","Confirmar consumo");
+  button.disabled=!card.services.length;
+  const operation=crypto.randomUUID();
+  form.append(select,button);
+  form.onsubmit=event=>{
+    event.preventDefault();
+    void giftAction(button,async()=>{
+      const item=card.services.find(service=>service.id===select.value);
+      select.disabled=true;
+      const receipt=await giftRpc("eli_gift_consume",{p_qr:qr,p_service:item.id,p_quote:item.precio,p_revision:card.revision,p_operation:operation});
+      await giftLookup(qr);
+      giftStatus("Consumo registrado. Saldo tras el consumo: "+receipt.balance_after+" CUP.");
+    });
+  };
+  output.append(form);
+}
+$("giftList").onclick=()=>giftAction($("giftList"),()=>giftHistory());
+$("giftSearch").onsubmit=e=>{
+  e.preventDefault();
+  const id=e.currentTarget.elements.request.value.trim();
+  if(!giftUuid.test(id)){giftStatus("Escribe una referencia válida.");return;}
+  return giftAction(e.submitter,()=>giftHistory(id));
+};
+$("giftScanForm").onsubmit=e=>{
+  e.preventDefault();
+  const code=e.currentTarget.elements.code.value.trim();
+  return giftAction(e.submitter,()=>giftLookup(code));
+};
+$("giftCamera").onclick=()=>giftAction($("giftCamera"),async()=>{
+  if(giftStream){stopGiftCamera();return;}
+  if(!window.BarcodeDetector||!navigator.mediaDevices?.getUserMedia)throw Error("Este navegador no ofrece escaneo QR por cámara. Puedes introducir el código.");
+  const detector=new BarcodeDetector({formats:["qr_code"]});
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  if(!staffAccess||!$("giftCardAdmin").open||$("adminView").hidden){stream.getTracks().forEach(track=>track.stop());return;}
+  const video=$("giftVideo");
+  giftStream=stream;
+  video.srcObject=stream;
+  video.hidden=false;
+  try{await video.play();}
+  catch(error){stopGiftCamera();throw error;}
+  async function scan(){
+    if(giftStream!==stream)return;
+    if(!staffAccess||$("adminView").hidden){stopGiftCamera();return;}
+    try{
+      const results=await detector.detect(video);
+      if(giftStream!==stream)return;
+      const match=results.find(result=>giftUuid.test(result.rawValue));
+      if(match){stopGiftCamera();await giftLookup(match.rawValue);return;}
+      setTimeout(scan,200);
+    }catch(error){stopGiftCamera();giftStatus(error.message);}
+  }
+  void scan();
+});
+$("giftCardAdmin").addEventListener("toggle",()=>{
+  if(!$("giftCardAdmin").open)stopGiftCamera();
+});
+window.addEventListener("pagehide",stopGiftCamera);
 
 captureInvite();
 authMode("login");
