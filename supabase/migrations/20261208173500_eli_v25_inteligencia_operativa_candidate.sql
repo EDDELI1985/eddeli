@@ -195,7 +195,7 @@ for each row execute function private.eli_queue_private_check_investigation();
 create or replace function private.eli_initiative_report(
   p_reference uuid, p_incident text, p_state text, p_evidence jsonb, p_checked_at timestamptz
 )
-returns text language plpgsql stable set search_path = '' as $
+returns text language plpgsql stable set search_path = '' as $$
 declare
   metrics jsonb := p_evidence->'resultados';
   checked_probe jsonb;
@@ -227,7 +227,7 @@ begin
   return format('Investigación automática de ELI · %s. %s Medición: %s UTC. Consulta «Estado de mi investigación %s» para ver la evidencia guardada.',
     label,coalesce(details,'Consulta registrada. El resumen no incluye métricas verificables.'),
     to_char(p_checked_at at time zone 'UTC','YYYY-MM-DD HH24:MI'),p_reference);
-end $;
+end $$;
 revoke all on function private.eli_initiative_report(uuid,text,text,jsonb,timestamptz) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.eli_run_diagnostic_tasks()
