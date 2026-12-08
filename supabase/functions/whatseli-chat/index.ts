@@ -72,6 +72,23 @@ function answer(input, previous={}) {
 }
 
 
+async function clientHelpfulReply(message,previous,secret){
+ if(!secret||!/\b(?:cita\w*|reser\w*|academ\w*|curso\w*|club|sellos?)\b/i.test(representativeText(message+" "+previous)))return null;
+ try{
+  const signal=AbortSignal.timeout(4200);
+  const response=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({
+   model:"openai/gpt-oss-20b",max_completion_tokens:160,reasoning_effort:"low",response_format:{type:"json_object"},
+   messages:[{role:"system",content:"Clasifica una consulta de clienta. Devuelve únicamente JSON con topic: booking, club, academy u other. Elige other para datos privados, precios o acciones administrativas."},
+    {role:"user",content:JSON.stringify({consulta:scrubGroq(message),anterior:scrubGroq(previous)})}]})},signal,{remaining:0});
+  if(!response.ok)return null;
+  const topic=JSON.parse((await response.json()).choices?.[0]?.message?.content||"{}").topic;
+  if(topic==="booking")return "Puedes solicitar una cita en https://elibeautystudio.blogspot.com/ . El salón confirma el turno.";
+  if(topic==="club")return "Para ver tu tarjeta, sellos y beneficios, abre el Club de Fans ELI con tu propia cuenta: https://eddeli1985.github.io/eddeli/#club-eli";
+  if(topic==="academy")return "Entra en EDDELI y abre Academia para ver los cursos y el acceso de tu cuenta: https://eddeli1985.github.io/eddeli/ .";
+ }catch{}
+ return null;
+}
+
 const taskToolNames={
  agenda:"agenda autorizada de hoy",elianne:"seguimiento de Elianne",monitor:"monitor, GitHub, Supabase y automatizaciones (disponibilidad registrada)",
  incidents:"historial de incidencias",access:"diagnóstico de autenticación",academy:"diagnóstico de Academia",
@@ -126,6 +143,7 @@ function formatOperationTask(job){
   const counts=Object.entries(data?.resultados||data||{}).filter(([,value])=>typeof value==="number"||typeof value==="boolean").slice(0,4);
   verification="\nÚltima etapa verificada: "+taskToolNames[last.herramienta]+".";
   if(counts.length)verification+=" "+counts.map(([key,value])=>key.replaceAll("_"," ")+" "+(typeof value==="boolean"?(value?"sí":"no"):value)).join(" · ")+".";
+  if(last.adaptacion?.motivo)verification+=" "+last.adaptacion.motivo+". Añadí "+taskToolNames[last.adaptacion.etapa]+".";
   if(typeof data?.limites==="string")verification+=" "+data.limites;
   if(last.herramienta==="repair_monitor")verification+=" Verifiqué la configuración guardada. La siguiente ejecución todavía debe observarse.";
  }else if(last?.codigo)verification="\nError registrado: "+last.codigo+".";
@@ -1003,6 +1021,7 @@ Deno.serve(async req=>{
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
  let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
+ if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
  const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
