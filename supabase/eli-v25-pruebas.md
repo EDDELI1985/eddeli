@@ -21,3 +21,9 @@ La publicación requiere superar las diez pruebas. Revisión del 8 de diciembre 
 - Se confirmó la existencia de las dos cuentas autorizadas, con correo confirmado, y la vinculación de la representante con la agenda. Falta configurar las variables de identidad en un entorno aislado y comprobar las sesiones autenticadas.
 - [Ejecución exitosa de la migración aislada](https://github.com/EDDELI1985/eddeli/actions/runs/48061390599). El PostgreSQL del ejecutor se inició con datos ficticios, sin conexión a la base operativa.
 - Se confirmó el inicio reciente de la administradora y el perfil activo en WhatsEli. El panel de Groq muestra actividad agregada con retraso. El registro disponible de cuota restante es histórico. No se hicieron llamadas al modelo ni se ampliaron límites en esta validación.
+
+## Diagnóstico autenticado de Groq
+
+- La interfaz temporal reutilizó la sesión existente de WhatsEli y el servidor confirmó el acceso administrativo antes de la llamada.
+- Una única solicitud al modelo configurado devolvió HTTP 200 y las cabeceras oficiales de solicitudes diarias, tokens por minuto y sus tiempos de renovación. La prueba de adaptación y la confirmación del presupuesto diario de tokens quedan pendientes.
+- Se restauró la función privada. Se comprobó igualdad byte por byte de sus tres archivos y se conservó la configuración de autenticación. El límite interno ordinario seguía aplicado y el contador ya lo superaba.
