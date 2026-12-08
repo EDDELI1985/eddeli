@@ -1,16 +1,16 @@
 # Pruebas obligatorias para publicar ELI V25
 
-La publicación requiere superar todas las filas. Las pruebas parciales y las respuestas controladas se registran como evidencia de desarrollo.
+La publicación requiere superar las diez pruebas. Revisión del 8 de diciembre de 2026.
 
 | Prueba | Estado | Evidencia y criterio de aceptación |
 | --- | --- | --- |
-| Integridad de V24 | Superada antes de esta candidata | Respaldo exacto en `backup/whatseli-chat-v24-production-20261208`. Comprobar la versión activa tras cada despliegue de pruebas. |
-| Acceso privado y presupuesto | Superada en Supabase y en navegador para Dairovis | El panel abrió con la sesión existente. La prueba transaccional rechazó una cuenta ajena y el cuarto intento diario. |
-| Groq y diagnóstico real | Superada en la versión anterior del entorno privado | La sesión de Dairovis recibió HTTP 200 de Groq y datos del monitor desde Supabase. Repetir tras unificar el motor. |
-| Paridad del motor | Pendiente de prueba autenticada | Ambas entradas deben importar el mismo módulo. Comparar un caso de razonamiento y uno de planificación conservando las diferencias de permisos. |
-| Memoria aplicada | Pendiente de prueba autenticada | Guardar una corrección autorizada, abrir otra conversación y comprobar que el resultado incorpora la corrección. Repetir con memoria propia de Elianne y verificar aislamiento frente a una clienta. |
-| Investigación | Pendiente de repetir con el filtro actualizado | La prueba real anterior devolvió documentación oficial y una fuente fuera de tema. Verificar pertinencia, contraste y enlaces. |
-| Ejecución y recuperación | Superada en SQL; pendiente desde WhatsEli | Las transacciones probaron reanudación, idempotencia, aprobación y reintento acotado. Comprobar un recorrido autenticado completo. |
-| Adaptación mediante Groq | Pendiente | Una evidencia nueva debe cambiar solo las etapas pendientes autorizadas. Verificar historial, límites y exclusión de acciones completadas. |
-| Consultas y reparaciones | Pendiente | Validar agenda, reservas, Club, Academia, WhatsEli y notificaciones con los datos propios que correspondan a cada identidad. Comprobar aprobación y verificación posterior de las reparaciones autorizadas. |
-| Regresión de V24 y restauración | Pendiente antes de publicar | Validar Dairovis, Elianne y clienta, comprobar que Gift Card sigue en pausa y conservar los archivos exactos de V24 para restauración. |
+| Integridad de V24 | Superada | Supabase devuelve `whatseli-chat` v24 activa. Comparé el contenido exacto de `index.ts` y `admin-tools.ts` con `backup/whatseli-chat-v24-production-20261208`. Coinciden ambos archivos. |
+| Acceso privado y presupuesto | Superada | Dairovis abrió el panel con su sesión existente. La prueba transaccional anterior rechazó una cuenta ajena y el cuarto intento. Hoy el contador de Dairovis muestra tres consultas en UTC. |
+| Groq y diagnóstico real | Pendiente de repetir | Hay evidencia de HTTP 200 y diagnóstico de Supabase en la prueba anterior a la unificación. La versión 4 está activa. La cuota de Dairovis para el 8 de diciembre está agotada. Falta repetir con la versión 4. |
+| Paridad del motor | Pendiente de prueba autenticada | Ambas entradas importan el mismo módulo y los 49 símbolos exportados cubren sus importaciones. Los tres archivos de la función de pruebas v4 coinciden con la rama. Falta comparar razonamiento y planificación en sesión real. |
+| Memoria aplicada | Pendiente | La prueba de código anterior confirmó que una corrección llega al planificador. Falta comprobar su aplicación por Groq en otra conversación con Dairovis, luego con memoria propia de Elianne y una clienta. La clienta todavía está fuera del acceso a la prueba. |
+| Investigación | Pendiente | La prueba previa devolvió enlaces oficiales y una fuente fuera de tema. Falta repetir con el filtro actualizado en la versión 4 y verificar pertinencia, contraste y enlaces. |
+| Ejecución y recuperación | Pendiente desde WhatsEli | Las transacciones anteriores probaron reanudación, idempotencia, aprobación y reintento acotado. La revisión de la entrada de pruebas confirmó que solo propone planes y no llama al motor de tareas persistentes. |
+| Adaptación mediante Groq | Fallida en la revisión de alcance | Existe adaptación determinista ante incidencias del monitor, pero la candidata aún no conecta el resultado de una etapa con Groq para revisar las siguientes. No hay recorrido de extremo a extremo que probar para este criterio. |
+| Consultas y reparaciones | Validación parcial | En Supabase, el rol autenticado de Dairovis consultó el monitor y diagnósticos de Academia y notificaciones. Elianne consultó la agenda. Una clienta no pudo acceder a la agenda administrativa ni al diagnóstico de Academia. Falta comprobar consultas propias y reparaciones desde las sesiones correspondientes. |
+| Regresión de V24 y restauración | Validación parcial | V24 sigue activa, el respaldo coincide archivo por archivo, las consultas programadas a Elianne están activas y Gift Card sigue deshabilitada. Los tres roles respondieron según lo esperado en Supabase. Falta la regresión desde las tres sesiones de WhatsEli. |
