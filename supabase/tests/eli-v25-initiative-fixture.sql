@@ -7,6 +7,7 @@ create table auth.users(id uuid primary key,email text,email_confirmed_at timest
 create table public.profiles(id uuid primary key,role text,approval_status text);
 create table public.whatseli_contacts(user_id uuid primary key);
 create table public.whatseli_messages(
+ id bigint generated always as identity primary key,
  user_id uuid,request_id uuid,sender text,body text,created_at timestamptz default now(),
  unique(user_id,request_id,sender)
 );
