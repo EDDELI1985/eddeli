@@ -32,14 +32,17 @@ Deno.serve(async req=>{
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():null).catch(()=>null);
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
+ const representativeMemoryIdentity=identity==="representative"||
+   (identity==="client"&&user.id===elianneUserId&&typeof user.email_confirmed_at==="string");
  let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
+ if(!aiReply&&representativeMemoryIdentity)aiReply=await representativeMemoryReply(msg,rid,rpc);
+ if(!aiReply&&representativeMemoryIdentity&&personalMemoryQuestion.test(msg)){
+  aiReply=await privateMemoryReasoning("representative",msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"))
+   .then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
+ }
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
- if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
- if(!aiReply&&identity==="representative"&&personalMemoryQuestion.test(msg)){
-  aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
- }
  const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
  if(!aiReply&&publicTopic)aiReply=await publicResearch(publicTopic,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="owner"&&operationsPattern.test(msg))aiReply=await operationalReview(rpc);
