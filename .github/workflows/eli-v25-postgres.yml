@@ -1,0 +1,93 @@
+name: Validar migración de ELI V25
+on:
+  push:
+    branches: [eli-v25-candidata]
+    paths:
+      - .github/workflows/eli-v25-postgres.yml
+      - supabase/migrations/20261208235959_eli_v25_adapt_operation_task.sql
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar migración sobre datos ficticios
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb eli_v25_fixture
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 eli_v25_fixture <<'SQL'
+          create role anon;
+          create role authenticated;
+          create schema private;
+          create schema auth;
+          create function auth.uid() returns uuid language sql as
+          'select nullif(current_setting(''eli.fixture_actor'',true),'''')::uuid';
+          create function private.eli_control_is_owner() returns boolean language sql as
+          'select auth.uid() = ''00000000-0000-0000-0000-000000000001''::uuid';
+          create function private.whatseli_can_manage_agenda() returns boolean language sql as
+          'select auth.uid() = ''00000000-0000-0000-0000-000000000002''::uuid';
+          create table private.whatseli_agenda_checkin_config(user_id uuid primary key);
+          insert into private.whatseli_agenda_checkin_config values ('00000000-0000-0000-0000-000000000002');
+          create table private.eli_operation_task(
+            owner_id uuid, id uuid, plan text[], evidence jsonb, step integer,
+            state text, updated_at timestamptz, primary key(owner_id,id)
+          );
+          insert into private.eli_operation_task values
+          ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000011',
+            array['agenda','academy'],'[{"estado":"verificada","resultado":{"reservas":3}}]',2,'pending',now()),
+          ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000012',
+            array['agenda'],'[{"estado":"verificada","resultado":{"reservas":1}}]',2,'complete',now());
+          SQL
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 eli_v25_fixture < supabase/migrations/20261208235959_eli_v25_adapt_operation_task.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 eli_v25_fixture <<'SQL'
+          do $$
+          begin
+            if has_function_privilege('anon','public.eli_v25_adapt_operation_task(uuid,integer,text,text)','execute')
+              or not has_function_privilege('authenticated','public.eli_v25_adapt_operation_task(uuid,integer,text,text)','execute')
+            then raise exception 'Unexpected execution grants'; end if;
+          end $$;
+          set role authenticated;
+          set eli.fixture_actor = '00000000-0000-0000-0000-000000000001';
+          do $$
+          declare
+            task_id constant uuid := '00000000-0000-0000-0000-000000000011';
+            first_result jsonb;
+            retry_result jsonb;
+          begin
+            first_result := public.eli_v25_adapt_operation_task(task_id,2,'incidents','Contrastar evidencia de la agenda');
+            retry_result := public.eli_v25_adapt_operation_task(task_id,2,'monitor','Segunda hipótesis');
+            if first_result->'plan' is distinct from '["agenda","incidents","academy"]'::jsonb
+              or first_result->'evidence'->0 is distinct from '{"estado":"verificada","resultado":{"reservas":3}}'::jsonb
+              or first_result->'evidence'->1->'adaptacion'->>'etapa' is distinct from 'incidents'
+              or first_result ? 'owner_id'
+              or retry_result is distinct from first_result
+            then raise exception 'Plan, evidence or duplicate protection failed'; end if;
+          end $$;
+          set eli.fixture_actor = '00000000-0000-0000-0000-000000000002';
+          do $$
+          declare result jsonb;
+          begin
+            if public.eli_v25_adapt_operation_task('00000000-0000-0000-0000-000000000011',2,'elianne','Otro usuario') is not null
+            then raise exception 'Cross-account access'; end if;
+            begin
+              perform public.eli_v25_adapt_operation_task('00000000-0000-0000-0000-000000000012',2,'incidents','Fuera del rol');
+              raise exception 'Unexpected role access';
+            exception when insufficient_privilege then null;
+            end;
+            result := public.eli_v25_adapt_operation_task('00000000-0000-0000-0000-000000000012',2,'elianne','Comprobar seguimiento');
+            if result->'plan' is distinct from '["agenda","elianne"]'::jsonb
+              or result->>'state' is distinct from 'pending'
+            then raise exception 'Authorized reopening failed'; end if;
+          end $$;
+          set eli.fixture_actor = '00000000-0000-0000-0000-000000000003';
+          do $$
+          begin
+            begin
+              perform public.eli_v25_adapt_operation_task('00000000-0000-0000-0000-000000000012',2,'agenda','Cuenta sin permiso');
+              raise exception 'Unexpected client access';
+            exception when insufficient_privilege then null;
+            end;
+          end $$;
+          SQL
