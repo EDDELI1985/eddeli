@@ -135,30 +135,65 @@ function formatOperationTask(job){
   :(job.state==="retry"?"La etapa admite un solo reintento. ":"Siguiente etapa: "+taskToolNames[stage]+". ")+"Escribe «Continúa tarea "+job.id+"».";
  return "Tarea "+job.id+"\nObjetivo: "+job.objective+"\nPlan: "+plan+verification+"\n"+next;
 }
+const taskByObjective=/^(estado de|revisa|retoma|reanuda|contin[uú]a) (?:la |mi )?tarea(?: sobre| de| llamada)?\s+(.{3,150})[?.! ]*$/i;
+function naturalOperationGoal(message){
+ const clean=representativeText(message);
+ if(naturalPublicTopic(message)||!/\b(?:investig\w*|diagnostic\w*|revis\w*|averigu\w*|comprueb\w*|verific\w*|analiz\w*)\b/.test(clean))return null;
+ const areas=taskAreas.filter(([,pattern])=>pattern.test(clean));
+ return areas.length>=2&&message.length<=700?message:null;
+}
+async function operationReceipt(requestId,offset){
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(requestId+":"+offset));
+ const hex=[...new Uint8Array(bytes).slice(0,16)].map(value=>value.toString(16).padStart(2,"0")).join("");
+ return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");
+}
+async function advanceOperationBatch(job,requestId,rpc){
+ const deadline=Date.now()+5200;
+ for(let offset=0;offset<6&&Date.now()<deadline;offset++){
+  if(!job||!["pending","retry"].includes(job.state))break;
+  const response=await rpc("eli_operation_task",{p_action:"advance",p_task:job.id,p_request:await operationReceipt(requestId,offset)},Math.max(1,deadline-Date.now()));
+  if(!response.ok)break;
+  const next=await response.json();
+  if(!next||next.id!==job.id)break;
+  if(next.step===job.step&&next.attempts===job.attempts&&next.state===job.state)break;
+  job=next;
+ }
+ return job;
+}
+
 async function operationTaskReply(message,identity,requestId,rpc,secret){
  if(!["owner","representative"].includes(identity))return null;
- const start=message.match(requestTaskPattern),control=message.match(taskControlPattern),confirm=message.match(taskRepairPattern);
- if(!start&&!control&&!confirm)return null;
+ const control=message.match(taskControlPattern),confirm=message.match(taskRepairPattern),named=!control&&!confirm?message.match(taskByObjective):null;
+ const objective=(message.match(requestTaskPattern)?.[1]||(!control&&!confirm&&!named?naturalOperationGoal(message):null))?.trim();
+ if(!objective&&!control&&!confirm&&!named)return null;
  try{
   let args;
-  if(start){
-   const objective=start[1].trim();
+  if(objective){
    const existing=await rpc("eli_operation_task",{p_action:"status",p_task:requestId});
    if(!existing.ok)return "No pude verificar si la tarea ya existe. Intenta de nuevo.";
    const previous=await existing.json();
-   if(previous)return previous.objective===objective?formatOperationTask(previous):"La referencia corresponde a otro objetivo.";
+   if(previous)return previous.objective===objective?formatOperationTask(await advanceOperationBatch(previous,requestId,rpc)):"La referencia corresponde a otro objetivo.";
    const plan=await chooseOperationPlan(objective,identity,secret,rpc);
    if(!plan.length)return "No encontré herramientas autorizadas para ese objetivo. Puedes acotarlo a una consulta de tu agenda o a una comprobación operativa autorizada.";
    args={p_action:"start",p_task:requestId,p_objective:objective,p_plan:plan};
+  }else if(named){
+   const lookup=await rpc("eli_find_operation_tasks",{p_query:named[2].trim().replace(/[?.!]+$/,"")});
+   if(!lookup.ok)return "No pude consultar tus tareas por objetivo.";
+   const matches=await lookup.json();
+   if(!Array.isArray(matches)||!matches.length)return "No encontré tareas con ese objetivo.";
+   if(matches.length>1)return "Encontré varias tareas. Indica el objetivo completo:\n"+matches.map(row=>row.objective+" · "+row.state).join("\n").slice(0,1600);
+   args={p_action:"status",p_task:matches[0].id};
   }else if(confirm){
    if(identity!=="owner")return "La aprobación del restablecimiento corresponde a Dairovis.";
    args={p_action:"confirm_monitor",p_task:confirm[1],p_request:requestId};
   }else{
-   args={p_action:control[1].toLowerCase().startsWith("estado")?"status":"advance",p_task:control[2],p_request:requestId};
+   args={p_action:"status",p_task:control[2],p_request:requestId};
   }
   const response=await rpc("eli_operation_task",args);
   if(!response.ok)return "No pude verificar esa operación para tu cuenta. Consulta el estado de la tarea antes de repetirla.";
-  return formatOperationTask(await response.json());
+  const job=await response.json();
+  const resume=objective||(!confirm&&(control||named)&&!/^(?:estado|revisa)/i.test((control||named)[1]));
+  return formatOperationTask(resume?await advanceOperationBatch(job,requestId,rpc):job);
  }catch{return "No pude verificar la tarea. Consulta su estado antes de reintentar.";}
 }
 
@@ -963,7 +998,7 @@ Deno.serve(async req=>{
  if(rows.filter(x=>Date.parse(x.created_at)>Date.now()-60000).length>=5)return respond({error:"Espera un minuto antes de enviar más mensajes"},429);
  const lastMessage=rows[0]?.body||"";
  let previous={};for(const row of rows.reverse())if(Date.parse(row.created_at)>Date.now()-1800000){const result=answer(row.body,previous);previous={topic:result.topic,service:result.service};}
- const rpc=(name,args)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+ const rpc=(name,args,timeout=6000)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(timeout)});
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():null).catch(()=>null);
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
