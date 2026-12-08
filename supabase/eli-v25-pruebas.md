@@ -74,3 +74,9 @@ La publicación requiere superar las diez pruebas. Revisión del 8 de diciembre 
 
 - Supabase confirmó un inicio de sesión nuevo de la administradora y una nueva sesión de autenticación a las 13:51:33 UTC. Desde esa sesión, la prueba privada de Luminaria volvió a obtener HTTP 200, `applied: true`, `currentMemory: corregida`, `loadedBeforeReasoning: 1`, `conversationHistory: 0` y `usedObsoleteColor: false`. La solicitud usó 932 tokens.
 - Las dos solicitudes autenticadas de Luminaria suman 1.859 tokens y dos de los doce accesos autorizados. Se restauró y verificó nuevamente el límite ordinario de tres. La persistencia entre sesiones queda superada para la administradora. Siguen pendientes la memoria individual y el aislamiento autenticado de representante y clienta. V24 sigue activa y V25 continúa sin publicar.
+
+## Cuentas autenticadas de representante y clienta de prueba
+
+- Las identidades aisladas de las pruebas SQL todavía no tienen cuentas de Supabase Auth. Se verificó que el registro en el proyecto operativo dispara `eddeli_auth_user_profile` y crea automáticamente un perfil de estudiante en `public.profiles`. El alta ordinaria en EDDELI no garantiza acceso exclusivo al entorno privado. No se creó ninguna cuenta ni se modificó el disparador.
+- La organización está en el plan gratuito y los dos proyectos gestionados, EDDELI y Club ELI, están activos. No se aprovisionó otro proyecto ni se cambió la disponibilidad de los existentes. El entorno de ejecución actual tampoco tiene instalados Docker ni la CLI de Supabase para levantar un entorno local.
+- Siguen pendientes las sesiones, la aplicación de correcciones por Groq y el aislamiento autenticado de ambos roles. La prueba administrativa no se repitió. No se ampliaron límites, no se consumieron tokens de Groq y no se generaron datos que limpiar. La validación administrativa anterior permanece superada.
