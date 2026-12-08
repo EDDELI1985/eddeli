@@ -21,14 +21,14 @@ grant usage,select on sequence public.whatseli_messages_id_seq to service_role;
 grant select on public.whatseli_contacts to service_role;
 create function private.memory_test_profile() returns trigger language plpgsql security definer set search_path='' as $$
 begin
- insert into public.whatseli_contacts(user_id) values(new.id);
+ insert into public.whatseli_contacts(user_id) values(new.id) on conflict do nothing;
  if new.raw_app_meta_data->>'v25_fixture_role'='representative' then
-  insert into private.whatseli_staff_activation(user_id,claimed_at) values(new.id,now());
-  insert into private.whatseli_agenda_checkin_config(user_id) values(new.id);
+  insert into private.whatseli_staff_activation(user_id,claimed_at) values(new.id,now()) on conflict do nothing;
+  insert into private.whatseli_agenda_checkin_config(user_id) values(new.id) on conflict do nothing;
  end if;
  return new;
 end $$;
-create trigger eli_v25_test_auth_user after insert on auth.users for each row execute function private.memory_test_profile();
+create trigger eli_v25_test_auth_user after insert or update of raw_app_meta_data on auth.users for each row execute function private.memory_test_profile();
 create table private.eli_admin_memory (
  owner_id uuid not null references auth.users(id),request_id uuid not null,note text not null,
  kind text not null default 'note',created_at timestamptz not null default now(),

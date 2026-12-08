@@ -90,10 +90,15 @@ for(const profile of profiles){
   if(role==="representative"){
    const roleResult=await first.rpc("whatseli_admin_role",{});
    check(roleResult.ok&&await roleResult.json()==="client","Representante obtuvo permisos de agenda con recordatorios desactivados");
+   const memoryAccess=await first.rpc(profile.rpc,{p_action:"recall",p_text:topic});
+   let memoryCode="";
+   if(!memoryAccess.ok){const error=await memoryAccess.json();memoryCode=error.code||"";}
+   check(memoryAccess.ok,"Permiso de memoria de representante HTTP "+memoryAccess.status+" "+memoryCode);
   }
   profile.id=crypto.randomUUID();
   const question="Según mi memoria: "+topic+", ¿cuál es el color del marcador ficticio? Responde solo el color.";
-  check(/guard[eé]/i.test(await chat(first,"Recuerda: "+topic+" marcador "+old,profile.id)),role+" guardado por el chat");
+  const saved=await chat(first,"Recuerda: "+topic+" marcador "+old,profile.id);
+  check(/guard[eé]/i.test(saved),role+" guardado por el chat: "+saved);
   const history=await clearTestHistory(profile);
   check(history===2,role+" no se aisló el historial anterior");
   let notes=await reasoningMemory(role,first.rpc,topic);
