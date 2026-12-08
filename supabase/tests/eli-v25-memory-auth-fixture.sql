@@ -2,7 +2,7 @@ create schema private;
 create function private.eli_control_is_owner() returns boolean language sql stable set search_path='' as
  'select coalesce(auth.jwt()->''app_metadata''->>''v25_fixture_role'' = ''owner'', false)';
 create function private.whatseli_can_manage_agenda() returns boolean language sql stable set search_path='' as 'select false';
-create function public.whatseli_admin_role() returns text language sql stable set search_path='' as
+create function public.whatseli_admin_role() returns text language sql stable security definer set search_path='' as
  'select case when private.eli_control_is_owner() then ''admin'' else ''client'' end';
 
 create table private.whatseli_staff_activation (user_id uuid primary key references auth.users(id),claimed_at timestamptz);

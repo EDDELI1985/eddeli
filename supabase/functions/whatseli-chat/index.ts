@@ -34,11 +34,19 @@ Deno.serve(async req=>{
  const identity=verifiedEliIdentity(user,role);
  const representativeMemoryIdentity=identity==="representative"||
    (identity==="client"&&user.id===elianneUserId&&typeof user.email_confirmed_at==="string");
+ let audit=null;
  let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
  if(!aiReply&&representativeMemoryIdentity)aiReply=await representativeMemoryReply(msg,rid,rpc);
- if(!aiReply&&representativeMemoryIdentity&&personalMemoryQuestion.test(msg)){
-  aiReply=await privateMemoryReasoning("representative",msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"))
-   .then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
+ const privateMemoryIdentity=identity==="owner"?"owner":representativeMemoryIdentity?"representative":null;
+ if(!aiReply&&privateMemoryIdentity&&personalMemoryQuestion.test(msg)){
+  try{
+   const result=await privateMemoryReasoning(privateMemoryIdentity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+   aiReply=result?.reply||"No pude consultar tu memoria ahora mismo.";
+   if(identity==="owner")audit=result?.reply?"memoria:respondida":"memoria:error";
+  }catch{
+   aiReply="No pude consultar tu memoria ahora mismo.";
+   if(identity==="owner")audit="memoria:error";
+  }
  }
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
@@ -49,7 +57,6 @@ Deno.serve(async req=>{
  if(!aiReply&&identity==="owner"&&operationsPattern.test(msg))aiReply=await operationalReview(rpc);
  const correction=identity==="owner"?msg.match(ownerCorrection):null;
  if(!aiReply&&correction)aiReply=await ownerWork("Corrige la decisión "+correction[1].trim()+": "+correction[2].trim(),rid,rpc).catch(()=>memoryOutput+" No pude verificar el guardado.");
- let audit=null;
  let relevant=[];
  const recallHistory=/^[¿¡]?(?:que (?:decidimos|acordamos|hablamos)|(?:busca|resume) (?:la |las )?conversaciones? anteriores?)\b/.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase());
  if(!aiReply&&identity==="owner") {
@@ -113,7 +120,7 @@ Deno.serve(async req=>{
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
- if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
+ if(identity==="owner"&&!personalMemoryQuestion.test(msg)&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    if(!relevant.length)relevant=await relevantMemory(rpc,msg);
    if(relevant.length){
