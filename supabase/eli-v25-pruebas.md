@@ -27,3 +27,9 @@ La publicación requiere superar las diez pruebas. Revisión del 8 de diciembre 
 - La interfaz temporal reutilizó la sesión existente de WhatsEli y el servidor confirmó el acceso administrativo antes de la llamada.
 - Una única solicitud al modelo configurado devolvió HTTP 200 y las cabeceras oficiales de solicitudes diarias, tokens por minuto y sus tiempos de renovación. La prueba de adaptación y la confirmación del presupuesto diario de tokens quedan pendientes.
 - Se restauró la función privada. Se comprobó igualdad byte por byte de sus tres archivos y se conservó la configuración de autenticación. El límite interno ordinario seguía aplicado y el contador ya lo superaba.
+
+## Prueba de adaptación con evidencia operativa
+
+- El gráfico diario de Groq mostraba 17.817 tokens en UTC, con retraso declarado de hasta 15 minutos. Se reservó una sola consulta de adaptación con salida limitada y sin reintentos, dentro del techo adicional de 20.000 tokens.
+- La sesión autorizada preparó una etapa de agenda de solo lectura y conservó su evidencia en la base de pruebas. La solicitud de adaptación devolvió `proposed: false`. La base confirmó una sola etapa, una evidencia y ninguna revisión aplicada. La ruta existente agrupa falta de propuesta y errores del proveedor, por lo que la causa no pudo determinarse con ese resultado. La prueba sigue parcial.
+- Se utilizaron dos accesos temporales exclusivos de la administradora y se restauró la definición original de admisión con el tope de tres. La interfaz se conserva mientras dure la validación.
