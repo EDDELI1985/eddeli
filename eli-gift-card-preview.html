@@ -40,6 +40,64 @@ function giftText(tag,value){
   element.textContent=value;
   return element;
 }
+function recipientInvite(section,card,client){
+  const form=document.createElement('form');
+  const label=giftText('label','Correo verificado de la destinataria');
+  const email=document.createElement('input');
+  email.type='email';
+  email.maxLength=254;
+  email.required=true;
+  label.append(email);
+  const generate=giftText('button','Crear enlace privado');
+  const result=giftText('p','');
+  result.setAttribute('role','status');
+  form.append(label,generate,result);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    generate.disabled=true;
+    result.replaceChildren();
+    try{
+      const {data,error}=await client.rpc('eli_gift_recipient_invite',{p_request:card.reference,p_email:email.value});
+      if(error)throw error;
+      const link=new URL(location.pathname,location.origin);
+      link.hash='regalo='+data;
+      const field=document.createElement('textarea');
+      field.value=link.href;
+      field.readOnly=true;
+      field.setAttribute('aria-label','Enlace privado para la destinataria');
+      const copy=giftText('button','Copiar enlace');
+      copy.type='button';
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(link.href);copy.textContent='Enlace copiado';}
+        catch{field.select();}
+      };
+      result.append(giftText('span','Compártelo directamente con la destinataria. Caduca en siete días y se usa una sola vez.'),field,copy);
+    }catch(error){result.textContent=error.message||'No se pudo crear el enlace.';}
+    finally{generate.disabled=false;}
+  };
+  section.append(form);
+}
+const giftClaimToken=/^#regalo=([a-f0-9]{64})$/.exec(location.hash)?.[1];
+if(giftClaimToken){
+  const claim=giftText('button','Vincular regalo a mi cuenta');
+  claim.type='button';
+  myCardsButton.before(claim);
+  claim.onclick=async()=>{
+    claim.disabled=true;
+    myCardsOutput.replaceChildren();
+    try{
+      const client=giftAccount();
+      const {data:{session}}=await client.auth.getSession();
+      if(!session)throw Error('Entra en WhatsEli con el correo al que enviaron este regalo y vuelve a abrir el enlace.');
+      const {error}=await client.rpc('eli_gift_recipient_claim',{p_token:giftClaimToken});
+      if(error)throw error;
+      history.replaceState(null,'',location.pathname+location.search);
+      claim.remove();
+      await myCardsButton.onclick();
+    }catch(error){myCardsOutput.append(giftText('p',error.message||'No se pudo vincular el regalo.'));}
+    finally{claim.disabled=false;}
+  };
+}
 myCardsButton.onclick=async()=>{
   myCardsButton.disabled=true;
   myCardsOutput.replaceChildren();
@@ -61,6 +119,7 @@ myCardsButton.onclick=async()=>{
       for(const row of card.movements){
         section.append(giftText('p',new Date(row.date).toLocaleDateString('es')+' · '+row.service+' · '+money.format(row.amount)+' CUP · Saldo '+money.format(row.balance)+' CUP'));
       }
+      if(card.can_invite)recipientInvite(section,card,client);
       myCardsOutput.append(section);
     }
   }catch(error){myCardsOutput.append(giftText('p',error.message||'La consulta no está disponible.'));}
