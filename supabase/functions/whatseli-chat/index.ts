@@ -72,19 +72,29 @@ function answer(input, previous={}) {
 }
 
 
-async function clientHelpfulReply(message,previous,secret){
- if(!secret||!/\b(?:cita\w*|reser\w*|academ\w*|curso\w*|club|sellos?)\b/i.test(representativeText(message+" "+previous)))return null;
+async function clientHelpfulReply(message,previous,rpc,secret){
+ if(!secret||!/\b(?:cita\w*|reser\w*|preci\w*|servici\w*|academ\w*|curso\w*|club|sellos?)\b/i.test(representativeText(message+" "+previous)))return null;
  try{
   const signal=AbortSignal.timeout(4200);
   const response=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({
    model:"openai/gpt-oss-20b",max_completion_tokens:160,reasoning_effort:"low",response_format:{type:"json_object"},
-   messages:[{role:"system",content:"Clasifica una consulta de clienta. Devuelve únicamente JSON con topic: booking, club, academy u other. Elige other para datos privados, precios o acciones administrativas."},
+   messages:[{role:"system",content:"Clasifica una consulta de clienta. Devuelve únicamente JSON con topic: booking, club, academy, prices u other. Elige other para datos ajenos o acciones administrativas."},
     {role:"user",content:JSON.stringify({consulta:scrubGroq(message),anterior:scrubGroq(previous)})}]})},signal,{remaining:0});
   if(!response.ok)return null;
   const topic=JSON.parse((await response.json()).choices?.[0]?.message?.content||"{}").topic;
   if(topic==="booking")return "Puedes solicitar una cita en https://elibeautystudio.blogspot.com/ . El salón confirma el turno.";
   if(topic==="club")return "Para ver tu tarjeta, sellos y beneficios, abre el Club de Fans ELI con tu propia cuenta: https://eddeli1985.github.io/eddeli/#club-eli";
-  if(topic==="academy")return "Entra en EDDELI y abre Academia para ver los cursos y el acceso de tu cuenta: https://eddeli1985.github.io/eddeli/ .";
+  if(topic==="academy"||topic==="prices"){
+   const info=await rpc("eli_client_information",{p_topic:topic});
+   if(!info.ok)return null;
+   const data=await info.json();
+   if(topic==="academy"&&Number.isInteger(data?.matriculas_propias)&&Number.isInteger(data?.aprobadas))
+    return "Tu cuenta tiene "+data.matriculas_propias+" matrículas registradas. Aprobadas: "+data.aprobadas+". Puedes revisar tus cursos en Academia.";
+   if(!Array.isArray(data)||!data.length)return null;
+   const terms=representativeText(message).match(/[a-z]{4,}/g)||[];
+   const matches=data.filter(row=>typeof row.servicio==="string"&&terms.some(term=>representativeText(row.servicio).includes(term)));
+   return "Precios del catálogo del salón:\n"+(matches.length?matches:data).slice(0,8).map(row=>row.servicio+" · "+row.precio+" CUP").join("\n");
+  }
  }catch{}
  return null;
 }
@@ -1021,7 +1031,7 @@ Deno.serve(async req=>{
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
  let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
- if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
  const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
