@@ -60,7 +60,7 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 <button type="button" id="giftList">Consultar solicitudes</button>
 <form id="giftSearch"><label>Referencia de solicitud <input name="request" required></label><button>Consultar historial</button></form>
 <div id="giftResults"></div>
-<form id="giftScanForm"><label>Código QR <input name="code" required></label><button>Consultar tarjeta</button></form>
+<form id="giftScanForm"><label>Código QR o referencia <input name="code" required></label><button>Consultar tarjeta</button></form>
 <button type="button" id="giftCamera">Escanear con cámara</button>
 <video id="giftVideo" playsinline muted hidden style="max-width:100%"></video>
 <div id="giftConsume"></div>
@@ -767,8 +767,39 @@ async function giftHistory(id=null){
     detail.append(giftElement("summary",row.holder+" · "+row.amount+" CUP · "+(row.card?"Emitida":"Pendiente")));
     detail.append(giftElement("p","Referencia "+row.id));
     if(row.card){
+      detail.append(giftElement("p",row.card.blocked_at?"Tarjeta bloqueada":"Tarjeta disponible"));
+      const incidentForm=document.createElement("form");
+      const action=document.createElement("select");
+      action.setAttribute("aria-label","Acción sobre la tarjeta");
+      for(const [value,title] of [["report","Registrar incidencia"],row.card.blocked_at?["unblock","Reemitir con un QR nuevo"]:["block","Bloquear tarjeta"]]){
+        const option=giftElement("option",title);
+        option.value=value;
+        action.append(option);
+      }
+      const reason=document.createElement("input");
+      reason.setAttribute("aria-label","Motivo");
+      reason.placeholder="Motivo";
+      reason.required=true;
+      reason.minLength=5;
+      reason.maxLength=500;
+      const submit=giftElement("button","Registrar");
+      incidentForm.append(action,reason,submit);
+      incidentForm.onsubmit=event=>{
+        event.preventDefault();
+        void giftAction(submit,async()=>{
+          await giftRpc("eli_gift_incident",{p_request:row.id,p_action:action.value,p_reason:reason.value});
+          await giftHistory(row.id);
+          giftStatus("Acción registrada en el historial.");
+        });
+      };
+      detail.append(incidentForm);
+      if(id){
+        const events=await giftRpc("eli_gift_incidents",{p_request:row.id});
+        const names={block:"Bloqueo",unblock:"Reemisión",report:"Incidencia"};
+        for(const entry of events)detail.append(giftElement("p",names[entry.action]+" · "+entry.reason+" · "+new Date(entry.created_at).toLocaleString("es")));
+      }
       detail.append(giftElement("p","Saldo disponible "+row.card.balance+" CUP · Emitida "+new Date(row.card.issued_at).toLocaleString("es")));
-      giftArtworkActions(detail,row.card,row.holder,row.design);
+      if(!row.card.blocked_at)giftArtworkActions(detail,row.card,row.holder,row.design);
       for(const consumption of row.consumptions||[]){
         detail.append(giftElement("p",consumption.service_name+" · "+consumption.amount+" CUP · Saldo "+consumption.balance_after+" CUP"));
       }
@@ -801,6 +832,7 @@ async function giftLookup(qr){
   output.replaceChildren();
   const card=await giftRpc("eli_gift_lookup",{p_qr:qr});
   output.append(giftElement("p",card.holder+" · Modelo "+card.design+" · Saldo "+card.balance+" CUP"));
+  if(card.blocked_at){output.append(giftElement("p","Tarjeta bloqueada."));return;}
   giftArtworkActions(output,card,card.holder,card.design);
   const form=document.createElement("form");
   const select=document.createElement("select");
@@ -836,12 +868,38 @@ $("giftSearch").onsubmit=e=>{
 $("giftScanForm").onsubmit=e=>{
   e.preventDefault();
   const code=e.currentTarget.elements.code.value.trim();
-  return giftAction(e.submitter,()=>giftLookup(code));
+  return giftAction(e.submitter,async()=>{
+    if(!giftUuid.test(code))throw Error("Introduce un código o una referencia válida.");
+    const [request]=await giftRpc("eli_gift_history",{p_request:code});
+    if(request&&!request.card)throw Error("La solicitud está pendiente de pago.");
+    await giftLookup(request?.card?.qr||code);
+  });
 };
+let giftDecoderLoad;
+function giftFallback(){
+  if(window.jsQR)return Promise.resolve(window.jsQR);
+  if(!giftDecoderLoad)giftDecoderLoad=new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+    const timeout=setTimeout(()=>{script.remove();reject(Error("No se pudo cargar el lector QR. Introduce el código o la referencia."));},12000);
+    script.onload=()=>{clearTimeout(timeout);window.jsQR?resolve(window.jsQR):reject(Error("Lector QR no disponible."));};
+    script.onerror=()=>{clearTimeout(timeout);script.remove();reject(Error("No se pudo cargar el lector QR. Introduce el código o la referencia."));};
+    document.head.append(script);
+  }).catch(error=>{giftDecoderLoad=null;throw error;});
+  return giftDecoderLoad;
+}
 $("giftCamera").onclick=()=>giftAction($("giftCamera"),async()=>{
   if(giftStream){stopGiftCamera();return;}
-  if(!window.BarcodeDetector||!navigator.mediaDevices?.getUserMedia)throw Error("Este navegador no ofrece escaneo QR por cámara. Puedes introducir el código.");
-  const detector=new BarcodeDetector({formats:["qr_code"]});
+  if(!navigator.mediaDevices?.getUserMedia)throw Error("Cámara no disponible. Introduce el código o la referencia.");
+  let detector;
+  try{
+    if(window.BarcodeDetector&&(await BarcodeDetector.getSupportedFormats()).includes("qr_code")){
+      detector=new BarcodeDetector({formats:["qr_code"]});
+    }
+  }catch{}
+  let decode=detector?null:await giftFallback();
+  const canvas=document.createElement("canvas");
+  const frame=canvas.getContext("2d",{willReadFrequently:true});
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
   if(!staffAccess||!$("giftCardAdmin").open||$("adminView").hidden){stream.getTracks().forEach(track=>track.stop());return;}
   const video=$("giftVideo");
@@ -854,11 +912,21 @@ $("giftCamera").onclick=()=>giftAction($("giftCamera"),async()=>{
     if(giftStream!==stream)return;
     if(!staffAccess||$("adminView").hidden){stopGiftCamera();return;}
     try{
-      const results=await detector.detect(video);
+      let code;
+      if(detector){
+        try{code=(await detector.detect(video)).find(result=>giftUuid.test(result.rawValue))?.rawValue;}
+        catch{detector=null;decode=await giftFallback();}
+      }
       if(giftStream!==stream)return;
-      const match=results.find(result=>giftUuid.test(result.rawValue));
-      if(match){stopGiftCamera();await giftLookup(match.rawValue);return;}
-      setTimeout(scan,200);
+      if(!detector&&video.videoWidth&&video.videoHeight){
+        const scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+        const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale);
+        if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+        frame.drawImage(video,0,0,width,height);
+        code=decode(frame.getImageData(0,0,width,height).data,width,height,{inversionAttempts:"attemptBoth"})?.data;
+      }
+      if(code&&giftUuid.test(code)){stopGiftCamera();await giftLookup(code);return;}
+      setTimeout(scan,240);
     }catch(error){stopGiftCamera();giftStatus(error.message);}
   }
   void scan();
