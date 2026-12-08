@@ -19,7 +19,7 @@ alter table public.whatseli_contacts enable row level security;
 grant select,insert,delete on public.whatseli_messages to service_role;
 grant usage,select on sequence public.whatseli_messages_id_seq to service_role;
 grant select on public.whatseli_contacts to service_role;
-create function private.memory_test_profile() returns trigger language plpgsql set search_path='' as $$
+create function private.memory_test_profile() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  insert into public.whatseli_contacts(user_id) values(new.id);
  if new.raw_app_meta_data->>'v25_fixture_role'='representative' then
