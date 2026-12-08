@@ -1273,7 +1273,10 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  }
  const readingQuestion=normalizeReadFollowup(msg,history);
  const cleanQuestion=representativeText(readingQuestion).replace(/^[¿¡ ]+|[?.! ]+$/g,"");
- const areaHint=/^(?:que problemas|que incidencias).*(?:actual|ahora|tenemos)/.test(cleanQuestion)
+ const resourceQuestion=/\brecursos gratuitos\b/.test(cleanQuestion);
+ const areaHint=resourceQuestion
+  ?"Para recursos gratuitos usa recursos. La herramienta lee la cuota observada y sus límites. No uses recuerdos para afirmar gratuidad, saldo ni plan."
+  :/^(?:que problemas|que incidencias).*(?:actual|ahora|tenemos)/.test(cleanQuestion)
   ?"Para problemas actuales, consulta problemas_actuales y no solicites reparaciones."
   :/^como (?:esta|va|funciona) (?:nuestra |la )?agenda$/.test(cleanQuestion)
    ?"Para el estado general de agenda usa estado_agenda. Para una fecha concreta sigue usando agenda."
@@ -1302,6 +1305,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   const reply=result.choices?.[0]?.message;
   if(isolatedProbe)return { reply:reply?.content?.trim(), http:res.status, tokens:result.usage?.total_tokens };
   if(!reply?.tool_calls?.length){
+   if(resourceQuestion)return reportEvidence(msg,[],[await currentModelEvidence("recursos",rpc,token,currentQuota)]);
    if(isOperationalQuestion(msg)||memory.length){
      const question=reply?.content?.trim();
      if(!memory.length&&question?.startsWith("¿")&&question.endsWith("?")&&question.length<=240)return question;
