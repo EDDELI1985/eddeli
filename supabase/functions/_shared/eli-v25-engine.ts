@@ -288,6 +288,36 @@ async function adaptOperationTask(job,identity,rpc,secret,observe=()=>{}){
  return await response.json()||job;
 }
 
+async function operationAdaptationConclusion(job,secret,observe){
+ const adaptation=job?.evidence.find(row=>row.adaptacion)?.adaptacion;
+ const checked=job?.evidence.find(row=>row.herramienta===adaptation?.etapa&&row.estado==="verificada");
+ if(job?.state!=="complete"||!adaptation||!checked||!secret)return "";
+ const result=checked.resultado?.resultados||checked.resultado;
+ const facts=Object.fromEntries(Object.entries(result||{}).filter(([,value])=>
+  typeof value==="boolean"||Number.isSafeInteger(value)).slice(0,12));
+ if(!Object.keys(facts).length)return "";
+ try{
+  const signal=AbortSignal.timeout(3200);
+  const response=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+   body:JSON.stringify({model:"openai/gpt-oss-20b",reasoning_effort:"low",max_completion_tokens:210,
+    response_format:{type:"json_object"},messages:[
+     {role:"system",content:"Contrasta la hipótesis con las mediciones de la etapa añadida. Devuelve únicamente JSON con estado (respaldada, descartada o insuficiente) y motivo breve en español. Usa solo las mediciones suministradas. Si no miden la hipótesis directamente, marca insuficiente. No deduzcas causas ni afirmes hechos diferentes de esas mediciones."},
+     {role:"user",content:JSON.stringify({hipotesis:scrubGroq(adaptation.motivo),herramienta:checked.herramienta,mediciones:facts})}
+    ]})},signal,{remaining:0});
+  if(!response.ok){await response.body?.cancel().catch(()=>{});return "";}
+  const payload=await response.json();
+  const choice=payload.choices?.[0];
+  if(choice?.finish_reason!=="stop")return "";
+  const conclusion=JSON.parse(choice.message.content);
+  const label={respaldada:"respaldada por la medición",descartada:"descartada por la medición",insuficiente:"sin evidencia suficiente"};
+  if(!Object.hasOwn(label,conclusion?.estado)||typeof conclusion.motivo!=="string")return "";
+  const reason=scrubGroq(conclusion.motivo).trim().slice(0,300);
+  if(!reason)return "";
+  observe({outcome:"conclusion_"+conclusion.estado,http:response.status,usage:payload.usage?{totalTokens:payload.usage.total_tokens}:null});
+  return "\nContraste de la hipótesis: "+label[conclusion.estado]+". "+reason;
+ }catch{return "";}
+}
+
 async function operationTaskReply(message,identity,requestId,rpc,secret,observe=event=>console.info(JSON.stringify({event:"v25_operation_adaptation",...event}))){
  if(!["owner","representative"].includes(identity))return null;
  const control=message.match(taskControlPattern),confirm=message.match(taskRepairPattern),named=!control&&!confirm?message.match(taskByObjective):null;
@@ -322,7 +352,10 @@ async function operationTaskReply(message,identity,requestId,rpc,secret,observe=
   const resume=objective||(!confirm&&(control||named)&&!/^(?:estado|revisa)/i.test((control||named)[1]));
   if(!resume)return formatOperationTask(job);
   const current=objective?job:await adaptOperationTask(job,identity,rpc,secret,observe);
-  return formatOperationTask(await advanceOperationBatch(current,requestId,rpc));
+  const completed=await advanceOperationBatch(current,requestId,rpc);
+  const adapted=current?.evidence.some(row=>row.adaptacion)&&!job?.evidence.some(row=>row.adaptacion);
+  const conclusion=adapted?await operationAdaptationConclusion(completed,secret,observe):"";
+  return formatOperationTask(completed)+conclusion;
  }catch{return "No pude verificar la tarea. Consulta su estado antes de reintentar.";}
 }
 
