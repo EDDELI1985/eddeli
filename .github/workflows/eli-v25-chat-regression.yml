@@ -40,20 +40,20 @@ jobs:
           );
           alter table public.whatseli_contacts enable row level security;
           alter table public.whatseli_messages enable row level security;
-          create function private.seed_release_contact() returns trigger language plpgsql security definer set search_path='' as $
+          create function private.seed_release_contact() returns trigger language plpgsql security definer set search_path='' as $$
           begin
            insert into public.whatseli_contacts values(new.id);
            return new;
-          end $;
+          end $$;
           create trigger eli_release_contact after insert on auth.users for each row execute function private.seed_release_contact();
-          create function public.whatseli_admin_role() returns text language sql stable set search_path='' as $
+          create function public.whatseli_admin_role() returns text language sql stable set search_path='' as $$
            select case auth.jwt()->'app_metadata'->>'v25_fixture_role' when 'owner' then 'admin' when 'representative' then 'representative' else 'client' end
-          $;
-          create function public.eli_v21_audit(p_actor uuid,p_request uuid,p_action text) returns boolean language plpgsql security definer set search_path='' as $
+          $$;
+          create function public.eli_v21_audit(p_actor uuid,p_request uuid,p_action text) returns boolean language plpgsql security definer set search_path='' as $$
           begin
            insert into private.eli_control_audit values(p_actor,p_request,p_action);
            return true;
-          end $;
+          end $$;
           revoke all on function public.eli_v21_audit(uuid,uuid,text) from public,anon,authenticated;
           grant execute on function public.eli_v21_audit(uuid,uuid,text) to service_role;
           SQL
