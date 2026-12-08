@@ -4,8 +4,8 @@
 <style>body{font:1rem system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#17233b}button,textarea{font:inherit;margin:.5rem 0}textarea{width:100%;min-height:5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <h1>Pruebas privadas de ELI V25</h1>
 <p id="status" role="status">Comprobando la sesión de WhatsEli…</p>
-<p>Consulta de memoria aislada, sin historial de conversación.</p>
-<button id="run" disabled>Comprobar memoria Luminaria con Groq</button>
+<p>Diagnóstico de solo lectura con el motor candidato.</p>
+<button id="run" disabled>Comprobar diagnóstico de Supabase con Groq</button>
 <pre id="result" aria-live="polite"></pre>
 <a href="./">Volver a WhatsEli</a>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -26,7 +26,7 @@ async function initialize(){
 }
 run.addEventListener('click',async()=>{
  run.disabled=true;
- try {result.textContent=JSON.stringify(await invoke('adaptacion-ejecutar'),null,2);}
+ try {result.textContent=JSON.stringify(await invoke('diagnostico-operativo'),null,2);}
  catch {result.textContent='No se obtuvo una respuesta de la prueba.';}
 });
 initialize().catch(()=>{status.textContent='No se pudo verificar el acceso privado.';});
