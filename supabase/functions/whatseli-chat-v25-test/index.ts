@@ -16,6 +16,56 @@ Deno.serve(async req=>{
  if(!authorization?.startsWith("Bearer "))return send({error:"Inicia sesión"},401);
  try{
   const input=await req.json();
+  if(["adaptacion-preparar","adaptacion-ejecutar"].includes(input.action)){
+   const base=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("WHATSELI_GROQ_API_KEY");
+   if(!base||!key)return send({error:"Configuración incompleta"},503);
+   const rpc=async(name,args)=>{
+    const response=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",
+     headers:{apikey:Deno.env.get("SUPABASE_ANON_KEY")||"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",
+      Authorization:authorization,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(4500)});
+    if(!response.ok)throw Error("Acceso u operación no disponible");
+    return response.json();
+   };
+   const objective="Comprueba la agenda de hoy y, a partir de sus cifras, contrasta si hay incidencias operativas registradas antes de concluir.";
+   const run=args=>rpc("eli_v25_test_task",args);
+   if(input.action==="adaptacion-preparar"){
+    const task=await run({p_action:"status"});
+    return send({prepared:task?.objective===objective&&task.evidence?.[0]?.herramienta==="agenda"});
+   }
+   const identity=await rpc("eli_v25_test_admit",{});
+   if(identity!=="owner")return send({error:"Sesión administrativa requerida o límite alcanzado"},403);
+   const task=await run({p_action:"status"});
+   if(task?.objective===objective&&task.revised&&task.step>task.plan.length&&task.plan.includes("incidents")){
+    const last=task.evidence.at(-1), metrics=last?.resultado;
+    if(last?.herramienta!=="incidents"||!Number.isSafeInteger(metrics?.eventos)||!Number.isSafeInteger(metrics?.fallos_cron))
+     return send({error:"Falta la evidencia final de incidencias"},409);
+    let diagnostic=null;
+    const observe=event=>{diagnostic=event;console.info(JSON.stringify({event:"v25_no_followup",...event}));};
+    const evidence={herramienta:"incidents",resultado:{eventos:metrics.eventos,fallos_cron:metrics.fallos_cron}};
+    const proposal=await proposeEvidenceFollowup({...task,revised:false,evidence:[evidence]},["academy"],key,observe);
+    let accessDiagnostic=false;
+    try {
+     const info=await rpc("eli_internal_diagnostics",{p_area:"access"});
+     accessDiagnostic=!!info&&typeof info==="object"&&!Array.isArray(info);
+    } catch {}
+    return send({noFollowup:!proposal&&diagnostic?.outcome==="no_followup",diagnostic,accessDiagnostic,persistedStages:task.plan.length});
+   }
+   if(task?.objective!==objective||task.revised||task.step!==2||task.plan.length!==1||
+    task.evidence.length!==1||task.evidence[0].herramienta!=="agenda")
+    return send({error:"Falta la evidencia inicial de la prueba"},409);
+   const prior=task.evidence[0], metrics=prior.resultado;
+   if(!Number.isSafeInteger(metrics?.reservas)||!Number.isSafeInteger(metrics?.realizadas))
+    return send({error:"La evidencia inicial no contiene las cifras previstas"},409);
+   let diagnostic=null;
+   const observe=event=>{diagnostic=event;console.info(JSON.stringify({event:"v25_adaptation",...event}));};
+   const proposal=await proposeEvidenceFollowup({...task,evidence:[{herramienta:"agenda",resultado:{reservas:metrics.reservas,realizadas:metrics.realizadas}}]},["incidents"],key,observe);
+   if(!proposal)return send({proposed:false,diagnostic});
+   const revised=await run({p_action:"adapt",p_id:task.id,p_step:task.step,p_extra:proposal.tool,p_hypothesis:proposal.hypothesis});
+   if(!revised.revised||revised.plan[revised.step-1]!==proposal.tool)return send({error:"Etapa no incorporada"},409);
+   const finished=await run({p_action:"advance",p_id:task.id,p_step:revised.step});
+   return send({proposed:true,diagnostic,tool:proposal.tool,executed:finished.evidence.at(-1)?.herramienta===proposal.tool,
+    priorEvidencePreserved:JSON.stringify(finished.evidence[0])===JSON.stringify(prior),evidenceCount:finished.evidence.length});
+  }
   const message=typeof input.message==="string"?input.message.trim():"";
   const previous=typeof input.previous==="string"?input.previous.slice(0,500):"";
   if(message.length<3||message.length>700)return send({error:"Escribe entre 3 y 700 caracteres"},400);
