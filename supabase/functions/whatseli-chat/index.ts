@@ -90,7 +90,7 @@ Deno.serve(async req=>{
     }
     const temporary=msg.match(temporaryPattern)?.[1]?.trim();
     if(!relevant.length&&memoryKeywords(msg).length)relevant=await relevantMemory(rpc,msg).catch(()=>[]);
-    aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant);
+    aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,token);
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":respondida";
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
