@@ -1,7 +1,7 @@
 name: Validar el chat autenticado de ELI V25
 on:
   push:
-    branches: [eli-v25-candidata]
+    branches: [eli-v25-candidata, eli-v25-inteligencia-candidata]
     paths:
       - .github/workflows/eli-v25-chat-regression.yml
       - supabase/tests/eli-v25-chat-regression.ts
