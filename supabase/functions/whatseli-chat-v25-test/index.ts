@@ -1,4 +1,4 @@
-import { taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin } from "../_shared/eli-v25-engine.ts";
+import { proposeEvidenceFollowup, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin } from "../_shared/eli-v25-engine.ts";
 
 Deno.serve(async req=>{
  const origin=req.headers.get("origin");
@@ -33,9 +33,31 @@ Deno.serve(async req=>{
   const topic=identity==="owner"?naturalPublicTopic(message):null;
   if(topic)return send({identity,reply:await publicResearch(topic,key)});
   if(identity==="owner"&&operationsPattern.test(message))return send({identity,reply:await operationalReview(rpc)});
-  if(requestTaskPattern.test(message)||naturalOperationGoal(message)){
-   const plan=await chooseOperationPlan(message,identity,key,(rpcName,args)=>["eli_memory_manage","whatseli_representative_memory"].includes(rpcName)&&["match","recall"].includes(args.p_action)?rpc(rpcName,args):Promise.resolve({ok:false}));
-   return send({identity,reply:plan.length?"Propuesta de solo lectura: "+plan.filter(name=>name!=="repair_monitor").map(name=>taskToolNames[name]).join(" → "):"No encontré herramientas para ese objetivo."});
+  const start=message.match(requestTaskPattern), natural=naturalOperationGoal(message);
+  const resume=/^(?:contin[uú]a|reanuda) (?:la )?(?:[uú]ltima )?tarea de prueba[.!? ]*$/i.test(message);
+  const status=/^estado de (?:la )?(?:[uú]ltima )?tarea de prueba[.!? ]*$/i.test(message);
+  if(start||natural||resume||status){
+   const allowed=identity==="owner"?["agenda","elianne","incidents","academy","delivery","resources","access"]:["agenda","elianne"];
+   const taskRpc=async args=>{
+    const response=await rpc("eli_v25_test_task",args);
+    if(!response.ok)throw Error("La operación aislada no se pudo verificar");
+    return response.json();
+   };
+   let task;
+   if(start||natural){
+    const objective=start?.[1]||natural;
+    const plan=(await chooseOperationPlan(objective,identity,key,(name,args)=>["eli_memory_manage","whatseli_representative_memory"].includes(name)&&["match","recall"].includes(args.p_action)?rpc(name,args):Promise.resolve({ok:false}))).filter(name=>allowed.includes(name)).slice(0,4);
+    if(!plan.length)return send({identity,reply:"No encontré herramientas de solo lectura para ese objetivo."});
+    task=await taskRpc({p_action:"start",p_objective:objective,p_plan:plan});
+   }else task=await taskRpc({p_action:"status"});
+   if(!task)return send({identity,reply:"Tu cuenta aún no tiene tareas de prueba."});
+   if(resume){
+    const proposal=await proposeEvidenceFollowup(task,allowed,key);
+    if(proposal)task=await taskRpc({p_action:"adapt",p_id:task.id,p_step:task.step,p_extra:proposal.tool,p_hypothesis:proposal.hypothesis});
+   }
+   if(!status&&task.step<=task.plan.length)task=await taskRpc({p_action:"advance",p_id:task.id,p_step:task.step});
+   const evidence=task.evidence.map(row=>row.hipotesis?"Hipótesis de Groq: "+row.hipotesis+" · Se añadió "+taskToolNames[row.siguiente]:taskToolNames[row.herramienta]+": "+JSON.stringify(row.resultado).slice(0,410));
+   return send({identity,reply:"Tarea de prueba "+task.id+"\nPlan: "+task.plan.map(name=>taskToolNames[name]).join(" → ")+"\n"+evidence.join("\n")+"\n"+(task.step<=task.plan.length?"Escribe «Continúa la tarea de prueba» para evaluar la evidencia y avanzar.":"Etapas previstas completadas. Puedes pedir una revisión de la evidencia con «Continúa la tarea de prueba».")});
   }
   const memory=await reasoningMemory(identity,rpc,message+" "+previous);
   const signal=AbortSignal.timeout(7000);
