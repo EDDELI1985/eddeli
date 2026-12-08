@@ -1,0 +1,29 @@
+name: Verificar iniciativa ELI V25
+on:
+  push:
+    branches: [eli-v25-inteligencia-candidata]
+    paths:
+      - .github/workflows/eli-v25-initiative.yml
+      - supabase/tests/eli-v25-initiative*.sql
+      - supabase/migrations/20261208173500_eli_v25_inteligencia_operativa_candidate.sql
+permissions:
+  contents: read
+jobs:
+  initiative:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar detección, investigación y destinatario en PostgreSQL aislado
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb eli_v25_initiative_fixture
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 eli_v25_initiative_fixture < supabase/tests/eli-v25-initiative-fixture.sql
+          candidate=supabase/migrations/20261208173500_eli_v25_inteligencia_operativa_candidate.sql
+          {
+            sed -n '/^CREATE OR REPLACE FUNCTION private.eli_investigate_plan(/,/^create or replace function private.eli_guard_memory_content()/{ /^create or replace function private.eli_guard_memory_content()/!p; }' "$candidate"
+            sed -n '/^CREATE OR REPLACE FUNCTION private.eli_check_private_notices()/,$p' "$candidate"
+            cat supabase/tests/eli-v25-initiative.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 eli_v25_initiative_fixture

@@ -128,8 +128,9 @@ begin
   loop
     select c.affected into previous from private.eli_private_notice_checks c
     where c.owner_id=owner and c.category=item.category;
-    if item.affected > coalesce(previous,0) and
-       (previous is not null or item.category not in ('access-profile-missing','push-repeated-failure')) then
+    -- The diagnostic executor sends a single final report for checks that open an investigation.
+    if item.affected > coalesce(previous,0) and item.category not in
+       ('club-unimported','academy-empty','access-profile-missing','push-repeated-failure') then
       perform private.eli_send_private_notice(
         format('check:%s:%s:%s',item.category,local_now::date,item.affected),
         format(item.message,item.affected)
@@ -191,6 +192,44 @@ revoke all on function private.eli_queue_private_check_investigation() from publ
 create trigger eli_queue_private_check_investigation after insert or update of affected on private.eli_private_notice_checks
 for each row execute function private.eli_queue_private_check_investigation();
 
+create or replace function private.eli_initiative_report(
+  p_reference uuid, p_incident text, p_state text, p_evidence jsonb, p_checked_at timestamptz
+)
+returns text language plpgsql stable set search_path = '' as $
+declare
+  metrics jsonb := p_evidence->'resultados';
+  checked_probe jsonb;
+  details text;
+  label text := case p_incident
+    when 'Control privado: club-unimported' then 'Club de Fans'
+    when 'Control privado: academy-empty' then 'Academia'
+    when 'Control privado: access-profile-missing' then 'Acceso'
+    when 'Control privado: push-repeated-failure' then 'Avisos de WhatsEli'
+    else p_incident end;
+begin
+  if p_state='blocked' then
+    return format('Investigación automática de ELI · %s. No se pudo comprobar el resultado. Referencia %s.',
+      label,p_reference);
+  end if;
+  if jsonb_typeof(metrics)='object' then
+    select string_agg(format('%s: %s', item.key, item.value), ' · ' order by item.key) into details
+    from (
+      select key,value from jsonb_each(metrics) where jsonb_typeof(value)='number' order by key limit 6
+    ) item;
+  elsif jsonb_typeof(p_evidence->'servicios')='array' then
+    select service into checked_probe from jsonb_array_elements(p_evidence->'servicios') service
+    where service->>'nombre'=p_incident limit 1;
+    if checked_probe is not null then
+      details:=format('Resultado de la sonda: %s%s.',replace(checked_probe->>'estado','_',' '),
+        case when checked_probe->>'http' is not null then ' · HTTP '||(checked_probe->>'http') else '' end);
+    end if;
+  end if;
+  return format('Investigación automática de ELI · %s. %s Medición: %s UTC. Consulta «Estado de mi investigación %s» para ver la evidencia guardada.',
+    label,coalesce(details,'Consulta registrada. El resumen no incluye métricas verificables.'),
+    to_char(p_checked_at at time zone 'UTC','YYYY-MM-DD HH24:MI'),p_reference);
+end $;
+revoke all on function private.eli_initiative_report(uuid,text,text,jsonb,timestamptz) from public, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION private.eli_run_diagnostic_tasks()
  RETURNS void
  LANGUAGE plpgsql
@@ -225,8 +264,12 @@ begin
   if task.diagnostic_plan is not null or task.incident_service is not null then
    begin
     insert into public.whatseli_messages(user_id,request_id,sender,body)
-    select owner_id,md5('eli-diagnostic-result:'||owner_id||':'||request_id||':'||diagnostic_state)::uuid,'eli',
-      'Investigación finalizada ('||diagnostic_state||'). Consulta «Estado de mi investigación '||request_id||'».'
+    select owner_id,md5('eli-diagnostic-result:'||owner_id||':'||request_id||
+      case when incident_service is null then ':'||diagnostic_state else '' end)::uuid,'eli',
+      case when incident_service is not null then
+        private.eli_initiative_report(request_id,incident_service,diagnostic_state,diagnostic_evidence,diagnostic_checked_at)
+      else 'Investigación finalizada ('||diagnostic_state||'). Consulta «Estado de mi investigación '||request_id||'».'
+      end
     from private.eli_admin_memory where owner_id=task.owner_id and request_id=task.request_id and diagnostic_state in ('verified','blocked')
     and exists(select 1 from auth.users u join public.profiles p on p.id=u.id where u.id=task.owner_id and lower(u.email)='beautyelistudio@gmail.com' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved')
     on conflict (user_id,request_id,sender) do nothing;
