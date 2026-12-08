@@ -23,14 +23,14 @@ create or replace function private.eli_diagnostic_snapshot() returns jsonb langu
  select jsonb_build_object('probe_verified',ready,'measurement','database_read')
  from private.eli_qa_diagnostic_probe where ready
 $$;
-create or replace function private.eli_investigate_plan(p_plan text) returns jsonb language plpgsql as $
+create or replace function private.eli_investigate_plan(p_plan text) returns jsonb language plpgsql as $$
 declare tries integer;
 begin
  select diagnostic_retries into strict tries from private.eli_admin_memory
  where request_id=substring(p_plan from 4)::uuid and owner_id=private.eli_owner_id();
  if tries=0 then raise serialization_failure using message='Incidencia reversible del diagnóstico local'; end if;
  return private.eli_diagnostic_snapshot();
-end $;
+end $$;
 create or replace function private.eli_dispatch_daily_report() returns void language sql as 'select pg_sleep(0)';
 insert into private.eli_admin_memory(owner_id,request_id,note,incident_service,diagnostic_state,diagnostic_evidence,completed_at) values
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','Se verificó que repetir una lectura de diagnóstico tras un conflicto de serialización recuperó el resultado.',

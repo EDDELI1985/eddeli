@@ -85,7 +85,12 @@ jobs:
             sleep 2
           done
           cat "$edge_log"
-          test "$(grep -c '"groq_real":200' "$edge_log")" -eq 5
+          if [ "$(grep -c '"groq_real":200' "$edge_log")" -ne 5 ]; then
+            psql_local -c "select status,left(return_message,320) from cron.job_run_details order by runid desc limit 4"
+            psql_local -c "select status_code,error_msg,left(content,200) from net._http_response order by id desc limit 8"
+            psql_local -c "select request_id,diagnostic_state,diagnostic_retries,diagnostic_evidence->>'sqlstate' as sqlstate from private.eli_admin_memory"
+            exit 1
+          fi
           psql_local < supabase/tests/eli-v25-scheduled-recovery-verify.sql
           psql_local -c "select cron.unschedule('eli-diagnostic-tasks')"
       - name: Retirar Supabase local
