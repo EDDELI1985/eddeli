@@ -77,10 +77,45 @@ const representativeAgendaUrl="https://eddeli1985.github.io/eddeli/whatseli/agen
 function representativeText(text){
  return text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 }
+function representativeScheduleQuestion(clean){
+ return /\b(automatiz\w*|notific\w*|programac\w*|recordatori\w*|frecuencia|cada cuanto|horario de (?:los )?avisos|consultas (?:programadas|anteriores)|cuando.{0,30}(?:escrib\w*|comuniqu\w*|comunic\w*|avis\w*|pregunt\w*)|a que hora.{0,30}(?:escrib\w*|comuniqu\w*|comunic\w*|avis\w*|pregunt\w*))\b/.test(clean);
+}
+async function representativeStatus(rpc){
+ try{
+  const result=await rpc("whatseli_representative_status",{});
+  if(!result.ok)return null;
+  const status=await result.json();
+  return typeof status?.agenda==="boolean"?status:null;
+ }catch{return null;}
+}
+function representativeScheduleText(status,clean){
+ if(!status)return "Ahora mismo no pude verificar la programación en WhatsEli.";
+ const asksPush=/\b(push|notific\w*|telefono|celular)\b/.test(clean);
+ const device=asksPush?(status.push_devices?" Hay un dispositivo con notificaciones registradas. La entrega al teléfono puede variar.":" No aparece un dispositivo reciente con notificaciones activadas."):"";
+ const recent=status.recent.length?" La última consulta, del "+status.recent[0].slot.slice(0,10)+" a las "+status.recent[0].slot.slice(11,16)+", figura como "+status.recent[0].state+".":" Aún no hay consultas registradas.";
+ if(!status.enabled)return "Las consultas automáticas están pausadas."+recent+device;
+ const period=status.days.length===7?"todos los días":"los días configurados ("+status.days.map(n=>["","lunes","martes","miércoles","jueves","viernes","sábado","domingo"][n]).join(", ")+")";
+ const time=hour=>String(hour).padStart(2,"0")+":00";
+ const next=status.next_slot?" La próxima está prevista para el "+status.next_slot.slice(0,10)+" a las "+status.next_slot.slice(11,16)+".":"";
+ return "Te escribo cada "+status.cadence+" horas, "+period+", de "+time(status.first)+" a "+time(status.last)+", hora de Cuba."+next+
+ (/anteriores|estado|respond|pendiente|ultima/.test(clean)?recent:"")+
+ " Te pregunto por citas nuevas, cambios, cancelaciones e incidencias."+device;
+}
+function shortRepresentativeText(text){
+ const plain=text.replace(/[*_#\x60]/g,"").split("\n").filter(line=>!line.includes("|")).join("\n").replace(/^\s*(?:hola[, ]*)?elianne[,!: ]+/i,"").trim();
+ return plain.length<=600?plain:plain.slice(0,597).replace(/\s+\S*$/,"")+"…";
+}
+
 async function representativeReply(message,lastMessage,rpc,readHistory,secret,requestId){
  const clean=representativeText(message);
- if(/\b(?:quien soy|que funciones|mis permisos|me reconoces|puedo realizar)\b/.test(clean))
-  return "He verificado tu cuenta de Elianne Almenares, representante de ELI Beauty Studio en Cuba. Puedes consultar la agenda, registrar reservas autorizadas y guardar servicios realizados y cobros en "+representativeAgendaUrl+" . Para cambios e incidencias, puedo ayudarte a preparar la información.";
+ if(representativeScheduleQuestion(clean))return representativeScheduleText(await representativeStatus(rpc),clean);
+ if(/\b(?:precio\w*|tarif\w*|catalogo)\b/.test(clean)&&/\b(?:modific\w*|cambi\w*|edit\w*|actualiz\w*|subir|bajar|ajust\w*)\b/.test(clean))
+  return "Tu acceso de representante permite trabajar con los precios vigentes del catálogo al gestionar citas y cobros. Los cambios de precios requieren autorización de Dairovis.";
+ if(/\b(?:quien soy|que funciones|cuales son mis funciones|mis permisos|me reconoces|puedo realizar)\b/.test(clean)){
+  const status=await representativeStatus(rpc);
+  if(!status?.agenda)return "Reconozco tu cuenta de Elianne Almenares. Ahora mismo no pude confirmar el acceso a la agenda.";
+  return "Eres Elianne Almenares, representante de ELI Beauty Studio. Puedes consultar la agenda, reservar turnos autorizados y registrar servicios realizados y cobros desde "+representativeAgendaUrl+" . Puedo preparar cambios y enviar avisos a Dairovis con tu confirmación.";
+ }
  if(/^[¿¡]?(?:hola|buen(?:os|as) (?:dias|tardes|noches)|buenas)(?:[, ]+(?:eli|soy elianne))*[!?. ]*$/.test(clean))
   return "Reconozco tu cuenta de representante de ELI Beauty Studio en Cuba. ¿Revisamos las citas de hoy o tienes alguna novedad del salón?";
  const forwarded=message.match(/^Confirmo enviar a Dairovis:\s*(.{5,800})$/is);
@@ -92,13 +127,17 @@ async function representativeReply(message,lastMessage,rpc,readHistory,secret,re
   return "No pude verificar el envío a Dairovis. Puedes reintentar o escribirle directamente en WhatsEli.";
  }
  if(/\bdairovis\b/.test(clean)&&/\b(comunica\w*|dile|avis\w*|envia\w*|informa\w*)\b/.test(clean))
-  return "Escribe «Confirmo enviar a Dairovis:» seguido del texto exacto que quieres transmitir. El aviso irá a su chat privado de WhatsEli.";
+  {
+  const draft=message.match(/(?:dairovis)\s*(?:que\s+|:\s*)(.+)$/is)?.[1]?.trim().replace(/[.?!]+$/,"");
+  return draft?"Puedo enviarle «"+draft+"». Para confirmarlo, escribe «Confirmo enviar a Dairovis: "+draft+"».":"¿Qué quieres decirle? Escribe «Confirmo enviar a Dairovis:» seguido del aviso.";
+ }
+ if(/\b(?:incidencia|problema|imprevisto)\b/.test(clean)&&!/\b(?:sin|no hay)\b/.test(clean))return "Cuéntame qué ocurrió y si hay un turno afectado. Con esa información puedo preparar el aviso para Dairovis.";
  if(/\b(?:cambi\w*|mov\w*|reprogram\w*|cancel\w*)\b/.test(clean)&&/\b(?:citas?|turnos?|horarios?|reservas?)\b/.test(clean))
-  return "Indícame la fecha y hora del turno actual y el nuevo horario solicitado. Puedo consultar la agenda y ayudarte a preparar el cambio para coordinarlo con Dairovis.";
+  return /cancel/.test(clean)?"Indícame la fecha y hora del turno que se quiere cancelar y si la clienta lo confirmó. Puedo preparar el aviso para Dairovis.":"Indícame la fecha y hora del turno actual y el nuevo horario solicitado. Puedo ayudarte a preparar el cambio para coordinarlo con Dairovis.";
  if(/\b(?:nueva cita|nueva reserva|nuevo turno|registrar (?:una )?cita)\b/.test(clean))
   return "¿Qué día, hora y servicio solicita la clienta? Cuando esté autorizado, puedes registrar la reserva desde "+representativeAgendaUrl+" . La agenda comprueba la disponibilidad al guardar.";
- if(/\b(?:no hay (?:citas|novedades|cambios|pendientes)|sin novedades|todo sigue igual)\b/.test(clean))
-  return "Entendido, las próximas citas siguen sin novedades según tu aviso. ¿Quieres revisar la agenda para confirmar lo previsto?";
+ if(/\b(?:no (?:hay|tenemos|quedan|tengo) (?:mas )?(?:citas|novedades|cambios|pendientes|turnos)|sin novedades|todo sigue igual)\b/.test(clean))
+  return /sin novedades|todo sigue igual/.test(clean)?"Entendido, gracias por confirmar que todo sigue igual.":/hoy.*mas (?:citas|turnos)/.test(clean)?"Entendido. Me indicas que hoy no quedan más citas.":"Entendido, gracias por el aviso sobre la agenda.";
  const day=salonAgendaDay(message,lastMessage)||(/\b(?:disponibilidad|huecos|turnos libres)\b/.test(clean)?salonAgendaDay("agenda "+clean,lastMessage):null);
  if(day){
   try{
@@ -125,7 +164,10 @@ async function representativeReply(message,lastMessage,rpc,readHistory,secret,re
    const response=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,reasoning_effort:"low",max_completion_tokens:550})},signal,{remaining:0});
    if(response.ok){
     const content=(await response.json()).choices?.[0]?.message?.content?.trim();
-    if(content)return content.slice(0,1800);
+    if(content){
+     const safe=shortRepresentativeText(content);
+     if(safe&&!/\b(?:ya |he )?(?:registr[eé]|confirm[eé]|modifiqu[eé]|envi[eé]|cancel[eé]|agend[eé])\b/i.test(safe))return safe;
+    }
    }
   }catch{}
  }
@@ -701,7 +743,7 @@ Deno.serve(async req=>{
  const toolsReply=aiReply?null:await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
- let reply=(identity==="owner"?"Dairovis, ":identity==="representative"?"Elianne, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
+ let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    if(!relevant.length)relevant=await relevantMemory(rpc,msg);
