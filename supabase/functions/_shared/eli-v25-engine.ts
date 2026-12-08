@@ -532,7 +532,7 @@ async function representativeMemoryReply(message,requestId,rpc){
  }catch{return "No pude verificar tu memoria privada ahora mismo.";}
 }
 
-const elianneUserId=Deno.env.get("WHATSELI_REPRESENTATIVE_USER_ID");
+const elianneUserId=Deno.env.get("WHATSELI_REPRESENTATIVE_USER_ID")?.trim()||"3dd8921c-e688-4def-bfba-c2969f0fd1b7";
 const representativeAgendaUrl="https://eddeli1985.github.io/eddeli/whatseli/agenda.html";
 function representativeText(text){
  return text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -635,7 +635,7 @@ async function representativeReply(message,lastMessage,rpc,readHistory,secret,re
 }
 
 function verifiedEliIdentity(user, role) {
-  const ownerEmail=Deno.env.get("WHATSELI_OWNER_EMAIL")?.trim().toLowerCase();
+  const ownerEmail=Deno.env.get("WHATSELI_OWNER_EMAIL")?.trim().toLowerCase()||"beautyelistudio@gmail.com";
   if (role === "admin" && typeof user.email_confirmed_at === "string" &&
       ownerEmail && user.email?.toLowerCase() === ownerEmail) return "owner";
   if (role === "admin") return "admin";
