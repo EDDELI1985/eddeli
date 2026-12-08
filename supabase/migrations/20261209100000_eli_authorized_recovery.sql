@@ -19,10 +19,10 @@ returns jsonb language sql set search_path='' as $$
   and incident.archived_at is null and incident.completed_at is null and incident.diagnostic_retries=0
   and incident.diagnostic_evidence->>'sqlstate' in ('40001','40P01','55P03','57014')
   and solutions.items is not null
-  and exists(select from private.eli_control_audit authorization where authorization.actor=incident.owner_id
-   and authorization.request_id=incident.request_id and authorization.action like 'ELI37 autorización retry_diagnostic:%'
-   and authorization.happened_at>clock_timestamp()-interval '30 minutes'
-   and authorization.happened_at<=clock_timestamp())
+  and exists(select from private.eli_control_audit permit where permit.actor=incident.owner_id
+   and permit.request_id=incident.request_id and permit.action like 'ELI37 autorización retry_diagnostic:%'
+   and permit.happened_at>clock_timestamp()-interval '30 minutes'
+   and permit.happened_at<=clock_timestamp())
  order by incident.diagnostic_checked_at nulls last,incident.request_id
  limit 1
 $$;
