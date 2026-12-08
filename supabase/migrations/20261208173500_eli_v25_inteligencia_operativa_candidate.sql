@@ -22,6 +22,8 @@ begin
  when 'agenda' then
   report:=jsonb_build_object(
    'Solicitudes Club sin importar',(select count(*) from private.whatseli_club_requests where imported_at is null),
+   'Solicitudes Club vencidas sin importar',(select count(*) from private.whatseli_club_requests where imported_at is null
+     and requested_date < (now() at time zone 'America/Havana')::date),
    'Citas registradas hoy en Cuba',(select count(*) from public.estudio_reservas where fecha=(now() at time zone 'America/Havana')::date),
    'Consultas a Elianne vencidas en 24 h',(select count(*) from private.whatseli_agenda_checkin_log l join auth.users u on u.id=l.user_id where lower(u.email)='eliannealmenares9@gmail.com' and slot>=now()-interval '24 hours' and expired_at is not null and reply_message_id is null),
    'Consultas a Elianne contestadas en 24 h',(select count(*) from private.whatseli_agenda_checkin_log l join auth.users u on u.id=l.user_id where lower(u.email)='eliannealmenares9@gmail.com' and slot>=now()-interval '24 hours' and reply_message_id is not null));
@@ -30,9 +32,18 @@ begin
   report:=jsonb_build_object(
    'Altas sin confirmar en 24 h',(select count(*) from auth.users where created_at>=now()-interval '24 hours' and email_confirmed_at is null),
    'Perfiles EDDELI pendientes de aprobación',(select count(*) from public.profiles where approval_status='pending'),
+   'Cuentas confirmadas sin perfil de EDDELI ni WhatsEli tras 24 h',(select count(*) from auth.users u
+     where u.email_confirmed_at < now()-interval '24 hours'
+       and not exists(select 1 from public.profiles p where p.id=u.id)
+       and not exists(select 1 from public.whatseli_contacts c where c.user_id=u.id)),
    'Contactos WhatsEli sin ficha de detalles',(select count(*) from public.whatseli_contacts c where not exists(select 1 from public.whatseli_profile_details d where d.user_id=c.user_id)),
    'Eventos de auditoría de autenticación en 24 h',(select count(*) from auth.audit_log_entries where created_at>=now()-interval '24 hours'));
   limits:='Estos estados permiten distinguir confirmación, aprobación y presencia de ficha. Los intentos fallidos y sus causas requieren registros de Auth que esta consulta no expone.';
+ when 'academy' then
+  report:=jsonb_build_object('Cursos publicados sin módulos publicados',(select count(*) from public.courses c
+    where c.published and not exists(select 1 from public.academy_modules m where m.course_id=c.id and m.published)),
+    'Matrículas pendientes de aprobación',(select count(*) from public.enrollments where status='pending'));
+  limits:='La publicación y la aprobación son estados registrados. La experiencia de una alumna concreta exige comprobar su cuenta autorizada.';
  else raise invalid_parameter_value;
  end case;
  return jsonb_build_object('consultado',now(),'tipo',p_plan,'pasos',jsonb_build_array('Consultar registros autorizados','Agrupar estados','Registrar evidencia y límites'), 'resultados',report,'impedimentos',limits);
@@ -194,7 +205,11 @@ begin
    if not exists(select 1 from auth.users u join public.profiles p on p.id=u.id where u.id=task.owner_id and lower(u.email)='beautyelistudio@gmail.com' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved') then
     raise insufficient_privilege;
    end if;
-   evidence:=case when task.diagnostic_plan is null then private.eli_diagnostic_snapshot() else private.eli_investigate_plan(task.diagnostic_plan) end;
+   evidence:=case
+    when task.incident_service='Control privado: academy-empty' then private.eli_investigate_plan('academy')
+    when task.diagnostic_plan is null then private.eli_diagnostic_snapshot()
+    else private.eli_investigate_plan(task.diagnostic_plan)
+   end;
    update private.eli_admin_memory set diagnostic_state='verified',diagnostic_evidence=evidence,diagnostic_checked_at=now(),completed_at=now()
    where owner_id=task.owner_id and request_id=task.request_id;
   exception when others then
