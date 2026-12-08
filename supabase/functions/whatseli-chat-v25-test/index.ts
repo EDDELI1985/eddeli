@@ -1,4 +1,4 @@
-import { operationTaskReply, proposeEvidenceFollowup, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin } from "../_shared/eli-v25-engine.ts";
+import { memoryManage, relevantMemory, ownerReasoning, proposeEvidenceFollowup, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin } from "../_shared/eli-v25-engine.ts";
 
 Deno.serve(async req=>{
  const origin=req.headers.get("origin");
@@ -24,44 +24,41 @@ Deno.serve(async req=>{
      Authorization:authorization,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(timeout)});
    const admit=await request("eli_v25_test_admit",{});
    if(!admit.ok||await admit.json()!=="owner")return send({error:"Sesión administrativa requerida o límite alcanzado"},403);
-   const isolated={
-    eli_operation_task:"eli_v25_iso_operation_task",
-    eli_find_operation_tasks:"eli_v25_iso_find_operation_tasks",
-    eli_v25_adapt_operation_task:"eli_v25_iso_v25_adapt_operation_task"
-   };
-   const rpc=(name,args,timeout)=>isolated[name]?request(isolated[name],args,timeout):
-    Promise.resolve(new Response(JSON.stringify([]),{status:200}));
-   const objective="Verifica primero la agenda de hoy y compara las reservas con las realizadas. Decide la comprobación adicional a partir de esa evidencia, solo si hay una diferencia sin explicar.";
-   const prepare=input.action==="adaptacion-preparar";
-   const lookup=async()=>{
-    const result=await rpc("eli_find_operation_tasks",{p_query:"Verifica primero la agenda de hoy"});
-    if(!result.ok)throw Error("Tarea aislada no disponible");
-    return await result.json();
-   };
-   const state=async task=>{
-    const result=await rpc("eli_operation_task",{p_action:"status",p_task:task});
-    if(!result.ok)throw Error("Estado aislado no disponible");
-    return await result.json();
-   };
-   const existing=await lookup();
-   if(prepare&&existing.length>0){
-    const job=await state(existing[0].id);
-    return send({prepared:!!job.evidence.length,environment:"fixture aislada",plan:job.plan,state:job.state});
+   const paths={eli_memory_manage:"eli_v25_iso_memory_manage",eli_memory_save:"eli_v25_iso_memory_save",
+    whatseli_representative_memory:"eli_v25_iso_representative_memory"};
+   const rpc=(name,args,timeout)=>paths[name]?request(paths[name],args,timeout):
+    Promise.resolve(new Response('{"error":"Herramienta fuera del escenario aislado"}',{status:403}));
+   const original="Luminaria: en este ejercicio ficticio, el color del marcador es turquesa.";
+   const corrected="Luminaria: en este ejercicio ficticio, el color vigente del marcador es ámbar.";
+   const question="Luminaria: ¿qué color corresponde al marcador del ejercicio ficticio? Responde solo con el nombre del color según la memoria vigente.";
+   const version=note=>note===original?"original":note===corrected?"corregida":null;
+   const before=await relevantMemory(rpc,question);
+   if(input.action==="adaptacion-preparar"){
+    const current=version(before[0]?.note);
+    let operation="recuperada";
+    if(!current){
+     const result=await rpc("eli_memory_save",{p_request:crypto.randomUUID(),p_note:original});
+     if(!result.ok||await result.json()!==true)return send({error:"No se guardó la memoria de prueba"},409);
+     operation="guardada";
+    }else if(current==="original"){
+     if(!await memoryManage(rpc,"edit",before[0].id,corrected))return send({error:"No se corrigió la memoria de prueba"},409);
+     operation="corregida";
+    }
+    const after=await relevantMemory(rpc,question);
+    return send({prepared:!!version(after[0]?.note),operation,currentMemory:version(after[0]?.note),matches:after.length,
+      previousVersionRemoved:operation==="corregida"?after.every(row=>row.note!==original):null});
    }
-   if(!prepare&&existing.length!==1)return send({error:"Falta la tarea aislada"},409);
-   const before=prepare?null:await state(existing[0].id);
-   let diagnostic=null;
-   const observe=event=>{diagnostic=event;console.info(JSON.stringify({event:"v25_operation_adaptation",...event}));};
-   const id=crypto.randomUUID();
-   const message=prepare?"Inicia una tarea para "+objective:"Continúa tarea "+before.id;
-   const reply=await operationTaskReply(message,"owner",id,rpc,key,observe);
-   const job=await state(prepare?id:before.id);
-   if(!job)return send({error:reply||"El ejecutor no creó una tarea"},409);
-   const verified=job.evidence.filter(row=>row.estado==="verificada").map(row=>row.herramienta);
-   const added=job.evidence.find(row=>row.adaptacion)?.adaptacion.etapa??null;
-   return send({prepared:prepare&&verified.length>0,environment:"fixture aislada",plan:job.plan,state:job.state,
-    verified,added,addedExecuted:!!added&&verified.includes(added),diagnostic,
-    priorEvidencePreserved:before?JSON.stringify(job.evidence.slice(0,before.evidence.length))===JSON.stringify(before.evidence):null});
+   const current=version(before[0]?.note);
+   if(!current)return send({error:"No se encontró la memoria aislada"},409);
+   const memory=await reasoningMemory("owner",rpc,question);
+   if(!memory.length)return send({error:"El motor no cargó la memoria"},409);
+   const reasoning=await ownerReasoning(question,[],rpc,key,[],memory.map(item=>({note:item.texto})),true);
+   if(!reasoning.reply||!Number.isSafeInteger(reasoning.tokens))return send({error:"Groq no devolvió texto o consumo verificable"},502);
+   const answer=reasoning.reply.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+   const expected=current==="original"?"turquesa":"ambar", obsolete=current==="original"?"ambar":"turquesa";
+   return send({applied:new RegExp("\\b"+expected+"\\b").test(answer)&&!new RegExp("\\b"+obsolete+"\\b").test(answer),
+    groqHttp:reasoning.http,groqTokens:reasoning.tokens,currentMemory:current,loadedBeforeReasoning:memory.length,conversationHistory:0,
+    usedObsoleteColor:new RegExp("\\b"+obsolete+"\\b").test(answer)});
   }
   const message=typeof input.message==="string"?input.message.trim():"";
   const previous=typeof input.previous==="string"?input.previous.slice(0,500):"";
