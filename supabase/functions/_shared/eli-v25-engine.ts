@@ -1080,7 +1080,8 @@ function reportEvidence(msg,history,findings,memory=[]){
  if(current.length)parts.push("Memoria administrativa guardada.\n"+current.map(row=>"• "+row.note).join("\n"));
  if(userContext.length)parts.push("Contexto aportado en la conversación.\n"+userContext.map(body=>"• "+body).join("\n"));
  parts.push(findings.length?"Cualquier otro dato solicitado queda pendiente de verificar.":"Estado operativo sin verificar. Las herramientas disponibles no aportaron evidencia pertinente para confirmarlo.");
- return parts.join("\n\n");
+ const report=parts.join("\n\n");
+ return report.length<=2750?report:report.slice(0,2749)+"…";
 }
 
 async function readModelEvidence(read){
