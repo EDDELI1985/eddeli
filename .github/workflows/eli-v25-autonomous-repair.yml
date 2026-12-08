@@ -1,0 +1,45 @@
+name: Validar recuperación aislada de ELI (37)
+on:
+  push:
+    branches: [eli-v25-inteligencia-candidata]
+    paths:
+      - .github/workflows/eli-v25-autonomous-repair.yml
+      - supabase/tests/eli-v25-autonomous-repair.sql
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - name: Iniciar Supabase local
+        run: |
+          mkdir -p "$RUNNER_TEMP/eli-v25-37"
+          cd "$RUNNER_TEMP/eli-v25-37"
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE/supabase/tests/eli-v25-release-fixture.sql" supabase/migrations/20261208010000_fixture.sql
+          for migration in 20261208020000_whatseli_representative_memory 20261208030000_eli_persistent_operation_tasks 20261208043000_eli_monitor_evidence_and_client_reads 20261208235959_eli_v25_adapt_operation_task 20261209000000_eli_v25_personal_memory; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$migration.sql" supabase/migrations/
+          done
+          umask 077
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/eli-v25-37-start.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/eli-v25-37-start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
+          supabase status -o env > "$RUNNER_TEMP/eli-v25-37.env"
+      - name: Verificar recuperación, reversión y aviso privado
+        run: docker exec -i supabase_db_eli-v25-37 psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/eli-v25-autonomous-repair.sql
+      - name: Retirar Supabase local
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/eli-v25-37/supabase/config.toml" ]; then
+            (cd "$RUNNER_TEMP/eli-v25-37" && supabase stop --no-backup)
+          fi
+          rm -f "$RUNNER_TEMP/eli-v25-37.env" "$RUNNER_TEMP/eli-v25-37-start.log"
