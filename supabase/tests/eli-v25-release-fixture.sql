@@ -29,20 +29,20 @@ grant usage on schema private to authenticated;
 grant execute on function private.whatseli_staff_agenda(date) to authenticated;
 create table public.estudio_servicios(id int, servicio text, precio numeric, orden int);
 insert into public.estudio_servicios values (1,'Servicio ficticio',0,1);
-create table public.enrollments(student_id uuid,status text);
+create table public.enrollments(student_id uuid,status text, primary key(student_id,status));
 create function private.seed_release_fixture() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if new.raw_app_meta_data->>'v25_fixture_role'='owner' then
  insert into private.eli_admin_memory(owner_id,request_id,note,diagnostic_state,diagnostic_evidence)
- values(new.id,'90000000-0000-4000-8000-000000000001','Caso ficticio','blocked','{"sqlstate":"40001"}');
+ values(new.id,'90000000-0000-4000-8000-000000000001','Caso ficticio','blocked','{"sqlstate":"40001"}') on conflict do nothing;
  elsif new.raw_app_meta_data->>'v25_fixture_role'='client' then
- insert into public.enrollments values(new.id,'approved');
+ insert into public.enrollments values(new.id,'approved') on conflict do nothing;
  elsif new.raw_app_meta_data->>'v25_fixture_role'='representative' then
- insert into public.enrollments values(new.id,'approved'),(new.id,'pending');
+ insert into public.enrollments values(new.id,'approved'),(new.id,'pending') on conflict do nothing;
  end if;
  return new;
 end $$;
-create trigger eli_release_fixture after insert on auth.users for each row execute function private.seed_release_fixture();
+create trigger eli_release_fixture after insert or update of raw_app_meta_data on auth.users for each row execute function private.seed_release_fixture();
 select cron.schedule('whatseli-push-dispatch','0 0 1 1 *','select 1');
 select cron.alter_job(jobid,active=>false) from cron.job where jobname='whatseli-push-dispatch';
 select cron.schedule('eli-control-monitor','0 0 1 1 *','select 1');
