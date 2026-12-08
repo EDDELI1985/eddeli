@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pruebas privadas de ELI V25</title>
+<style>body{font:1rem system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#17233b}button,textarea{font:inherit;margin:.5rem 0}textarea{width:100%;min-height:5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>Pruebas privadas de ELI V25</h1>
+<p id="status" role="status">Comprobando la sesión de WhatsEli…</p>
+<button id="diagnostic" disabled>Medir cuota de Groq una vez</button>
+<pre id="result" aria-live="polite"></pre>
+<a href="./">Volver a WhatsEli</a>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const status=document.querySelector('#status'), button=document.querySelector('#diagnostic'), result=document.querySelector('#result');
+const client=supabase.createClient('https://ywkqfmxtceyktovyzhbt.supabase.co','sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+async function invoke(action){
+ const {data,error}=await client.functions.invoke('whatseli-chat-v25-test',{body:{action}});
+ if(!error)return data;
+ if(error.context instanceof Response)return error.context.json();
+ throw error;
+}
+async function initialize(){
+ const {data:{user}}=await client.auth.getUser();
+ if(!user){status.textContent='Abre tu sesión habitual en WhatsEli y vuelve a cargar esta página.';return}
+ const access=await invoke('diagnostico-v25-acceso');
+ status.textContent=access?.authorized?'Sesión administrativa verificada.':'Diagnóstico no disponible para esta sesión.';
+ button.disabled=access?.authorized!==true;
+}
+button.addEventListener('click',async()=>{
+ button.disabled=true;
+ try {result.textContent=JSON.stringify(await invoke('diagnostico-v25-cuota'),null,2)}
+ catch {result.textContent='No se obtuvo una respuesta del servidor.'}
+});
+initialize().catch(()=>{status.textContent='No se pudo verificar el acceso privado.'});
+</script></html>
