@@ -1,10 +1,9 @@
-import { callGroq, scrubGroq } from "./eli-v25-engine.ts";
-
 type Evidence = { id: string; scope: string; code: string; solutions: { id: string; description: string; code: string }[] };
 type Decision = { id: string; tokens: number | null };
 type Outcome = { estado: string };
 
 export async function chooseRecovery(incident: Evidence, secret: string): Promise<Decision | null> {
+ const { callGroq, scrubGroq }=await import("./eli-v25-engine.ts");
  const signal=AbortSignal.timeout(6000);
  const response=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},
   body:JSON.stringify({model:"openai/gpt-oss-20b",reasoning_effort:"low",max_completion_tokens:280,response_format:{type:"json_object"},
