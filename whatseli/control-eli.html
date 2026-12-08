@@ -24,6 +24,16 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <p id="status" role="status">Comprobando la sesión de EDDELI…</p>
 <p id="login" hidden><a href="./">Entrar en WhatsEli</a> y volver a este panel.</p>
 <div id="dashboard" hidden>
+<details class="panel" id="probar-eli-v25">
+<summary>Probar ELI V25</summary>
+<p>Conversación de prueba de solo lectura. Hasta tres consultas al día.</p>
+<form id="v25-form">
+<label for="v25-question">Tu pregunta</label>
+<textarea id="v25-question" minlength="3" maxlength="700" rows="3" required></textarea>
+<button type="submit" id="v25-send">Enviar a ELI V25</button>
+</form>
+<p id="v25-result" role="status" style="white-space:pre-wrap"></p>
+</details>
 <div class="actions"><button id="refresh" type="button">Actualizar panel</button><span id="measured" class="muted"></span></div>
 <section class="panel" id="eli-diagnosis">
 <h2>Conversar con ELI sobre EDDELI</h2>
@@ -144,6 +154,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       render(data);
       get("dashboard").hidden = false;
+      if(location.hash==="#probar-eli-v25")get("probar-eli-v25").open=true;
       get("status").textContent = "Sesión administrativa de " + data.administrator;
       get("restore").disabled = false;
     } catch (error) {
@@ -153,6 +164,28 @@ document.addEventListener("DOMContentLoaded", () => {
       get("refresh").disabled = false;
     }
   }
+  let previousTestQuestion = "";
+  get("v25-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button=get("v25-send"), output=get("v25-result");
+    if(button.disabled)return;
+    const message=get("v25-question").value.trim();
+    button.disabled=true;
+    output.textContent="Consultando V25…";
+    try{
+      const {data:{session}}=await db.auth.getSession();
+      if(!session)throw Error("La sesión de WhatsEli ha caducado.");
+      const response=await fetch("https://ywkqfmxtceyktovyzhbt.supabase.co/functions/v1/whatseli-chat-v25-test",{
+        method:"POST",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({message,previous:previousTestQuestion}),signal:AbortSignal.timeout(24000)
+      });
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||"La prueba no pudo completarse.");
+      output.textContent=result.reply+(result.groq_http?"\n\nGroq respondió con HTTP "+result.groq_http+".":"");
+      previousTestQuestion=message;
+    }catch(error){output.textContent=error.message||"La prueba no pudo completarse.";}
+    finally{button.disabled=false;}
+  });
   get("refresh").addEventListener("click",load);
   get("restore").addEventListener("click", async () => {
     if (!confirm("¿Restablecer la tarea de supervisión a cada 15 minutos?")) return;
