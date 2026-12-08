@@ -1,0 +1,63 @@
+name: Validar reparaciones aisladas de ELI V25
+on:
+  push:
+    branches: [eli-v25-candidata]
+    paths:
+      - .github/workflows/eli-v25-release.yml
+      - supabase/tests/eli-v25-release-fixture.sql
+      - supabase/tests/eli-v25-release.ts
+permissions:
+  contents: read
+jobs:
+  repairs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - name: Iniciar Supabase local
+        run: |
+          mkdir -p "$RUNNER_TEMP/eli-v25-release"
+          cd "$RUNNER_TEMP/eli-v25-release"
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE/supabase/tests/eli-v25-release-fixture.sql" supabase/migrations/20261208010000_fixture.sql
+          for migration in 20261208020000_whatseli_representative_memory 20261208030000_eli_persistent_operation_tasks 20261208043000_eli_monitor_evidence_and_client_reads 20261208235959_eli_v25_adapt_operation_task 20261209000000_eli_v25_personal_memory; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$migration.sql" supabase/migrations/
+          done
+          umask 077
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/eli-release-start.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/eli-release-start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
+          supabase status -o env > "$RUNNER_TEMP/eli-release.env"
+      - name: Probar reparaciones y consultas con sesiones ficticias
+        run: deno run --no-check --env-file="$RUNNER_TEMP/eli-release.env" --allow-env=API_URL,ANON_KEY,SERVICE_ROLE_KEY --allow-net=127.0.0.1:54321 supabase/tests/eli-v25-release.ts
+      - name: Verificar estado efectivo y auditoría
+        run: |
+          docker exec -i supabase_db_eli-v25-release psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if (select count(*) from private.eli_control_audit where action like 'Despacho push:%')<>1
+             or (select count(*) from private.eli_control_audit where action like 'Diagnóstico reencolado%')<>1
+             or (select count(*) from private.eli_control_audit where action='Supervisión restablecida')<>1
+             or (select count(*) from private.eli_control_audit where action like 'V25: configuración del monitor verificada%')<>1
+             or (select count(distinct actor) from private.eli_control_audit)<>1
+             or not exists(select 1 from private.eli_admin_memory where diagnostic_state='queued' and diagnostic_retries=1)
+             or not exists(select 1 from cron.job where jobname='whatseli-push-dispatch' and active)
+             or not exists(select 1 from cron.job where jobname='eli-control-monitor' and active and schedule='*/15 * * * *')
+            then raise exception 'La evidencia o la auditoría no coincide'; end if;
+          end $$;
+          select 'PASS auditoría, cola y configuración posterior';
+          SQL
+      - name: Eliminar entorno y credenciales locales
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/eli-v25-release/supabase/config.toml" ]; then
+            (cd "$RUNNER_TEMP/eli-v25-release" && supabase stop --no-backup)
+          fi
+          rm -f "$RUNNER_TEMP/eli-release.env" "$RUNNER_TEMP/eli-release-start.log"
