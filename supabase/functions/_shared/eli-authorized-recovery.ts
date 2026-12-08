@@ -1,5 +1,5 @@
-type Evidence = { id: string; scope: string; code: string; solutions: { id: string; description: string; code: string }[] };
-type Decision = { id: string; tokens: number | null };
+export type Evidence = { id: string; scope: string; code: string; solutions: { id: string; description: string; code: string }[] };
+export type Decision = { id: string; tokens: number | null };
 type Outcome = { estado: string };
 
 export async function chooseRecovery(incident: Evidence, secret: string): Promise<Decision | null> {

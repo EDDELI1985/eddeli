@@ -1,5 +1,8 @@
 import { ecosystemReportReply, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
+import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
+import { handleScheduledRecovery } from "../_shared/eli-scheduled-recovery.ts";
+
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  if(req.method!=="POST")return respond({error:"Método no permitido"},405);
@@ -7,6 +10,16 @@ Deno.serve(async req=>{
  const legacy=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");let key=legacy;
  if(!key){try{key=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default;}catch{}}
  if(!base||!key)return respond({error:"Configuración pendiente"},503);
+ if(req.headers.has("X-ELI-Recovery-Proof")){
+  const headers={apikey:key,"Content-Type":"application/json"};if(legacy)headers.Authorization="Bearer "+key;
+  const secret=Deno.env.get("WHATSELI_GROQ_API_KEY");
+  return handleScheduledRecovery(req,async args=>{
+   const result=await fetch(base+"/rest/v1/rpc/eli_recovery_exchange",{method:"POST",headers,
+    body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+   if(!result.ok)throw Error("Intercambio de recuperación rechazado");
+   return result.json();
+  },incident=>secret?chooseRecovery(incident,secret):Promise.resolve(null));
+ }
  const token=req.headers.get("authorization")||"";
  if(!token.startsWith("Bearer "))return respond({error:"Inicia sesión"},401);
  try{

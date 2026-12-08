@@ -1,4 +1,4 @@
-name: Validar selección autónoma autorizada de ELI (37)
+name: Validar el diagnóstico programado de ELI (37)
 on:
   push:
     branches: [eli-v25-inteligencia-candidata]
@@ -6,7 +6,9 @@ on:
       - .github/workflows/eli-v25-authorized-recovery.yml
       - supabase/functions/_shared/eli-authorized-recovery.ts
       - supabase/migrations/20261209100000_eli_authorized_recovery.sql
-      - supabase/tests/eli-v25-authorized-recovery.*
+      - supabase/tests/eli-v25-scheduled-recovery-*
+      - supabase/functions/_shared/eli-scheduled-recovery.ts
+      - supabase/migrations/20261208173500_eli_v25_inteligencia_operativa_candidate.sql
 permissions:
   contents: read
   id-token: write
@@ -37,29 +39,59 @@ jobs:
           umask 077
           supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/eli-v25-recovery37-start.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/eli-v25-recovery37-start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
           supabase status -o env > "$RUNNER_TEMP/eli-v25-recovery37.env"
-      - name: Cargar incidencia aislada y autorización de un solo alcance
+      - name: Cargar el trabajador de la candidata y datos aislados
         run: |
-          docker exec -i supabase_db_eli-v25-recovery37 psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/eli-v25-authorized-recovery.sql
-          docker exec -i supabase_db_eli-v25-recovery37 psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261209100000_eli_authorized_recovery.sql
-      - name: Detectar, seleccionar con Groq, autorizar y verificar
-        run: deno run --no-check --allow-env=ACTIONS_ID_TOKEN_REQUEST_URL,ACTIONS_ID_TOKEN_REQUEST_TOKEN --allow-run=docker --allow-net supabase/tests/eli-v25-authorized-recovery.ts evidence
+          db=supabase_db_eli-v25-recovery37
+          docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/eli-v25-scheduled-recovery-fixture.sql
+          python3 - <<'PY' | docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+          import pathlib, re
+          source = pathlib.Path('supabase/migrations/20261208173500_eli_v25_inteligencia_operativa_candidate.sql').read_text()
+          for function in ('eli_initiative_report', 'eli_run_diagnostic_tasks'):
+              definition = re.search(r'create or replace function private\.' + function + r'\([\s\S]*?end(?:\s*;)?\s+\$(?:function)?\$;', source, re.I)
+              if not definition:
+                  raise RuntimeError(function)
+              print(definition[0])
+          PY
+          docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261209100000_eli_authorized_recovery.sql
+          docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema'"
+      - name: Ejecutar pg_cron con el chat de la candidata y Groq real
+        shell: bash
+        run: |
+          set -euo pipefail
+          db=supabase_db_eli-v25-recovery37
+          psql_local() { docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+          source "$RUNNER_TEMP/eli-v25-recovery37.env"
+          export SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export WHATSELI_GROQ_API_KEY=transporte-aislado
+          edge_log="$RUNNER_TEMP/eli-v25-scheduled-edge.log"
+          deno run --no-check --allow-env --allow-net supabase/tests/eli-v25-scheduled-recovery-transport.ts > "$edge_log" 2>&1 &
+          edge_pid=$!
+          trap 'kill "$edge_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 12); do
+            if curl -s -o /dev/null http://127.0.0.1:8000; then break; fi
+            sleep 1
+          done
+          gateway=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$db")
+          psql_local -v worker_url="http://$gateway:8000" -v gateway_key="$ANON_KEY" <<'SQL'
+          select vault.create_secret(gen_random_uuid()::text||gen_random_uuid(),'eli_recovery_worker_signing_key');
+          select vault.create_secret(:'worker_url','eli_recovery_worker_url');
+          select vault.create_secret(:'gateway_key','eli_recovery_worker_gateway_key');
+          select cron.schedule('eli-diagnostic-tasks','2 seconds','select private.eli_run_diagnostic_tasks()');
+          SQL
+          curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-ELI-Recovery-Proof: 0000000000000000000000000000000000000000000000000000000000000000' -H 'Content-Type: application/json' --data '{"incident":"00000000-0000-4000-8000-000000000011","ticket":"00000000-0000-4000-8000-000000000011","expires":1234567890}' http://127.0.0.1:8000 | grep -qx 403
+          for i in $(seq 1 35); do
+            done_count=$(psql_local -qAt -c "select count(*) from public.whatseli_messages")
+            if [ "$done_count" -ge 5 ]; then break; fi
+            sleep 2
+          done
+          cat "$edge_log"
+          test "$(grep -c '"groq_real":200' "$edge_log")" -eq 5
+          psql_local < supabase/tests/eli-v25-scheduled-recovery-verify.sql
+          psql_local -c "select cron.unschedule('eli-diagnostic-tasks')"
       - name: Retirar Supabase local
         if: always()
         run: |
           if [ -f "$RUNNER_TEMP/eli-v25-recovery37/supabase/config.toml" ]; then
             (cd "$RUNNER_TEMP/eli-v25-recovery37" && supabase stop --no-backup)
           fi
-          rm -f "$RUNNER_TEMP/eli-v25-recovery37.env" "$RUNNER_TEMP/eli-v25-recovery37-start.log"
-  notice:
-    needs: evidence
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.4.5
-      - name: Enviar resultado comprobado al chat privado
-        run: deno run --no-check --allow-env=ACTIONS_ID_TOKEN_REQUEST_URL,ACTIONS_ID_TOKEN_REQUEST_TOKEN --allow-net supabase/tests/eli-v25-authorized-recovery.ts notice
+          rm -f "$RUNNER_TEMP/eli-v25-recovery37.env" "$RUNNER_TEMP/eli-v25-recovery37-start.log" "$RUNNER_TEMP/eli-v25-scheduled-edge.log"

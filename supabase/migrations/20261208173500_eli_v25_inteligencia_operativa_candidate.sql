@@ -241,7 +241,7 @@ begin
  where diagnostic_state='queued' and archived_at is null and completed_at is null
  order by created_at limit 4 for update skip locked loop
   begin
-   if not exists(select 1 from auth.users u join public.profiles p on p.id=u.id where u.id=task.owner_id and lower(u.email)='beautyelistudio@gmail.com' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved') then
+   if task.owner_id is distinct from private.eli_owner_id() then
     raise insufficient_privilege;
    end if;
    evidence:=case
@@ -252,15 +252,14 @@ begin
    update private.eli_admin_memory set diagnostic_state='verified',diagnostic_evidence=evidence,diagnostic_checked_at=now(),completed_at=now()
    where owner_id=task.owner_id and request_id=task.request_id;
   exception when others then
-   if task.incident_service is not null and task.diagnostic_retries=0 and sqlstate in ('40001','40P01','55P03','57014') then
-    update private.eli_admin_memory set diagnostic_retries=1,diagnostic_checked_at=now(),
-      diagnostic_evidence=jsonb_build_object('error','Fallo transitorio. Reintento único programado','sqlstate',sqlstate)
-    where owner_id=task.owner_id and request_id=task.request_id;
-    continue;
-   end if;
    update private.eli_admin_memory set diagnostic_state='blocked',diagnostic_evidence=jsonb_build_object('error','No se pudo verificar el diagnóstico','sqlstate',sqlstate),diagnostic_checked_at=now()
    where owner_id=task.owner_id and request_id=task.request_id;
   end;
+  if exists(select from private.eli_admin_memory m where m.owner_id=task.owner_id and m.request_id=task.request_id
+    and m.diagnostic_state='blocked' and m.diagnostic_retries=0 and m.incident_service is not null
+    and m.diagnostic_evidence->>'sqlstate' in ('40001','40P01','55P03','57014')) then
+    continue; -- El selector debe pasar por el control de autorización.
+  end if;
   if task.diagnostic_plan is not null or task.incident_service is not null then
    begin
     insert into public.whatseli_messages(user_id,request_id,sender,body)
@@ -271,13 +270,20 @@ begin
       else 'Investigación finalizada ('||diagnostic_state||'). Consulta «Estado de mi investigación '||request_id||'».'
       end
     from private.eli_admin_memory where owner_id=task.owner_id and request_id=task.request_id and diagnostic_state in ('verified','blocked')
-    and exists(select 1 from auth.users u join public.profiles p on p.id=u.id where u.id=task.owner_id and lower(u.email)='beautyelistudio@gmail.com' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved')
+    and owner_id=private.eli_owner_id()
     on conflict (user_id,request_id,sender) do nothing;
    exception when others then
     raise warning 'No se pudo registrar el aviso de investigación (SQLSTATE %)',sqlstate;
    end;
   end if;
  end loop;
+ begin
+  if to_regprocedure('private.eli_dispatch_recovery_selection()') is not null then
+   perform private.eli_dispatch_recovery_selection();
+  end if;
+ exception when others then
+  raise warning 'No se pudo iniciar la selección autorizada (SQLSTATE %)',sqlstate;
+ end;
  begin
   perform private.eli_dispatch_daily_report();
  exception when others then
