@@ -25,4 +25,46 @@ $('form').addEventListener('submit',async e=>{
   }catch(error){$('status').textContent=error.message||'No se pudo registrar la solicitud.';}
   finally{delete $('form').dataset.busy;}
 });
+const myCardsButton=document.createElement('button');
+myCardsButton.type='button';
+myCardsButton.textContent='Consultar mis tarjetas';
+const myCardsOutput=document.createElement('section');
+myCardsOutput.setAttribute('aria-live','polite');
+$('form').after(myCardsButton,myCardsOutput);
+function giftAccount(){
+  if(!window.supabase)throw Error('No se pudo cargar el acceso de EDDELI.');
+  return window.supabase.createClient('https://ywkqfmxtceyktovyzhbt.supabase.co','sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf');
+}
+function giftText(tag,value){
+  const element=document.createElement(tag);
+  element.textContent=value;
+  return element;
+}
+myCardsButton.onclick=async()=>{
+  myCardsButton.disabled=true;
+  myCardsOutput.replaceChildren();
+  try{
+    const client=giftAccount();
+    const {data:{session}}=await client.auth.getSession();
+    if(!session)throw Error('Entra en WhatsEli con la cuenta con la que solicitaste la tarjeta.');
+    const {data,error}=await client.rpc('eli_gift_my_cards');
+    if(error)throw error;
+    const {data:{session:current}}=await client.auth.getSession();
+    if(current?.user?.id!==session.user.id)throw Error('La sesión cambió. Entra de nuevo.');
+    const state={pending:'Pendiente de pago',issued:'Emitida',blocked:'Bloqueada'};
+    if(!data.length)myCardsOutput.append(giftText('p','Tu cuenta todavía no tiene tarjetas.'));
+    for(const card of data){
+      const section=document.createElement('details');
+      section.append(giftText('summary',card.holder+' · '+state[card.state]));
+      section.append(giftText('p','Referencia '+card.reference));
+      if(card.balance!==null)section.append(giftText('p','Saldo disponible '+money.format(card.balance)+' CUP'));
+      for(const row of card.movements){
+        section.append(giftText('p',new Date(row.date).toLocaleDateString('es')+' · '+row.service+' · '+money.format(row.amount)+' CUP · Saldo '+money.format(row.balance)+' CUP'));
+      }
+      myCardsOutput.append(section);
+    }
+  }catch(error){myCardsOutput.append(giftText('p',error.message||'La consulta no está disponible.'));}
+  finally{myCardsButton.disabled=false;}
+};
+window.addEventListener('pagehide',()=>myCardsOutput.replaceChildren());
 if(window.self!==window.top)document.querySelector('h1').hidden=true;render();</script></html>
