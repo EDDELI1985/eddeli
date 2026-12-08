@@ -1,0 +1,71 @@
+name: Validar el chat autenticado de ELI V25
+on:
+  push:
+    branches: [eli-v25-candidata]
+    paths:
+      - .github/workflows/eli-v25-chat-regression.yml
+      - supabase/tests/eli-v25-chat-regression.ts
+permissions:
+  contents: read
+jobs:
+  chat-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - name: Iniciar Supabase local
+        run: |
+          mkdir -p "$RUNNER_TEMP/eli-v25-release"
+          cd "$RUNNER_TEMP/eli-v25-release"
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE/supabase/tests/eli-v25-release-fixture.sql" supabase/migrations/20261208010000_fixture.sql
+          for migration in 20261208020000_whatseli_representative_memory 20261208030000_eli_persistent_operation_tasks 20261208043000_eli_monitor_evidence_and_client_reads 20261208235959_eli_v25_adapt_operation_task 20261209000000_eli_v25_personal_memory; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$migration.sql" supabase/migrations/
+          done
+          cat > supabase/migrations/20261209010000_chat_fixture.sql <<'SQL'
+          create table public.whatseli_contacts(user_id uuid primary key references auth.users(id));
+          create table public.whatseli_messages(
+           id bigint generated always as identity primary key,user_id uuid not null references auth.users(id),
+           sender text not null,request_id uuid not null,body text not null,created_at timestamptz not null default now(),
+           unique(user_id,request_id,sender)
+          );
+          alter table public.whatseli_contacts enable row level security;
+          alter table public.whatseli_messages enable row level security;
+          create function private.seed_release_contact() returns trigger language plpgsql security definer set search_path='' as $
+          begin
+           insert into public.whatseli_contacts values(new.id);
+           return new;
+          end $;
+          create trigger eli_release_contact after insert on auth.users for each row execute function private.seed_release_contact();
+          create function public.whatseli_admin_role() returns text language sql stable set search_path='' as $
+           select case auth.jwt()->'app_metadata'->>'v25_fixture_role' when 'owner' then 'admin' when 'representative' then 'representative' else 'client' end
+          $;
+          create function public.eli_v21_audit(p_actor uuid,p_request uuid,p_action text) returns boolean language plpgsql security definer set search_path='' as $
+          begin
+           insert into private.eli_control_audit values(p_actor,p_request,p_action);
+           return true;
+          end $;
+          revoke all on function public.eli_v21_audit(uuid,uuid,text) from public,anon,authenticated;
+          grant execute on function public.eli_v21_audit(uuid,uuid,text) to service_role;
+          SQL
+          umask 077
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/eli-release-start.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/eli-release-start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
+          supabase status -o env > "$RUNNER_TEMP/eli-release.env"
+      - name: Probar el punto de entrada candidato con Supabase Auth local
+        run: deno run --no-check --env-file="$RUNNER_TEMP/eli-release.env" --allow-env=API_URL,ANON_KEY,SERVICE_ROLE_KEY,SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_SECRET_KEYS,WHATSELI_OWNER_EMAIL,WHATSELI_REPRESENTATIVE_USER_ID,WHATSELI_GROQ_API_KEY --allow-net=127.0.0.1:54321,0.0.0.0:8000,127.0.0.1:8000 supabase/tests/eli-v25-chat-regression.ts
+      - name: Eliminar entorno y credenciales locales
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/eli-v25-release/supabase/config.toml" ]; then
+            (cd "$RUNNER_TEMP/eli-v25-release" && supabase stop --no-backup)
+          fi
+          rm -f "$RUNNER_TEMP/eli-release.env" "$RUNNER_TEMP/eli-release-start.log"
