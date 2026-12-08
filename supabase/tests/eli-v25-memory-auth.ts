@@ -1,79 +1,125 @@
-import { clientMemoryReply, representativeMemoryReply, reasoningMemory, privateMemoryReasoning } from "../functions/_shared/eli-v25-engine.ts";
-
-const env = Deno.env;
-const base = env.get("API_URL");
-const publicKey = env.get("ANON_KEY");
-const serviceKey = env.get("SERVICE_ROLE_KEY");
-if (!base || !["127.0.0.1", "localhost"].includes(new URL(base).hostname) || !publicKey || !serviceKey) {
-  throw Error("Supabase local requerido");
-}
-async function request(path, body, token = publicKey, apiKey = publicKey) {
-  return fetch(base + path, {
-    method: "POST",
-    headers: { apikey: apiKey, Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
-  });
-}
-function check(condition, label) {
-  if (!condition) throw Error(label);
-}
-const password = crypto.randomUUID();
-const profiles = [
-  { role: "representative", topic: "Limonario", old: "turquesa", current: "violeta", rpc: "whatseli_representative_memory", command: representativeMemoryReply },
-  { role: "client", topic: "Azucenario", old: "naranja", current: "dorado", rpc: "eli_client_memory", command: clientMemoryReply },
-];
-async function signIn(email) {
-  const response = await request("/auth/v1/token?grant_type=password", { email, password });
-  check(response.ok, "Inicio de sesión local HTTP " + response.status);
-  const data = await response.json();
-  const claims = JSON.parse(atob(data.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
-  check(claims.session_id && claims.sub === data.user.id, "Sesión autenticada sin identidad verificable");
-  return { session: claims.session_id, user: data.user.id, rpc: (name,args) => request("/rest/v1/rpc/" + name,args,data.access_token) };
-}
-
-const trials = [];
-for (const profile of profiles) {
-  const { role, topic, current, old, command } = profile;
-  const email = role + "@v25.example.com";
-  const created = await request("/auth/v1/admin/users", { email, password, email_confirm: true, app_metadata:{ v25_fixture_role:role } }, serviceKey, serviceKey);
-  check(created.ok, "Creación ficticia " + role + " HTTP " + created.status);
-  const first = await signIn(email);
-  const id = crypto.randomUUID();
-  const question = topic + ": ¿qué color corresponde al marcador ficticio? Responde solo el color.";
-  check((await command("Recuerda: " + topic + " marcador " + old, id, first.rpc))?.startsWith("Guardé"), role + " guardado");
-  let notes = await reasoningMemory(role,first.rpc,question);
-  check(notes.length === 1 && notes[0].texto.includes(old),role+" recuperación inicial");
-  check((await command("Corrige recuerdo " + id + ": " + topic + " marcador " + current,crypto.randomUUID(),first.rpc))?.startsWith("Corregí"),role+" corrección");
-  const second = await signIn(email);
-  check(second.session !== first.session && second.user === first.user,role+" sesión distinta");
-  notes = await reasoningMemory(role,second.rpc,question);
-  check(notes.length === 1 && notes[0].texto.includes(current) && !notes[0].texto.includes(old),role+" corrección persistente");
-  trials.push({ ...profile, id, second, question });
-  console.log("PASS " + role + " Auth, guardado, corrección y recuperación en sesión nueva");
-}
-const [rep,client] = trials;
-for(const [actor,target] of [[rep,client],[client,rep]]) {
-  const ownRead = await actor.second.rpc(actor.rpc,{p_action:"recall",p_text:target.topic});
-  check(ownRead.ok && (await ownRead.json()).length===0,actor.role+" lectura de dato ajeno");
-  const ownEdit = await actor.second.rpc(actor.rpc,{p_action:"edit",p_id:target.id,p_text:"dato ajeno"});
-  check(ownEdit.ok && await ownEdit.json()===false,actor.role+" edición de dato ajeno");
-  const foreign = await actor.second.rpc(target.rpc,{p_action:"recall",p_text:target.topic});
-  check(actor.role==="client" ? foreign.status===403 : foreign.ok && (await foreign.json()).length===0,actor.role+" permiso del otro perfil");
-}
-const noAuth=await request("/rest/v1/rpc/eli_client_memory",{p_action:"recall",p_text:"Azucenario"});
-check(!noAuth.ok,"memoria de clienta disponible sin sesión");
-console.log("PASS aislamiento cruzado, permisos por rol y rechazo anónimo");
-
+// This test targets only disposable Supabase Auth and Postgres on a standard CI runner.
+const env=Deno.env;
+const base=env.get("API_URL"), publicKey=env.get("ANON_KEY"), serviceKey=env.get("SERVICE_ROLE_KEY");
 const key=env.get("GROQ_V25_TEST_API_KEY");
-if (!key) {
-  console.log("PENDIENTE GROQ: falta GROQ_V25_TEST_API_KEY");
-} else {
-  for (const trial of trials) {
-    const prompt="Según mi memoria: "+trial.question;
-    const result=await privateMemoryReasoning(trial.role,prompt,trial.second.rpc,key);
-    check(result?.http===200 && Number.isSafeInteger(result.tokens) && result.tokens>0,trial.role+" telemetría Groq");
-    check(result.reply.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"")===trial.current,trial.role+" aplicación Groq");
-    console.log("PASS Groq "+trial.role+" HTTP 200 y "+result.tokens+" tokens");
-  }
+if(!base||!["127.0.0.1","localhost"].includes(new URL(base).hostname)||!publicKey||!serviceKey)throw Error("Supabase local requerido");
+if(!key)throw Error("Falta la credencial de Groq del entorno de pruebas");
+function check(value,label){if(!value)throw Error(label);}
+async function request(path,body,token=publicKey,apikey=publicKey){
+ return fetch(base+path,{method:"POST",headers:{apikey,Authorization:"Bearer "+token,"Content-Type":"application/json"},
+  body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
 }
+const password=crypto.randomUUID();
+const profiles=[
+ {role:"owner",email:"owner@v25.example.com",topic:"Aurorario",old:"coral",current:"verde",rpc:"eli_memory_manage"},
+ {role:"representative",email:"eliannealmenares9@gmail.com",topic:"Limonario",old:"turquesa",current:"violeta",rpc:"whatseli_representative_memory"},
+ {role:"client",email:"client@v25.example.com",topic:"Azucenario",old:"naranja",current:"dorado",rpc:"eli_client_memory"}
+];
+for(const profile of profiles){
+ const created=await request("/auth/v1/admin/users",{email:profile.email,password,email_confirm:true,
+  app_metadata:{v25_fixture_role:profile.role}},serviceKey,serviceKey);
+ check(created.ok,"Alta local "+profile.role+" HTTP "+created.status);
+ profile.user=(await created.json()).id;
+}
+env.set("SUPABASE_URL",base);
+env.set("SUPABASE_ANON_KEY",publicKey);
+env.set("SUPABASE_SERVICE_ROLE_KEY",serviceKey);
+env.set("WHATSELI_GROQ_API_KEY",key);
+env.set("WHATSELI_OWNER_EMAIL",profiles[0].email);
+env.set("WHATSELI_REPRESENTATIVE_USER_ID",profiles[1].user);
+
+let chatHandler;
+const serve=Deno.serve;
+try {
+ Deno.serve=(handler)=>{chatHandler=handler;};
+ await import("../functions/whatseli-chat/index.ts");
+}finally{Deno.serve=serve;}
+check(typeof chatHandler==="function","No se cargó el chat candidato");
+const {reasoningMemory}=await import("../functions/_shared/eli-v25-engine.ts");
+
+async function signIn(profile){
+ const result=await request("/auth/v1/token?grant_type=password",{email:profile.email,password});
+ check(result.ok,profile.role+" inicio de sesión HTTP "+result.status);
+ const session=await result.json();
+ const claims=JSON.parse(atob(session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+ check(claims.session_id&&claims.sub===profile.user,profile.role+" identidad de sesión");
+ return {id:claims.session_id,access:session.access_token,refresh:session.refresh_token,
+  rpc:(name,args)=>request("/rest/v1/rpc/"+name,args,session.access_token)};
+}
+async function chat(session,message,requestId=crypto.randomUUID()){
+ const response=await chatHandler(new Request(base+"/functions/v1/whatseli-chat",{method:"POST",
+  headers:{Authorization:"Bearer "+session.access,"Content-Type":"application/json"},
+  body:JSON.stringify({message,request_id:requestId})}));
+ check(response.ok,"Chat candidato HTTP "+response.status);
+ return (await response.json()).reply;
+}
+async function clearTestHistory(profile){
+ const response=await fetch(base+"/rest/v1/whatseli_messages?user_id=eq."+encodeURIComponent(profile.user),{
+  method:"DELETE",headers:{apikey:serviceKey,Authorization:"Bearer "+serviceKey,Prefer:"return=representation"},
+  signal:AbortSignal.timeout(6000)});
+ check(response.ok,profile.role+" no se pudo abrir conversación sin historial");
+ return (await response.json()).length;
+}
+function exactValue(reply){
+ return reply.split("\n\nRecuerdos privados relacionados:\n")[0].replace(/^Dairovis,\s*/,"")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+}
+const failures=[];
+for(const profile of profiles){
+ try{
+  const {role,topic,old,current}=profile;
+  const first=await signIn(profile);
+  if(role==="representative"){
+   const roleResult=await first.rpc("whatseli_admin_role",{});
+   check(roleResult.ok&&await roleResult.json()==="client","Representante obtuvo permisos de agenda con recordatorios desactivados");
+  }
+  profile.id=crypto.randomUUID();
+  const question="Según mi memoria: "+topic+", ¿cuál es el color del marcador ficticio? Responde solo el color.";
+  check(/guard[eé]/i.test(await chat(first,"Recuerda: "+topic+" marcador "+old,profile.id)),role+" guardado por el chat");
+  const history=await clearTestHistory(profile);
+  check(history===2,role+" no se aisló el historial anterior");
+  let notes=await reasoningMemory(role,first.rpc,topic);
+  check(notes.length===1&&notes[0].texto.includes(old),role+" recuperación del recuerdo inicial");
+  const original=await chat(first,question);
+  if(exactValue(original)!==old)failures.push(role+" no aplicó el recuerdo original en una conversación separada");
+  check(/correg[ií]|cambio registrado/i.test(await chat(first,
+   "Corrige recuerdo "+profile.id+": "+topic+" marcador "+current)),role+" corrección por el chat");
+  check(await clearTestHistory(profile)===4,role+" historial de prueba previo inesperado");
+  const signedOut=await request("/auth/v1/logout?scope=local",{},first.access);
+  check(signedOut.ok,role+" cierre de sesión HTTP "+signedOut.status);
+  const oldRefresh=await request("/auth/v1/token?grant_type=refresh_token",{refresh_token:first.refresh});
+  check(!oldRefresh.ok,role+" el cierre no revocó la renovación");
+  const second=await signIn(profile);
+  check(first.id!==second.id,role+" la nueva sesión reutilizó el identificador anterior");
+  profile.session=second;
+  notes=await reasoningMemory(role,second.rpc,topic);
+  check(notes.length===1&&notes[0].texto.includes(current)&&!notes[0].texto.includes(old),role+" corrección persistente");
+  const applied=await chat(second,question);
+  if(exactValue(applied)!==current)failures.push(role+" no aplicó exclusivamente la corrección en el chat nuevo");
+  console.log("PASS "+role+" autenticación, guardado, corrección, cierre de sesión, renovación revocada y recuperación sin historial");
+  if(exactValue(original)===old&&exactValue(applied)===current)console.log("PASS "+role+" chat candidato aplicó el recuerdo original y luego solo el corregido");
+ }catch(error){failures.push(profile.role+" "+error.message);}
+}
+for(const actor of profiles){
+ if(!actor.session)continue;
+ for(const target of profiles){
+  if(actor===target||!target.session)continue;
+  const otherNotes=await reasoningMemory(actor.role,actor.session.rpc,target.topic);
+  check(!otherNotes.length,actor.role+" pudo leer el recuerdo de "+target.role);
+  const otherEdit=await actor.session.rpc(actor.rpc,{p_action:"edit",p_id:target.id,p_text:"dato ajeno"});
+  check(otherEdit.ok&&await otherEdit.json()===false,actor.role+" pudo editar el recuerdo de "+target.role);
+  console.log("PASS aislamiento "+actor.role+" → "+target.role+" lectura y edición");
+ }
+}
+const client=profiles[2];
+if(client.session){
+ for(const rpc of ["eli_memory_manage","whatseli_representative_memory"]){
+  const denied=await client.session.rpc(rpc,{p_action:rpc==="eli_memory_manage"?"match":"recall",p_text:"memoria"});
+  check(denied.status===403,"La clienta obtuvo acceso a una función de otro perfil");
+ }
+}
+for(const rpc of profiles.map(profile=>profile.rpc)){
+ check(!(await request("/rest/v1/rpc/"+rpc,{p_action:"recall",p_text:"memoria"})).ok,"Memoria anónima "+rpc);
+}
+console.log("PASS rechazo de accesos anónimos y permisos por perfil");
+if(failures.length)throw Error(failures.join(" | "));

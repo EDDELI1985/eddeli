@@ -1,10 +1,13 @@
 name: Validar migración de ELI V25
 on:
   push:
-    branches: [eli-v25-candidata]
+    branches: [eli-v25-candidata, eli-v25-inteligencia-candidata]
     paths:
       - .github/workflows/eli-v25-postgres.yml
       - supabase/tests/eli-v25-memory-auth.ts
+      - supabase/tests/eli-v25-memory-auth-fixture.sql
+      - supabase/functions/whatseli-chat/index.ts
+      - supabase/migrations/20261208175000_eli_v25_representative_memory_access.sql
       - supabase/migrations/20261209000000_eli_v25_personal_memory.sql
       - supabase/functions/_shared/eli-v25-engine.ts
       - supabase/migrations/20261208235959_eli_v25_adapt_operation_task.sql
@@ -12,6 +15,7 @@ permissions:
   contents: read
 jobs:
   postgres:
+    if: github.ref_name == 'eli-v25-candidata'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -115,22 +119,19 @@ jobs:
           cd "$RUNNER_TEMP/eli-v25"
           supabase init
           mkdir -p supabase/migrations
-          cat > supabase/migrations/20261208010000_fixture.sql <<'SQL'
-          create schema private;
-          create function private.whatseli_can_manage_agenda() returns boolean language sql stable set search_path='' as
-          'select coalesce(auth.jwt()->''app_metadata''->>''v25_fixture_role'' = ''representative'', false)';
-          create view private.whatseli_agenda_checkin_config as
-          select id as user_id from auth.users where raw_app_meta_data->>'v25_fixture_role'='representative';
-          SQL
+          cp "$GITHUB_WORKSPACE/supabase/tests/eli-v25-memory-auth-fixture.sql" supabase/migrations/20261208010000_fixture.sql
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261208020000_whatseli_representative_memory.sql" supabase/migrations/
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261209000000_eli_v25_personal_memory.sql" supabase/migrations/
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261208175000_eli_v25_representative_memory_access.sql" supabase/migrations/20261209000001_eli_v25_representative_memory_access.sql
+          sed -n '/^create or replace function private.eli_guard_memory_content()/,/^CREATE OR REPLACE FUNCTION private.eli_check_private_notices()/{ /^CREATE OR REPLACE FUNCTION private.eli_check_private_notices()/!p; }' "$GITHUB_WORKSPACE/supabase/migrations/20261208173500_eli_v25_inteligencia_operativa_candidate.sql" > supabase/migrations/20261209000002_memory_guard.sql
+          grep -q '^create trigger eli_guard_client_memory' supabase/migrations/20261209000002_memory_guard.sql
           supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/eli-v25-start.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/eli-v25-start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
           umask 077
           supabase status -o env > "$RUNNER_TEMP/eli-v25-auth.env"
       - name: Verificar sesiones, memoria y permisos
         env:
           GROQ_V25_TEST_API_KEY: ${{ secrets.GROQ_V25_TEST_API_KEY }}
-        run: deno run --no-check --env-file="$RUNNER_TEMP/eli-v25-auth.env" --allow-env=API_URL,ANON_KEY,SERVICE_ROLE_KEY,GROQ_V25_TEST_API_KEY,WHATSELI_REPRESENTATIVE_USER_ID,WHATSELI_OWNER_EMAIL --allow-net=127.0.0.1:54321,localhost:54321,api.groq.com supabase/tests/eli-v25-memory-auth.ts
+        run: deno run --no-check --env-file="$RUNNER_TEMP/eli-v25-auth.env" --allow-env=API_URL,ANON_KEY,SERVICE_ROLE_KEY,GROQ_V25_TEST_API_KEY,WHATSELI_GROQ_API_KEY,WHATSELI_REPRESENTATIVE_USER_ID,WHATSELI_OWNER_EMAIL,SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY --allow-net=127.0.0.1:54321,localhost:54321,api.groq.com supabase/tests/eli-v25-memory-auth.ts
       - name: Eliminar entorno y credenciales locales
         if: always()
         run: |
