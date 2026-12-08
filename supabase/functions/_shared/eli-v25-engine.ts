@@ -1038,10 +1038,20 @@ function verifiedToolText(name,data){
   return "Agenda consultada para "+data.fecha+" (hora de Cuba). Citas registradas: "+data.citas+". Marcadas como realizadas: "+data.realizadas+".";
  if(name==="elianne"&&typeof data.enabled==="boolean"&&count(data.sent)&&count(data.pending)&&count(data.expired))
   return "Seguimiento de Elianne consultado. Programación "+(data.enabled?"activa":"pausada")+". Envíos registrados: "+data.sent+". Pendientes: "+data.pending+". Vencidos: "+data.expired+".";
- if(name==="diagnostico"&&typeof data.measured_at==="string"&&Number.isFinite(Date.parse(data.measured_at))&&Array.isArray(data.services)){
+ if(name==="diagnostico"){
+  const evidence=[];
+  if(typeof data.measured_at==="string"&&Number.isFinite(Date.parse(data.measured_at))&&Array.isArray(data.services)){
   const checks=data.services.filter(item=>item&&typeof item.name==="string"&&Number.isInteger(item.http_status)&&item.http_status>=100&&item.http_status<=599)
    .slice(0,8).map(item=>item.name+": HTTP "+item.http_status+(item.name==="Club ELI · API"&&item.http_status===401?" (respuesta esperada sin iniciar sesión)":""));
-  if(checks.length)return "Comprobaciones web registradas a las "+data.measured_at+". "+checks.join("; ")+". El acceso autenticado y las operaciones internas quedan sin verificar mediante estas comprobaciones.";
+  if(checks.length) evidence.push( "Comprobaciones web registradas a las "+data.measured_at+". "+checks.join("; ")+". El acceso autenticado y las operaciones internas quedan sin verificar mediante estas comprobaciones.");
+ }
+  const access=data.access;
+  const labels=["Altas sin confirmar en 24 h","Perfiles pendientes de aprobación","Cuentas confirmadas sin perfil EDDELI"];
+  if(typeof access?.consultado==="string"&&Number.isFinite(Date.parse(access.consultado))&&
+   labels.every(label=>count(access.resultados?.[label]))){
+   evidence.push("Supabase Auth, diagnóstico agregado a las "+access.consultado+". "+labels.map(label=>label+": "+access.resultados[label]).join(". ")+". La causa de un fallo individual sigue sin verificar.");
+  }
+  return evidence.join("\n")||null;
  }
  return null;
 }
@@ -1105,7 +1115,12 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
      const response=await rpc("eli_control_read",{});
      if(!response.ok)throw Error();
      const {measured_at,services}=await response.json();
-     return {measured_at,services};
+     let access=null;
+     if(/supabase|autenticaci[oó]n|inicio de sesi[oó]n|registro/i.test(msg)){
+      const diagnosis=await rpc("eli_internal_diagnostics",{p_area:"access"}).catch(()=>null);
+      if(diagnosis?.ok)access=await diagnosis.json().catch(()=>null);
+     }
+     return {measured_at,services,access};
     }
     if(name==="elianne"){
      const response=await rpc("whatseli_admin_agenda_checkin",{});
