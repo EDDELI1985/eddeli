@@ -106,13 +106,53 @@ function triIcon(n){const ns="http://www.w3.org/2000/svg",s=document.createEleme
 
 let pushBusy=false;
 const pushSupported=()=>window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
-async function pushCall(action,endpoint,keys){const session=(await db.auth.getSession()).data.session;if(!session)throw Error("Inicia sesión");const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);try{const r=await fetch("https://ywkqfmxtceyktovyzhbt.supabase.co/functions/v1/whatseli-push",{method:"POST",headers:{apikey:"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action,endpoint,...(keys||{})}),signal:abort.signal});const result=await r.json();if(!r.ok)throw Error(result.error||"No se pudo conectar ("+r.status+")");return result;}catch(e){if(e.name==="AbortError")throw Error("El servidor tardó demasiado. Vuelve a activar los avisos.");throw e;}finally{clearTimeout(timer);}}
+async function pushCall(action,endpoint,keys,registeredSession){const session=registeredSession??(await db.auth.getSession()).data.session;if(!session)throw Error("Inicia sesión");const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);try{const r=await fetch("https://ywkqfmxtceyktovyzhbt.supabase.co/functions/v1/whatseli-push",{method:"POST",headers:{apikey:"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action,endpoint,...(keys||{})}),signal:abort.signal});const result=await r.json();if(!r.ok)throw Error(result.error||"No se pudo conectar ("+r.status+")");return result;}catch(e){if(e.name==="AbortError")throw Error("El servidor tardó demasiado. Vuelve a activar los avisos.");throw e;}finally{clearTimeout(timer);}}
 function pushKey(value){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(value.length/4)*4,"=")),x=>x.charCodeAt(0))}
 async function pushWorker(){const scope=new URL("/eddeli/whatseli/",location.origin).href;const reg=await navigator.serviceWorker.register(new URL("push-sw.js",scope),{scope});if(reg.scope!==scope)throw Error("No se pudo preparar WhatsEli para notificaciones.");if(reg.active&&reg.active.state==="activated")return reg;return new Promise((resolve,reject)=>{let timer;const check=()=>{if(reg.active?.state==="activated"){clearInterval(timer);clearTimeout(deadline);resolve(reg);}};const deadline=setTimeout(()=>{clearInterval(timer);reject(Error("No se pudo iniciar el servicio. Abre WhatsEli directamente en Chrome o Safari."));},12000);timer=setInterval(check,200);check();});}
 function pushStatus(t,enabled=false){$("pushStatus").textContent=t;$("pushEnable").hidden=enabled;$("pushDisable").hidden=!enabled;}
-async function inspectPush(){if(!pushSupported()){pushStatus("En Android abre WhatsEli en Chrome. En iPhone, añádelo a la pantalla de inicio y ábrelo desde su icono (iOS 16.4 o posterior).");return}if(Notification.permission==="denied"){pushStatus("Los avisos están bloqueados. Permítelos desde los ajustes del navegador.");return}try{const reg=await navigator.serviceWorker.getRegistration(location.href);const sub=reg?.scope===new URL("/eddeli/whatseli/",location.origin).href?await reg.pushManager.getSubscription():null;if(sub&&Notification.permission==="granted"&&localStorage.getItem("whatseli_push_user")===user?.id&&localStorage.getItem("whatseli_push_v2")==="1")pushStatus("Notificaciones configuradas en este dispositivo.",true);else pushStatus("Activa los avisos para recibir mensajes nuevos.");}catch{pushStatus("No se pudo comprobar el estado de las notificaciones.");}}
-$("pushEnable").onclick=async()=>{if(pushBusy||!user)return;if(!pushSupported()){await inspectPush();return}pushBusy=true;$("pushEnable").disabled=true;const uid=user.id;try{pushStatus("1/4 · Comprobando permiso…");const permission=await Notification.requestPermission();if(permission!=="granted")throw Error("Debes permitir las notificaciones en el teléfono.");pushStatus("2/4 · Preparando servicio de notificaciones…");const reg=await pushWorker();pushStatus("3/4 · Conectando con el servidor…");const k=await pushCall("key");let sub=await reg.pushManager.getSubscription();const expected=pushKey(k.publicKey);if(sub?.options?.applicationServerKey){const actual=new Uint8Array(sub.options.applicationServerKey);if(actual.length!==expected.length||actual.some((v,i)=>v!==expected[i])){await sub.unsubscribe();sub=null;}}if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expected});if(user?.id!==uid)throw Error("La sesión cambió");pushStatus("4/4 · Registrando este teléfono…");const keys=sub.toJSON().keys;if(!keys?.p256dh||!keys?.auth)throw Error("El navegador no proporcionó las claves de notificación.");const registered=await pushCall("register",sub.endpoint,keys);if(!registered.ok)throw Error("El registro no se ha confirmado.");try{localStorage.setItem("whatseli_push_user",uid);localStorage.setItem("whatseli_push_v2","1");}catch{}pushStatus("Teléfono registrado. El servidor ha preparado un aviso de prueba; cierra WhatsEli y comprueba la notificación.",true);}catch(e){pushStatus(e.message||"No se pudieron activar los avisos.");}finally{pushBusy=false;$("pushEnable").disabled=false;}};
-async function removePush(){if(!pushSupported())return;const reg=await navigator.serviceWorker.getRegistration(location.href);const sub=await reg?.pushManager.getSubscription();if(sub){await sub.unsubscribe();try{await pushCall("remove",sub.endpoint)}catch{}}localStorage.removeItem("whatseli_push_user");localStorage.removeItem("whatseli_push_v2");}
+function notificationSessionId(session){
+ const payload=session?.access_token?.split(".")[1];
+ if(!payload)return null;
+ try{return JSON.parse(new TextDecoder().decode(pushKey(payload))).session_id||null;}
+ catch{return null;}
+}
+
+async function inspectPush(){
+ if(pushBusy)return;
+ if(!pushSupported()){
+  pushStatus("En Android abre WhatsEli en Chrome. En iPhone, añádelo a la pantalla de inicio y ábrelo desde su icono (iOS 16.4 o posterior).");
+  return;
+ }
+ if(Notification.permission==="denied"){
+  pushStatus("Los avisos están bloqueados. Permítelos desde los ajustes del navegador.");
+  return;
+ }
+ const uid=user?.id;
+ try{
+  const reg=await navigator.serviceWorker.getRegistration(location.href);
+  const scope=new URL("/eddeli/whatseli/",location.origin).href;
+  const sub=reg?.scope===scope?await reg.pushManager.getSubscription():null;
+  const session=(await db.auth.getSession()).data.session;
+  if(pushBusy||user?.id!==uid)return;
+  const sameDevice=sub&&Notification.permission==="granted"&&uid&&
+    localStorage.getItem("whatseli_push_user")===uid&&localStorage.getItem("whatseli_push_v2")==="1";
+  if(!sameDevice){
+   pushStatus("Activa los avisos para recibir mensajes nuevos.");
+   return;
+  }
+  const sessionId=notificationSessionId(session);
+  if(session?.user.id===uid&&sessionId&&localStorage.getItem("whatseli_push_session")===sessionId){
+   pushStatus("Notificaciones configuradas en este dispositivo.",true);
+   return;
+  }
+  pushStatus("Los avisos necesitan vincularse a tu sesión actual. Pulsa Activar notificaciones.");
+  $("pushDisable").hidden=false;
+ }catch{
+  if(!pushBusy&&user?.id===uid)pushStatus("No se pudo comprobar el estado de las notificaciones.");
+ }
+}
+$("pushEnable").onclick=async()=>{if(pushBusy||!user)return;if(!pushSupported()){await inspectPush();return}pushBusy=true;$("pushEnable").disabled=true;const uid=user.id;try{pushStatus("1/4 · Comprobando permiso…");const permission=await Notification.requestPermission();if(permission!=="granted")throw Error("Debes permitir las notificaciones en el teléfono.");pushStatus("2/4 · Preparando servicio de notificaciones…");const reg=await pushWorker();pushStatus("3/4 · Conectando con el servidor…");const k=await pushCall("key");let sub=await reg.pushManager.getSubscription();const expected=pushKey(k.publicKey);if(sub?.options?.applicationServerKey){const actual=new Uint8Array(sub.options.applicationServerKey);if(actual.length!==expected.length||actual.some((v,i)=>v!==expected[i])){await sub.unsubscribe();sub=null;}}if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expected});if(user?.id!==uid)throw Error("La sesión cambió");pushStatus("4/4 · Registrando este teléfono…");const keys=sub.toJSON().keys;if(!keys?.p256dh||!keys?.auth)throw Error("El navegador no proporcionó las claves de notificación.");const session=(await db.auth.getSession()).data.session;const sessionId=notificationSessionId(session);if(user?.id!==uid||session?.user.id!==uid||!sessionId)throw Error("La sesión cambió. Vuelve a activar los avisos.");const registered=await pushCall("register",sub.endpoint,keys,session);if(!registered.ok)throw Error("El registro no se ha confirmado.");try{localStorage.setItem("whatseli_push_user",uid);localStorage.setItem("whatseli_push_v2","1");localStorage.setItem("whatseli_push_session",sessionId);}catch{}pushStatus("Teléfono registrado. El servidor ha preparado un aviso de prueba; cierra WhatsEli y comprueba la notificación.",true);}catch(e){pushStatus(e.message||"No se pudieron activar los avisos.");}finally{pushBusy=false;$("pushEnable").disabled=false;}};
+async function removePush(){if(!pushSupported())return;const reg=await navigator.serviceWorker.getRegistration(location.href);const sub=await reg?.pushManager.getSubscription();if(sub){await sub.unsubscribe();try{await pushCall("remove",sub.endpoint)}catch{}}localStorage.removeItem("whatseli_push_user");localStorage.removeItem("whatseli_push_v2");localStorage.removeItem("whatseli_push_session");}
 $("pushDisable").onclick=async()=>{if(pushBusy)return;pushBusy=true;$("pushDisable").disabled=true;try{await removePush();pushStatus("Notificaciones desactivadas en este dispositivo.");}catch{pushStatus("No se pudieron desactivar los avisos. Revisa los permisos del navegador.",true);}finally{pushBusy=false;$("pushDisable").disabled=false;}};
 
 const show=id=>{["login","profile","inbox","chat"].forEach(x=>$(x).hidden=x!==id);if(id==="chat"){triSyncSound();renderOtherChats();paintOutbox();}else{triObserver?.disconnect();closeMessageSearch();}document.querySelector("main").dataset.view=id;if(id==="inbox")selectTab("chats");if(id==="profile")$("profileBack").hidden=!contact;syncNavigation();};
