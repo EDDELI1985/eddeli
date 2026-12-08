@@ -173,7 +173,8 @@ function formatOperationTask(job){
   const counts=Object.entries(data?.resultados||data||{}).filter(([,value])=>typeof value==="number"||typeof value==="boolean").slice(0,4);
   verification="\nÚltima etapa verificada: "+taskToolNames[last.herramienta]+".";
   if(counts.length)verification+=" "+counts.map(([key,value])=>key.replaceAll("_"," ")+" "+(typeof value==="boolean"?(value?"sí":"no"):value)).join(" · ")+".";
-  if(last.adaptacion?.motivo)verification+=" "+last.adaptacion.motivo+". Añadí "+taskToolNames[last.adaptacion.etapa]+".";
+  const adaptation=job.evidence.find(row=>row.adaptacion)?.adaptacion;
+  if(adaptation)verification+=" Hipótesis de Groq: "+adaptation.motivo+". Etapa añadida: "+taskToolNames[adaptation.etapa]+". ";
   if(typeof data?.limites==="string")verification+=" "+data.limites;
   if(last.herramienta==="repair_monitor")verification+=" Verifiqué la configuración guardada. La siguiente ejecución todavía debe observarse.";
  }else if(last?.codigo)verification="\nError registrado: "+last.codigo+".";
@@ -209,6 +210,25 @@ async function advanceOperationBatch(job,requestId,rpc){
  return job;
 }
 
+async function adaptOperationTask(job,identity,rpc,secret){
+ if(!job||!secret||!["pending","complete"].includes(job.state)||job.plan.length>=6
+   ||job.plan.includes("repair_monitor")||job.evidence.some(row=>row.adaptacion))return job;
+ const last=job.evidence.at(-1);
+ if(last?.estado!=="verificada")return job;
+ const fields=["reservas","realizadas","solicitudes_devuelta","eventos_registrados","fallos_cron_registrados"];
+ const metrics=Object.fromEntries(fields.filter(field=>Number.isSafeInteger(last.resultado?.[field]))
+  .map(field=>[field,last.resultado[field]]));
+ const evidence={herramienta:last.herramienta,resultado:{estado:"verificada",...metrics}};
+ const allowed=taskAreas.filter(([name])=>identity==="owner"||["agenda","elianne"].includes(name))
+  .map(([name])=>name);
+ const proposal=await proposeEvidenceFollowup({...job,evidence:[evidence]},allowed,secret);
+ if(!proposal)return job;
+ const response=await rpc("eli_v25_adapt_operation_task",{p_task:job.id,p_step:job.step,
+  p_tool:proposal.tool,p_hypothesis:proposal.hypothesis});
+ if(!response.ok)return job;
+ return await response.json()||job;
+}
+
 async function operationTaskReply(message,identity,requestId,rpc,secret){
  if(!["owner","representative"].includes(identity))return null;
  const control=message.match(taskControlPattern),confirm=message.match(taskRepairPattern),named=!control&&!confirm?message.match(taskByObjective):null;
@@ -241,7 +261,9 @@ async function operationTaskReply(message,identity,requestId,rpc,secret){
   if(!response.ok)return "No pude verificar esa operación para tu cuenta. Consulta el estado de la tarea antes de repetirla.";
   const job=await response.json();
   const resume=objective||(!confirm&&(control||named)&&!/^(?:estado|revisa)/i.test((control||named)[1]));
-  return formatOperationTask(resume?await advanceOperationBatch(job,requestId,rpc):job);
+  if(!resume)return formatOperationTask(job);
+  const current=objective?job:await adaptOperationTask(job,identity,rpc,secret);
+  return formatOperationTask(await advanceOperationBatch(current,requestId,rpc));
  }catch{return "No pude verificar la tarea. Consulta su estado antes de reintentar.";}
 }
 
@@ -449,7 +471,7 @@ async function representativeMemoryReply(message,requestId,rpc){
  }catch{return "No pude verificar tu memoria privada ahora mismo.";}
 }
 
-const elianneUserId="3dd8921c-e688-4def-bfba-c2969f0fd1b7";
+const elianneUserId=Deno.env.get("WHATSELI_REPRESENTATIVE_USER_ID");
 const representativeAgendaUrl="https://eddeli1985.github.io/eddeli/whatseli/agenda.html";
 function representativeText(text){
  return text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -552,8 +574,9 @@ async function representativeReply(message,lastMessage,rpc,readHistory,secret,re
 }
 
 function verifiedEliIdentity(user, role) {
+  const ownerEmail=Deno.env.get("WHATSELI_OWNER_EMAIL")?.trim().toLowerCase();
   if (role === "admin" && typeof user.email_confirmed_at === "string" &&
-      user.email?.toLowerCase() === "beautyelistudio@gmail.com") return "owner";
+      ownerEmail && user.email?.toLowerCase() === ownerEmail) return "owner";
   if (role === "admin") return "admin";
   if (role === "representative" && user.id===elianneUserId && typeof user.email_confirmed_at==="string") return "representative";
   return "client";
