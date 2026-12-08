@@ -13,7 +13,7 @@
 const status=document.querySelector('#status'), result=document.querySelector('#result');
 const client=supabase.createClient('https://ywkqfmxtceyktovyzhbt.supabase.co','sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 async function invoke(action){
- const {data,error}=await client.functions.invoke('whatseli-chat-v25-test',{body:{action}});
+ const {data,error}=await client.functions.invoke('whatseli-v25-diagnostic-qa',{body:{action}});
  if(!error)return data;
  if(error.context instanceof Response)return error.context.json();
  throw error;
