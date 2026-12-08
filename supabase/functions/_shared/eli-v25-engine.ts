@@ -1024,7 +1024,7 @@ function reportEvidence(msg,history,findings,memory=[]){
  return parts.join("\n\n");
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[]){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1033,11 +1033,11 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[]){
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
  const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
- const budget=reasoningBudget(msg);
- const retryBudget={remaining:1};
+ const budget=isolatedProbe?{effort:"low",tokens:160}:reasoningBudget(msg);
+ const retryBudget={remaining:isolatedProbe?0:1};
  const signal=AbortSignal.timeout(10500);
  {
-  const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:"auto",reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget);
+  const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,...(isolatedProbe?{}:{tools:modelTools,tool_choice:"auto"}),reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget);
   {
    const quotaNumber=name=>{
     const value=res.headers.get(name);
@@ -1047,7 +1047,9 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[]){
   }
   if(res.status===429) throw Error("GROQ_LIMIT");
   if(!res.ok) throw Error("Provider unavailable");
-  const reply=(await res.json()).choices?.[0]?.message;
+  const result=await res.json();
+  const reply=result.choices?.[0]?.message;
+  if(isolatedProbe)return { reply:reply?.content?.trim(), http:res.status, tokens:result.usage?.total_tokens };
   if(!reply?.tool_calls?.length){
    if(isOperationalQuestion(msg)||memory.length)return reportEvidence(msg,history,[],memory);
    if(!reply?.content?.trim())throw Error("Empty response");
@@ -1093,4 +1095,4 @@ const origin="https://eddeli1985.github.io";
 const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
 const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 
-export { proposeEvidenceFollowup, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin };
+export { memoryManage, proposeEvidenceFollowup, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin };
