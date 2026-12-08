@@ -62,7 +62,7 @@ if(action==="notice"){
   check(rejected.estado===status,"La decisión no debía ejecutarse: "+id+" "+rejected.estado);
   console.log(JSON.stringify({rechazado:id,motivo:rejected.estado}));
  }
- const verified=await query(`select private.eli_run_diagnostic_tasks();
+ const verified=await query(`do $verify$ begin perform private.eli_run_diagnostic_tasks(); end $verify$;
  select jsonb_build_object('estado',m.diagnostic_state,'reintentos',m.diagnostic_retries,'evidencia',m.diagnostic_evidence,
   'auditoria',(select count(*) from private.eli_control_audit where request_id=m.request_id and action like 'ELI37 selección verificada:%'),
   'avisos',(select count(*) from public.whatseli_messages where user_id=m.owner_id and sender='eli' and body like '%'||m.request_id||'%'),
@@ -70,7 +70,7 @@ if(action==="notice"){
   'rechazados_sin_cambios',(select count(*) from private.eli_admin_memory where owner_id=m.owner_id
    and request_id in (${[ids.unauthorized,ids.expired,ids.incompatible,ids.revoked].map(uuid).join(",")})
    and diagnostic_state='blocked' and diagnostic_retries=0))
- from private.eli_admin_memory m where m.owner_id=auth.uid() and m.request_id=${uuid(ids.active)};`.replace("select private.eli_run_diagnostic_tasks();","do $$ begin perform private.eli_run_diagnostic_tasks(); end $$;"));
+ from private.eli_admin_memory m where m.owner_id=auth.uid() and m.request_id=${uuid(ids.active)};`);
  check(verified.estado==="verified"&&verified.reintentos===1&&verified.evidencia.probe_verified===true&&
   verified.auditoria===1&&verified.avisos===1&&verified.otros_avisos===0&&verified.rechazados_sin_cambios===4,"El diagnóstico, el registro o el aviso posterior no se verificó");
  console.log(JSON.stringify(verified));
