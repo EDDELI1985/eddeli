@@ -1113,21 +1113,35 @@ async function currentModelEvidence(name,rpc,token){
    "Catálogo del salón: sin tarifas verificables en esta consulta.";
  }
  if(name!=="resumen_eddeli")return null;
- const [monitor,clubReport,...facts]=await Promise.all([
+ const [monitor,clubReport,accessReport,academyReport,deliveryReport,resourceReport,priceList]=await Promise.all([
   readModelEvidence(()=>rpc("eli_control_read",{})),club(),
-  ...Object.values(internalModelAreas).map(([area,label])=>internal(area,label,2))
+  ...Object.values(internalModelAreas).map(([area,label])=>internal(area,label,area==="academy"?7:3)),
+  readModelEvidence(()=>rpc("eli_client_information",{p_topic:"prices"}))
  ]);
  const measured=Date.parse(monitor?.measured_at);
  const recent=Number.isFinite(measured)&&Date.now()-measured<=40*60000;
  const jobs=recent&&Array.isArray(monitor.jobs)?monitor.jobs.filter(job=>typeof job.jobname==="string").slice(0,6)
   .map(job=>job.jobname+": "+(job.active?"activa":"inactiva")+", "+(job.last_status||"sin ejecución")):[];
  const count=monitor?.metrics?.cuba_reservations_today;
+ const prices=Array.isArray(priceList)?priceList.filter(row=>typeof row.servicio==="string"&&Number.isFinite(row.precio)):[];
+ const priced=prices.length?"Salón · catálogo consultado ahora: "+prices.length+" tarifas. Ejemplos: "+
+  prices.slice(0,3).map(row=>row.servicio+" "+row.precio+" CUP").join(" · ")+".":"Salón: tarifas sin verificar.";
  return [
   recent?verifiedToolText("diagnostico",monitor):"Centro de Control: medición anterior o ausente. Estado actual sin verificar.",
   recent&&Number.isSafeInteger(count)?"Citas de hoy en Cuba en la última medición: "+count+".":null,
   jobs.length?"Automatizaciones registradas: "+jobs.join(" · ")+".":null,
-  renderModelEvidence("Club ELI",clubReport,2),...facts
+  priced,
+  renderModelEvidence("Club ELI",clubReport,3),accessReport,academyReport,deliveryReport,resourceReport,
+  "Sin verificación: consumo del plan de Supabase o GitHub y recepción visual o sonido en el dispositivo."
  ].filter(Boolean).join("\n\n");
+}
+
+async function ecosystemReportReply(message,rpc,token){
+ const text=representativeText(message);
+ if(!/\b(?:informe integral|informe completo|informe conjunto|informe de todas las areas)\b/.test(text))return null;
+ if(/^(?:prepara|inicia|planifica|crea|organiza|ejecuta)(?:me)?\s+(?:(?:un |una |el |la )?(?:plan|tarea|investigaci[oó]n)\b)/i.test(text))return null;
+ const report=await currentModelEvidence("resumen_eddeli",rpc,token);
+ return report?.slice(0,2750)||"No pude verificar el informe operativo.";
 }
 
 async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,token=null){
@@ -1212,4 +1226,4 @@ const origin="https://eddeli1985.github.io";
 const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
 const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 
-export { personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, memoryManage, proposeEvidenceFollowup, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin };
+export { ecosystemReportReply, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, memoryManage, proposeEvidenceFollowup, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin };
