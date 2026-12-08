@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pruebas privadas de resolución de ELI</title>
+<style>body{font:1rem system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#17233b}button,textarea{font:inherit;margin:.5rem 0}textarea{width:100%;min-height:5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>Pruebas privadas de resolución de ELI</h1>
+<p id="status" role="status">Comprobando la sesión de WhatsEli…</p>
+<p>Función 37. Adaptación y recuperación de una tarea de prueba aislada.</p>
+<button id="run" disabled>Comprobar adaptación con Groq</button>
+<button id="repair" disabled>Probar recuperación autorizada</button><button id="read" disabled>Consultar verificación posterior</button><pre id="result" aria-live="polite"></pre>
+<a href="./">Volver a WhatsEli</a>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const status=document.querySelector('#status'), result=document.querySelector('#result');
+const client=supabase.createClient('https://ywkqfmxtceyktovyzhbt.supabase.co','sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+async function invoke(action){
+ const {data,error}=await client.functions.invoke('whatseli-v25-diagnostic-qa',{body:action});
+ if(!error)return data;
+ if(error.context instanceof Response)return error.context.json();
+ throw error;
+}
+const run=document.querySelector('#run'),repair=document.querySelector('#repair'),read=document.querySelector('#read');
+async function initialize(){
+ const check=await invoke({action:"identity"});
+ status.textContent=check?.owner?"Sesión administrativa verificada.":"Abre tu sesión de administradora en WhatsEli y vuelve a cargar.";
+ run.disabled=repair.disabled=read.disabled=!check?.owner;
+}
+async function execute(button,action){
+ button.disabled=true;
+ status.textContent="Ejecutando comprobación privada…";
+ try {
+  result.textContent=JSON.stringify(await invoke({action}),null,2);
+  status.textContent="Comprobación finalizada.";
+ }catch {status.textContent="No se pudo completar la comprobación.";}
+}
+run.addEventListener("click",()=>execute(run,"adapt"));
+repair.addEventListener("click",()=>execute(repair,"repair"));
+read.addEventListener("click",()=>{void execute(read,"result").finally(()=>{read.disabled=false;});});
+initialize().catch(()=>{status.textContent="No se pudo verificar el acceso privado.";});
+</script></html>
