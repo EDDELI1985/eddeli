@@ -34,7 +34,7 @@ Deno.serve(async req=>{
   if(topic)return send({identity,reply:await publicResearch(topic,key)});
   if(identity==="owner"&&operationsPattern.test(message))return send({identity,reply:await operationalReview(rpc)});
   if(requestTaskPattern.test(message)||naturalOperationGoal(message)){
-   const plan=await chooseOperationPlan(message,identity,key,async()=>({ok:false}));
+   const plan=await chooseOperationPlan(message,identity,key,(rpcName,args)=>["eli_memory_manage","whatseli_representative_memory"].includes(rpcName)&&["match","recall"].includes(args.p_action)?rpc(rpcName,args):Promise.resolve({ok:false}));
    return send({identity,reply:plan.length?"Propuesta de solo lectura: "+plan.filter(name=>name!=="repair_monitor").map(name=>taskToolNames[name]).join(" → "):"No encontré herramientas para ese objetivo."});
   }
   const memory=await reasoningMemory(identity,rpc,message+" "+previous);
