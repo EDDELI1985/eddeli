@@ -34,12 +34,13 @@ jobs:
           for migration in 20261208020000_whatseli_representative_memory 20261208030000_eli_persistent_operation_tasks 20261208043000_eli_monitor_evidence_and_client_reads 20261208235959_eli_v25_adapt_operation_task 20261209000000_eli_v25_personal_memory; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration.sql" supabase/migrations/
           done
-          cp "$GITHUB_WORKSPACE/supabase/migrations/20261209100000_eli_authorized_recovery.sql" supabase/migrations/
           umask 077
           supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/eli-v25-recovery37-start.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/eli-v25-recovery37-start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
           supabase status -o env > "$RUNNER_TEMP/eli-v25-recovery37.env"
       - name: Cargar incidencia aislada y autorización de un solo alcance
-        run: docker exec -i supabase_db_eli-v25-recovery37 psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/eli-v25-authorized-recovery.sql
+        run: |
+          docker exec -i supabase_db_eli-v25-recovery37 psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/eli-v25-authorized-recovery.sql
+          docker exec -i supabase_db_eli-v25-recovery37 psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261209100000_eli_authorized_recovery.sql
       - name: Detectar, seleccionar con Groq, autorizar y verificar
         run: deno run --no-check --allow-env=ACTIONS_ID_TOKEN_REQUEST_URL,ACTIONS_ID_TOKEN_REQUEST_TOKEN --allow-run=docker --allow-net supabase/tests/eli-v25-authorized-recovery.ts evidence
       - name: Retirar Supabase local
