@@ -1,4 +1,4 @@
-import { proposeEvidenceFollowup, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin } from "../_shared/eli-v25-engine.ts";
+import { operationTaskReply, proposeEvidenceFollowup, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin } from "../_shared/eli-v25-engine.ts";
 
 Deno.serve(async req=>{
  const origin=req.headers.get("origin");
@@ -19,52 +19,49 @@ Deno.serve(async req=>{
   if(["adaptacion-preparar","adaptacion-ejecutar"].includes(input.action)){
    const base=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("WHATSELI_GROQ_API_KEY");
    if(!base||!key)return send({error:"Configuración incompleta"},503);
-   const rpc=async(name,args)=>{
-    const response=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",
-     headers:{apikey:Deno.env.get("SUPABASE_ANON_KEY")||"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",
-      Authorization:authorization,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(4500)});
-    if(!response.ok)throw Error("Acceso u operación no disponible");
-    return response.json();
+   const request=(name,args,timeout=4500)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",
+    headers:{apikey:Deno.env.get("SUPABASE_ANON_KEY")||"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",
+     Authorization:authorization,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(timeout)});
+   const admit=await request("eli_v25_test_admit",{});
+   if(!admit.ok||await admit.json()!=="owner")return send({error:"Sesión administrativa requerida o límite alcanzado"},403);
+   const isolated={
+    eli_operation_task:"eli_v25_iso_operation_task",
+    eli_find_operation_tasks:"eli_v25_iso_find_operation_tasks",
+    eli_v25_adapt_operation_task:"eli_v25_iso_v25_adapt_operation_task"
    };
-   const objective="Comprueba la agenda de hoy y, a partir de sus cifras, contrasta si hay incidencias operativas registradas antes de concluir.";
-   const run=args=>rpc("eli_v25_test_task",args);
-   if(input.action==="adaptacion-preparar"){
-    const task=await run({p_action:"status"});
-    return send({prepared:task?.objective===objective&&task.evidence?.[0]?.herramienta==="agenda"});
+   const rpc=(name,args,timeout)=>isolated[name]?request(isolated[name],args,timeout):
+    Promise.resolve(new Response(JSON.stringify([]),{status:200}));
+   const objective="Verifica primero la agenda de hoy y compara las reservas con las realizadas. Decide la comprobación adicional a partir de esa evidencia, solo si hay una diferencia sin explicar.";
+   const prepare=input.action==="adaptacion-preparar";
+   const lookup=async()=>{
+    const result=await rpc("eli_find_operation_tasks",{p_query:"Verifica primero la agenda de hoy"});
+    if(!result.ok)throw Error("Tarea aislada no disponible");
+    return await result.json();
+   };
+   const state=async task=>{
+    const result=await rpc("eli_operation_task",{p_action:"status",p_task:task});
+    if(!result.ok)throw Error("Estado aislado no disponible");
+    return await result.json();
+   };
+   const existing=await lookup();
+   if(prepare&&existing.length>0){
+    const job=await state(existing[0].id);
+    return send({prepared:!!job.evidence.length,environment:"fixture aislada",plan:job.plan,state:job.state});
    }
-   const identity=await rpc("eli_v25_test_admit",{});
-   if(identity!=="owner")return send({error:"Sesión administrativa requerida o límite alcanzado"},403);
-   const task=await run({p_action:"status"});
-   if(task?.objective===objective&&task.revised&&task.step>task.plan.length&&task.plan.includes("incidents")){
-    const last=task.evidence.at(-1), metrics=last?.resultado;
-    if(last?.herramienta!=="incidents"||!Number.isSafeInteger(metrics?.eventos)||!Number.isSafeInteger(metrics?.fallos_cron))
-     return send({error:"Falta la evidencia final de incidencias"},409);
-    let diagnostic=null;
-    const observe=event=>{diagnostic=event;console.info(JSON.stringify({event:"v25_no_followup",...event}));};
-    const evidence={herramienta:"incidents",resultado:{eventos:metrics.eventos,fallos_cron:metrics.fallos_cron}};
-    const proposal=await proposeEvidenceFollowup({...task,revised:false,evidence:[evidence]},["academy"],key,observe);
-    let accessDiagnostic=false;
-    try {
-     const info=await rpc("eli_internal_diagnostics",{p_area:"access"});
-     accessDiagnostic=!!info&&typeof info==="object"&&!Array.isArray(info);
-    } catch {}
-    return send({noFollowup:!proposal&&diagnostic?.outcome==="no_followup",diagnostic,accessDiagnostic,persistedStages:task.plan.length});
-   }
-   if(task?.objective!==objective||task.revised||task.step!==2||task.plan.length!==1||
-    task.evidence.length!==1||task.evidence[0].herramienta!=="agenda")
-    return send({error:"Falta la evidencia inicial de la prueba"},409);
-   const prior=task.evidence[0], metrics=prior.resultado;
-   if(!Number.isSafeInteger(metrics?.reservas)||!Number.isSafeInteger(metrics?.realizadas))
-    return send({error:"La evidencia inicial no contiene las cifras previstas"},409);
+   if(!prepare&&existing.length!==1)return send({error:"Falta la tarea aislada"},409);
+   const before=prepare?null:await state(existing[0].id);
    let diagnostic=null;
-   const observe=event=>{diagnostic=event;console.info(JSON.stringify({event:"v25_adaptation",...event}));};
-   const proposal=await proposeEvidenceFollowup({...task,evidence:[{herramienta:"agenda",resultado:{reservas:metrics.reservas,realizadas:metrics.realizadas}}]},["incidents"],key,observe);
-   if(!proposal)return send({proposed:false,diagnostic});
-   const revised=await run({p_action:"adapt",p_id:task.id,p_step:task.step,p_extra:proposal.tool,p_hypothesis:proposal.hypothesis});
-   if(!revised.revised||revised.plan[revised.step-1]!==proposal.tool)return send({error:"Etapa no incorporada"},409);
-   const finished=await run({p_action:"advance",p_id:task.id,p_step:revised.step});
-   return send({proposed:true,diagnostic,tool:proposal.tool,executed:finished.evidence.at(-1)?.herramienta===proposal.tool,
-    priorEvidencePreserved:JSON.stringify(finished.evidence[0])===JSON.stringify(prior),evidenceCount:finished.evidence.length});
+   const observe=event=>{diagnostic=event;console.info(JSON.stringify({event:"v25_operation_adaptation",...event}));};
+   const id=crypto.randomUUID();
+   const message=prepare?"Inicia una tarea para "+objective:"Continúa tarea "+before.id;
+   const reply=await operationTaskReply(message,"owner",id,rpc,key,observe);
+   const job=await state(prepare?id:before.id);
+   if(!job)return send({error:reply||"El ejecutor no creó una tarea"},409);
+   const verified=job.evidence.filter(row=>row.estado==="verificada").map(row=>row.herramienta);
+   const added=job.evidence.find(row=>row.adaptacion)?.adaptacion.etapa??null;
+   return send({prepared:prepare&&verified.length>0,environment:"fixture aislada",plan:job.plan,state:job.state,
+    verified,added,addedExecuted:!!added&&verified.includes(added),diagnostic,
+    priorEvidencePreserved:before?JSON.stringify(job.evidence.slice(0,before.evidence.length))===JSON.stringify(before.evidence):null});
   }
   const message=typeof input.message==="string"?input.message.trim():"";
   const previous=typeof input.previous==="string"?input.previous.slice(0,500):"";

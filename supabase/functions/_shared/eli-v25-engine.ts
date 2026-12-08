@@ -233,18 +233,19 @@ async function advanceOperationBatch(job,requestId,rpc){
  return job;
 }
 
-async function adaptOperationTask(job,identity,rpc,secret){
- if(!job||!secret||!["pending","complete"].includes(job.state)||job.plan.length>=6
-   ||job.plan.includes("repair_monitor")||job.evidence.some(row=>row.adaptacion))return job;
- const last=job.evidence.at(-1);
- if(last?.estado!=="verificada")return job;
+async function adaptOperationTask(job,identity,rpc,secret,observe=()=>{}){
+ const last=job?.evidence.at(-1);
+ const skip=!job?"missing_task":!secret?"missing_configuration":!["pending","complete"].includes(job.state)?"unsupported_state":
+  job.plan.length>=6?"plan_full":job.plan.includes("repair_monitor")?"repair_in_plan":
+  job.evidence.some(row=>row.adaptacion)?"already_revised":last?.estado!=="verificada"?"missing_evidence":null;
+ if(skip){observe({outcome:skip,http:null,finishReason:null,usage:null,responseMs:null,totalMs:0});return job;}
  const fields=["reservas","realizadas","solicitudes_devuelta","eventos_registrados","fallos_cron_registrados"];
  const metrics=Object.fromEntries(fields.filter(field=>Number.isSafeInteger(last.resultado?.[field]))
   .map(field=>[field,last.resultado[field]]));
  const evidence={herramienta:last.herramienta,resultado:{estado:"verificada",...metrics}};
  const allowed=taskAreas.filter(([name])=>identity==="owner"||["agenda","elianne"].includes(name))
   .map(([name])=>name);
- const proposal=await proposeEvidenceFollowup({...job,evidence:[evidence]},allowed,secret);
+ const proposal=await proposeEvidenceFollowup({...job,evidence:[evidence]},allowed,secret,observe);
  if(!proposal)return job;
  const response=await rpc("eli_v25_adapt_operation_task",{p_task:job.id,p_step:job.step,
   p_tool:proposal.tool,p_hypothesis:proposal.hypothesis});
@@ -252,7 +253,7 @@ async function adaptOperationTask(job,identity,rpc,secret){
  return await response.json()||job;
 }
 
-async function operationTaskReply(message,identity,requestId,rpc,secret){
+async function operationTaskReply(message,identity,requestId,rpc,secret,observe=event=>console.info(JSON.stringify({event:"v25_operation_adaptation",...event}))){
  if(!["owner","representative"].includes(identity))return null;
  const control=message.match(taskControlPattern),confirm=message.match(taskRepairPattern),named=!control&&!confirm?message.match(taskByObjective):null;
  const objective=(message.match(requestTaskPattern)?.[1]||(!control&&!confirm&&!named?naturalOperationGoal(message):null))?.trim();
@@ -285,7 +286,7 @@ async function operationTaskReply(message,identity,requestId,rpc,secret){
   const job=await response.json();
   const resume=objective||(!confirm&&(control||named)&&!/^(?:estado|revisa)/i.test((control||named)[1]));
   if(!resume)return formatOperationTask(job);
-  const current=objective?job:await adaptOperationTask(job,identity,rpc,secret);
+  const current=objective?job:await adaptOperationTask(job,identity,rpc,secret,observe);
   return formatOperationTask(await advanceOperationBatch(current,requestId,rpc));
  }catch{return "No pude verificar la tarea. Consulta su estado antes de reintentar.";}
 }
