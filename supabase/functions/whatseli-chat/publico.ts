@@ -2,7 +2,7 @@ import { answer, callGroq, origin, respond, scrubGroq } from "../_shared/eli-v25
 
 const sections = {
   citas: "Puedes pedir cita sin registrarte. Elige un servicio, un día y una hora en el formulario. Eli Beauty Studio confirma el turno.",
-  tarjetas: "Cualquier persona puede crear, descargar y compartir una ELI Gift Card sin cuenta. El importe mínimo es de 1.500 CUP y el salón confirma el pago antes de cargar el saldo.",
+  tarjetas: "Cualquiera puede crear, descargar y compartir una ELI Gift Card sin cuenta. Elige un diseño, indica el nombre de quien recibe el regalo y un importe desde 1.500 CUP. El nombre del remitente y la dedicatoria son opcionales. Puedes compartirla por WhatsApp. El salón confirma el pago antes de cargar el saldo.",
   club: "Puedes explorar el Club ELI sin cuenta. La tarjeta personal, los sellos y los premios de cada socia requieren su acceso privado.",
   academia: "ELI Beauty Academy ofrece formación en belleza, incluido el curso de extensiones de pestañas. En EDDELI, abre Academia para ver la formación y los requisitos de acceso.",
   eddeli: "EDDELI reúne el Club ELI, las citas de Eli Beauty Studio, ELI Gift Card y ELI Beauty Academy."
@@ -67,7 +67,8 @@ function publicGuide(message: string, previous: string[]) {
 }
 
 export async function answerPublic(req: Request) {
-  if (req.headers.get("origin") !== origin || req.headers.has("authorization")) {
+  const requestOrigin = req.headers.get("origin");
+  if ((requestOrigin && requestOrigin !== origin) || req.headers.has("authorization")) {
     return respond({error:"Acceso público no válido."},403);
   }
   const input = await readInput(req);
@@ -109,11 +110,9 @@ export async function answerPublic(req: Request) {
           const content = (await response.json()).choices?.[0]?.message?.content;
           const result = JSON.parse(content ?? "{}");
           if (typeof result.reply === "string" && result.reply.trim()) {
-            return respond({
-              engine:"openai/gpt-oss-20b",
-              reply:result.reply.replace(/https?:\/\/\S+/gi, "").trim().slice(0,800),
-              link:Object.hasOwn(sections, result.link) ? result.link : fallback.link
-            });
+            const link = fallback.link ?? (Object.hasOwn(sections, result.link) ? result.link : undefined);
+            const groundedReply = link === "tarjetas" ? sections.tarjetas : result.reply.replace(/https?:\/\/\S+/gi, "").trim().slice(0,800);
+            return respond({engine:"openai/gpt-oss-20b", reply:groundedReply, link});
           }
         }
       }
