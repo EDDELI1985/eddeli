@@ -2457,14 +2457,26 @@ var qrcode = function() {
   }
 
   function download(file) {
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
+    // The Club embeds this page. Start the download in the host document
+    // when it is on the same origin so it belongs to the Club's browser tab.
+    let target = document;
+    try {
+      if (window.parent !== window && window.parent.location.origin === location.origin) {
+        target = window.parent.document;
+      }
+    } catch {
+      // A cross-origin host keeps the download in this document.
+    }
+    const urls = target.defaultView.URL;
+    const url = urls.createObjectURL(file);
+    const link = target.createElement('a');
     link.href = url;
     link.download = file.name;
-    document.body.append(link);
+    link.hidden = true;
+    target.body.append(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setTimeout(() => urls.revokeObjectURL(url), 60000);
   }
 
   async function share(file) {
@@ -2481,5 +2493,5 @@ var qrcode = function() {
     return 'downloaded';
   }
 
-  window.eliGiftArtwork = { version: 2, render, png, download, share };
+  window.eliGiftArtwork = { version: 3, render, png, download, share };
 })();
