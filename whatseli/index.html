@@ -38,7 +38,7 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 #messageSearchForm button{width:auto;margin:0}
 #messageSearchResults{padding-left:1.35rem}
 #messageSearchResults li{overflow-wrap:anywhere;white-space:pre-wrap;margin-block:.6rem}
-</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script><script defer src="../eli-gift-card-artwork.js?v=gratis-1"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="../eli-gift-card-artwork.js?v=reparacion-1"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
 <header><div><h1>WhatsEli</h1><small>Tu espacio de comunicación</small></div><a href="../#club-eli">Volver al Club</a></header>
 <div id="notice" class="notice" role="status" hidden></div>
 <section id="clubEntry" class="panel" hidden><h2>Tu WhatsEli</h2><p id="clubGuide">Elige cómo entrar la primera vez.</p><button id="clubStart">Empezar con mi perfil del Club</button><button id="clubRecover">Recuperar mis chats anteriores</button><form id="clubProof" hidden><label>Correo de tu WhatsEli anterior<input type="email" name="email" autocomplete="username" required></label><label>Contraseña de WhatsEli<input type="password" name="password" autocomplete="current-password" required></label><button>Vincular y abrir mis chats</button></form><a href="?acceso=anterior">Entrar con mi cuenta de WhatsEli</a> · <a href="../comunidad.html#perfil">Volver a Comunidad</a></section><section id="login" class="panel" hidden><div style="text-align:center;padding:18px 0"><div class="avatar profile-photo" style="border:2px solid #d5b674">E</div><h2>Bienvenida a WhatsEli</h2><p>Tu espacio para conversar.</p><a href="?desde=comunidad">Entrar con mi perfil de Comunidad</a></div><div class="actions"><button type="button" id="showLogin">Iniciar sesión</button><button type="button" id="showSignup">Crear cuenta gratis</button></div><form id="loginForm"><label for="email">Tu correo electrónico</label><input id="email" type="email" autocomplete="email" required><label for="password">Tu contraseña de WhatsEli o EDDELI</label><input id="password" type="password" autocomplete="current-password" required><button id="loginSubmit">Entrar</button></form><form id="signupForm" hidden><label for="signupName">Nombre y apellidos</label><input id="signupName" maxlength="100" autocomplete="name" required><label for="signupEmail">Tu correo electrónico</label><input id="signupEmail" type="email" autocomplete="email" required><label for="signupPassword">Crea tu contraseña</label><input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required><p class="muted">Mínimo 8 caracteres. Combina letras y números; no uses la contraseña de tu correo. El servidor puede pedir requisitos adicionales.</p><button id="signupSubmit">Crear cuenta</button></form><label class="privacy-option"><input id="showAuthPassword" type="checkbox"> Mostrar contraseña</label><div id="signupStatus" role="status" style="padding:14px 0;white-space:pre-wrap"></div><details id="emailAccess"><summary>Entrar por correo sin contraseña</summary><form id="emailAccessForm"><label for="accessEmail">Tu correo electrónico</label><input id="accessEmail" type="email" autocomplete="email" required><button id="accessSubmit">Enviar enlace de acceso</button></form><p class="muted">Sujeto a los límites de envío del servidor.</p></details><button type="button" class="return-link" id="resendConfirmation">Reenviar confirmación de mi correo</button><button type="button" class="return-link" id="recoverAccount">Olvidé mi contraseña</button><p class="muted">Si ya tienes cuenta en EDDELI, utiliza el mismo correo y contraseña. No necesitas registrarte otra vez.</p><p class="muted">La Academia conserva sus propios requisitos de acceso.</p></section>
@@ -720,7 +720,7 @@ async function giftAction(button,work){
 }
 let giftModels;
 async function loadGiftModels(){
-  if(!giftModels)giftModels=fetch("../eli-gift-card-preview.html?v=gift-gratis-1").then(response=>{
+  if(!giftModels)giftModels=fetch("../eli-gift-card-preview.html?v=gift-repair-1").then(response=>{
     if(!response.ok)throw Error("No se pudo cargar el diseño aprobado.");
     return response.text();
   }).then(source=>{
@@ -734,21 +734,23 @@ function giftArtworkActions(output,card){
   const prepare=giftElement("button","Preparar tarjeta personalizada");
   prepare.type="button";
   prepare.onclick=()=>giftAction(prepare,async()=>{
+    const artwork=window.eliGiftArtwork;
+    if(!artwork)throw Error("No se pudo cargar el generador de tarjetas. Recarga la página y vuelve a intentarlo.");
     const models=await loadGiftModels();
     const canvas=document.createElement("canvas");
     canvas.setAttribute("role","img");
     canvas.style.cssText="display:block;width:100%;height:auto";
-    await eliGiftArtwork.render(canvas,models[card.design-1],card);
-    const blob=await eliGiftArtwork.png(canvas);
+    await artwork.render(canvas,models[card.design-1],card);
+    const blob=await artwork.png(canvas);
     if(!output.isConnected||!staffAccess)return;
     const file=new File([blob],"ELI-Gift-Card.png",{type:"image/png"});
     const download=giftElement("button","Descargar tarjeta");
     download.type="button";
-    download.onclick=()=>eliGiftArtwork.download(file);
+    download.onclick=()=>artwork.download(file);
     const share=giftElement("button","Compartir regalo");
     share.type="button";
     share.onclick=()=>giftAction(share,async()=>{
-      if(await eliGiftArtwork.share(file)==="downloaded")giftStatus("Tarjeta descargada. Puedes adjuntar el PNG desde tu aplicación.");
+      if(await artwork.share(file)==="downloaded")giftStatus("Tarjeta descargada. Puedes adjuntar el PNG desde tu aplicación.");
     });
     prepare.replaceWith(canvas,download,share);
   });
