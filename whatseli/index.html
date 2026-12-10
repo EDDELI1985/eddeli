@@ -57,9 +57,9 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 <button type="button" id="adminAskElianne">Consultar con ELI el estado de Elianne</button>
 </div><details id="giftCardAdmin"><summary>ELI Gift Card</summary>
 <p id="giftAdminStatus" role="status"></p>
-<button type="button" id="giftList">Consultar solicitudes</button>
+<div id="giftManagement" hidden><button type="button" id="giftList">Consultar solicitudes</button>
 <form id="giftSearch"><label>Referencia de solicitud <input name="request" required></label><button>Consultar historial</button></form>
-<div id="giftResults"></div>
+<div id="giftResults"></div></div>
 <form id="giftScanForm"><label>Código QR o referencia <input name="code" required></label><button>Consultar tarjeta</button></form>
 <button type="button" id="giftCamera">Escanear con cámara</button>
 <video id="giftVideo" playsinline muted hidden style="max-width:100%"></video>
@@ -120,7 +120,7 @@ $("pushDisable").onclick=async()=>{if(pushBusy)return;pushBusy=true;$("pushDisab
 const show=id=>{["login","profile","inbox","chat"].forEach(x=>$(x).hidden=x!==id);if(id==="chat"){triSyncSound();renderOtherChats();paintOutbox();}else{triObserver?.disconnect();closeMessageSearch();}document.querySelector("main").dataset.view=id;if(id==="inbox")selectTab("chats");if(id==="profile")$("profileBack").hidden=!contact;syncNavigation();};
 const notice=t=>{$("notice").textContent=t||"";$("notice").hidden=!t;};
 let db,user,contact,busy=false,activeThread=null,refreshBusy=false;
-let staffAccess=false,staffRole="client",eliRenderKey=null,directRenderKey=null;function clearStaffAccess(){stopGiftCamera();$("giftResults").replaceChildren();$("giftConsume").replaceChildren();$("giftCardAdmin").open=false;staffAccess=false;staffRole="client";eliRenderKey=null;directRenderKey=null;$("tabAdmin").hidden=true;$("adminView").hidden=true;$("adminGreeting").textContent="";$("adminRoleLabel").textContent="";}const checkinPanel=$("agendaCheckinSettings");
+let staffAccess=false,staffRole="client",eliRenderKey=null,directRenderKey=null;function clearStaffAccess(){stopGiftCamera();$("giftResults").replaceChildren();$("giftConsume").replaceChildren();$("giftCardAdmin").open=false;$("giftManagement").hidden=true;staffAccess=false;staffRole="client";eliRenderKey=null;directRenderKey=null;$("tabAdmin").hidden=true;$("adminView").hidden=true;$("adminGreeting").textContent="";$("adminRoleLabel").textContent="";}const checkinPanel=$("agendaCheckinSettings");
 const checkinForm=$("agendaCheckinForm");
 async function refreshAgendaCheckin(payload={}) {
  const owner=user?.id;
@@ -828,9 +828,10 @@ async function giftLookup(qr){
   const output=$("giftConsume");
   output.replaceChildren();
   const card=await giftRpc("eli_gift_lookup",{p_qr:qr});
-  output.append(giftElement("p",card.holder+" · Modelo "+card.design+" · Saldo "+card.balance+" CUP"));
+  const balance="Saldo "+card.balance+" CUP";
+  output.append(giftElement("p",card.holder?card.holder+" · Modelo "+card.design+" · "+balance:balance));
   if(card.blocked_at){output.append(giftElement("p","Tarjeta bloqueada."));return;}
-  giftArtworkActions(output,{...card,amount:card.initial});
+  if(card.qr)giftArtworkActions(output,{...card,amount:card.initial});
   if(Number(card.balance)===0){output.append(giftElement("p","Tarjeta con saldo agotado."));return;}
   if(!card.services.length){output.append(giftElement("p","El catálogo no tiene servicios disponibles."));return;}
   const form=document.createElement("form");
@@ -885,7 +886,7 @@ $("giftScanForm").onsubmit=e=>{
   const code=e.currentTarget.elements.code.value.trim();
   return giftAction(e.submitter,async()=>{
     if(!giftUuid.test(code))throw Error("Introduce un código o una referencia válida.");
-    const [request]=await giftRpc("eli_gift_history",{p_request:code});
+    const [request]=$("giftManagement").hidden?[]:await giftRpc("eli_gift_history",{p_request:code});
     if(request&&!request.card)throw Error("La solicitud está pendiente de pago.");
     await giftLookup(request?.card?.qr||code);
   });
@@ -946,8 +947,13 @@ $("giftCamera").onclick=()=>giftAction($("giftCamera"),async()=>{
   }
   void scan();
 });
-$("giftCardAdmin").addEventListener("toggle",()=>{
-  if(!$("giftCardAdmin").open)stopGiftCamera();
+$("giftCardAdmin").addEventListener("toggle",async()=>{
+  $("giftManagement").hidden=true;
+  if(!$("giftCardAdmin").open){stopGiftCamera();return;}
+  try{
+    const canManage=await giftRpc("eli_gift_can_manage");
+    if($("giftCardAdmin").open)$("giftManagement").hidden=!canManage;
+  }catch(error){giftStatus(error.message);}
 });
 window.addEventListener("pagehide",stopGiftCamera);
 
