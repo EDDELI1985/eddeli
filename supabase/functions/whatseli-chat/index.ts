@@ -1,455 +1,5 @@
-import { isPrivateToolMessage, runAdministrativeTool } from "./admin-tools.ts";
-function answer(input, previous={}) {
-  const q=String(input||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
-  const app="https://eddeli1985.github.io/eddeli/";
-  const booking="https://elibeautystudio.blogspot.com/";
-  const old=previous||{};
-  let service=/\b(largas?|long nails)\b/.test(q)?"long_nails":/\b(cortas?|short nails)\b/.test(q)?"short_nails":/pest[a-z]{2,}|lash|extensiones/.test(q)?"lashes":/u[nñ]as|manicura|acrilic|relleno/.test(q)?"nails":/facial|limpieza de cutis/.test(q)?"facial":/cejas|microblading/.test(q)?"brows":"";
-  const explicitService=!!service;
-  if(!service && !/otra cosa|otro tema|cambiar de tema/.test(q)) service=old.service||"";
-  const label={lashes:"extensiones de pestañas",nails:"uñas",short_nails:"relleno de uñas cortas",long_nails:"relleno de uñas largas",facial:"facial",brows:"cejas"};
-  const result=(reply,topic=old.topic||"",s=service)=>({reply,topic,service:s});
-  if(!q) return result("¡Hola! Soy ELI 💕 Por ahora puedo interpretar mensajes de texto. Escríbeme tu consulta y te ayudo con citas, servicios, el Club de Fans ELI o la academia.");
-  if(/dolor (fuerte|intenso)|no veo|vision borrosa|ojo hinchado|ojo inflamado|reaccion alergica|ardor intenso/.test(q)) return result("Siento que estés pasando por eso. Si tienes dolor intenso, cambios en la visión o una reacción importante, busca atención médica urgente. No intentes retirar las extensiones por tu cuenta. Nuestro equipo también puede orientarte sobre el servicio realizado.","human","");
-  if(/hablar con (una persona|alguien|la administradora|dairovis)|atencion humana|persona real|reclamo|queja|devolucion|reembolso/.test(q)) return result("Entiendo 💕 Deja aquí tu consulta y, si corresponde, el código de tu reserva. Nuestro equipo podrá revisarla en este chat. No me envíes contraseñas ni datos bancarios.","human","");
-  const price=/precio|cu[aá]nt[oa]s? (cuesta|vale|sale|cobran|es)|cost[oa]|tarifa|cuanto (cobran|sale|vale|cuesta)|\bcuanto\b|\bcuestan\b/.test(q);
-  const book=/cita|reserv|turno|agend|disponib|horario|manana|hoy|pasado manana|cancel|reprogram|cambiar (la|mi)|\bsabado\b|\bdomingo\b/.test(q);
-  const club=/club|socia|socio|sello|tarjeta|carnet|descuento|beneficio|premio|\bqr\b|fidelidad/.test(q);
-  const academy=/curso|academia|estudi|alumn|matricula|certific|leccion|aprender|formacion/.test(q);
-  const account=/contrasena|clave|iniciar sesion|no puedo entrar|no me deja|recuper|registr|crear (mi |un )?perfil|mi perfil/.test(q);
-  const appIntent=/eddeli|aplicacion|descargar|instalar|\blink\b|enlace/.test(q);
-  const care=/cuidad|duran|duracion|mantenimiento|mojar|lavar|retocar|retiro|retirar/.test(q);
-  const parts=[]; let topic="";
-  if(price){
-    topic="price";
-    if(service==="facial") parts.push("El facial tiene un precio de referencia de 1.000 CUP. Confirma la tarifa vigente al solicitar tu cita.");
-    else if(service==="short_nails") parts.push("El relleno de uñas cortas tiene un precio de referencia de 1.000 CUP. Confirma la tarifa vigente al reservar.");
-    else if(service==="long_nails") parts.push("El relleno de uñas largas tiene un precio de referencia de 1.500 CUP. Confirma la tarifa vigente al reservar.");
-    else if(service==="nails") parts.push("Para relleno de uñas, las tarifas de referencia son 1.000 CUP para cortas y 1.500 CUP para largas. Otros trabajos pueden tener precios distintos. ¿Buscas un relleno u otro diseño?");
-    else if(service) parts.push("Para conocer el precio actualizado de "+label[service]+", consulta el servicio en "+booking+" . No quiero darte una tarifa incorrecta.");
-    else if(academy) parts.push("El precio y las condiciones de cada curso deben confirmarse en la Academia de EDDELI.");
-    else parts.push("¿De qué servicio quieres conocer el precio: pestañas, uñas, facial o cejas?");
-  }
-  if(book){
-    topic="booking";
-    if(/cancel|reprogram|cambiar|modificar/.test(q)) parts.push("Para modificar o cancelar tu cita, escribe aquí tu código de reserva y la fecha que tenías. Nuestro equipo debe confirmar cualquier cambio.");
-    else parts.push("Puedes solicitar tu cita"+(service?" de "+label[service]:"")+" desde "+booking+" → Reservar citas. Selecciona el servicio, fecha y hora y envía la solicitud. Nuestro equipo confirmará la disponibilidad; la solicitud no confirma por sí sola el turno.");
-  }
-  if(club){
-    topic="club";
-    if(/sello|\bqr\b|premio|beneficio/.test(q)) parts.push("Con tu tarjeta digital del Club de Fans ELI acumulas sellos. Después de cada pago, pide a la administradora el QR para desbloquear tu próximo sello. Cada 3 sellos puedes acceder a los beneficios previstos por el club. Consulta tu progreso en EDDELI.");
-    if(/tarjeta|carnet|perfil|codigo/.test(q)) parts.push("Para acceder a tu tarjeta, crea tu perfil y solicita una cita vinculada al Club en EDDELI. Si ya tienes número de socia, conserva el mismo; si el sistema solicita algún dato adicional, nuestro equipo te orientará.");
-    if(/descuento|beneficio|premio/.test(q)) parts.push("Al pedir una cita y marcar «Unirme al Club de Fans ELI» puedes optar al 5 % de descuento según las condiciones vigentes.");
-    if(!/sello|\bqr\b|premio|beneficio|tarjeta|carnet|perfil|codigo|descuento/.test(q)) parts.push("¡Nos encantará tenerte en el Club de Fans ELI! Solicita tu cita en "+booking+" y marca «Unirme al Club de Fans ELI». Una vez confirmada la incorporación, conserva tu número de socia.");
-    parts.push("Accede al club desde "+app);
-  }
-  if(academy){
-    topic="academy";
-    parts.push("En ELI BEAUTY ACADEMY encontrarás formación de belleza, incluido el curso de extensiones de pestañas. Entra en "+app+" → Academia, crea tu cuenta o inicia sesión y solicita el acceso. El equipo confirma las condiciones, evaluación y certificación de cada curso.");
-  }
-  if(account){
-    topic="account";
-    parts.push("Entra en "+app+" y abre la sección de acceso o tu perfil. Si olvidaste tu contraseña, utiliza la opción de recuperación si está disponible. Si no puedes entrar, indícame qué mensaje de error ves; nunca compartas tu contraseña.");
-  }
-  if(appIntent&&!academy&&!club&&!account){
-    topic="app";
-    parts.push("EDDELI es nuestra aplicación para acceder al Club de Fans ELI, la comunidad y ELI BEAUTY ACADEMY. Entra aquí: "+app+" . ¿Quieres ayuda para acceder al club, crear tu perfil o conocer los cursos?");
-  }
-  if(care && !academy){
-    topic=topic||"aftercare";
-    if(service==="lashes") parts.push("Para cuidar tus extensiones, evita frotarte los ojos y tirar de las pestañas. Límpialas suavemente con un producto adecuado y consulta a tu especialista sobre el mantenimiento según la técnica.");
-    else parts.push("Los cuidados dependen del servicio y de la técnica utilizada. ¿Te refieres a pestañas, uñas, cejas o facial?");
-  }
-  if(parts.length) return result(parts.join("\n\n"),topic);
-  if(/^(gracias|muchas gracias|perfecto|ok|vale|entendido|muy bien|genial|listo)(\s|$)/.test(q)) return result("¡Con mucho gusto! 💕 Estoy aquí si necesitas algo más.");
-  if(/^(si|claro|quiero|me interesa|dale|y como|como hago|como|donde)(\s|$)/.test(q)&&old.topic){
-    const follow={booking:"¡Perfecto! Para solicitar tu cita, entra en "+booking+" y selecciona Reservar citas. Si necesitas ayuda, dime qué servicio quieres.",price:"¿Quieres conocer la tarifa de "+(label[service]||"algún servicio en particular")+" o prefieres solicitar una cita?",club:"Para continuar, entra en "+app+" y abre el Club de Fans ELI. ¿Necesitas ayuda con tu perfil, tu tarjeta o tus sellos?",academy:"Entra en "+app+" y abre Academia. ¿Quieres conocer los cursos o necesitas ayuda con el acceso?",account:"¿Qué problema aparece al entrar en EDDELI? Dime el mensaje que ves, sin enviarme tu contraseña.",app:"Abre "+app+" . ¿Quieres entrar al club o a la academia?",services:"¿Quieres saber el precio o solicitar una cita?",aftercare:"Dime qué servicio te realizaste y qué duda tienes.",human:"Cuéntame aquí qué necesitas que revise nuestro equipo."};
-    return result(follow[old.topic]||"Cuéntame un poco más para ayudarte.");
-  }
-  if(explicitService) return result("¡Claro! 💕 ¿Quieres conocer el precio de "+label[service]+", solicitar una cita o recibir información sobre el servicio?","services");
-  if(/^(hola|buenas|buenos dias|buenas tardes|buenas noches|holi|hey)(\s|$)/.test(q)) return result("¡Hola! 💕 Bienvenida a Eli Beauty Studio. Soy ELI, tu asistente. ¿Te ayudo a pedir una cita, conocer nuestros servicios, entrar al Club de Fans ELI o descubrir la academia?");
-  return result("Quiero ayudarte bien 💕 ¿Puedes contarme un poco más? Puedo orientarte sobre citas, precios, servicios, Club de Fans ELI, EDDELI y la academia. Si necesitas algo distinto, nuestro equipo puede revisar tu consulta.");
-}
+import { personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
-
-function verifiedEliIdentity(user, role) {
-  if (role === "admin" && typeof user.email_confirmed_at === "string" &&
-      user.email?.toLowerCase() === "beautyelistudio@gmail.com") return "owner";
-  if (role === "admin") return "admin";
-  if (role === "representative") return "representative";
-  return "client";
-}
-function needsIdentityReply(text) {
-  return /^(hola(?: eli)?|buenas|buenos dias|buenas tardes|buenas noches|quien soy|que permisos tengo|reconoces mi cuenta)[?!. ]*$/.test(text.replace(/^[¿¡]+/,""));
-}
-async function ownerToolsReply(identity, message, rpc) {
-  const clean = message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-  if (identity === "owner" && /\b(elianne|seguimiento|consultas programadas)\b/.test(clean) && /\b(estado|como va|coordinar|revisar|consultar|enviadas|pendientes|programadas)\b/.test(clean)) {
-    const response = await rpc("whatseli_admin_agenda_checkin", {});
-    if (!response.ok) return "No pude verificar el estado de las consultas de agenda. Revisa Administración de WhatsEli.";
-    const status = await response.json();
-    if (typeof status?.enabled !== "boolean") return "El servidor no devolvió un estado de agenda válido.";
-    return "Las consultas a Elianne están "+(status.enabled?"habilitadas":"pausadas")+". Consultas programadas enviadas: "+status.sent+". Pendientes: "+status.pending+". Vencidas sin respuesta: "+(status.expired??0)+". Puedes cambiar el horario en Administración de WhatsEli.";
-  }
-  if (!needsIdentityReply(clean)) return null;
-  if (identity === "owner") return "He verificado tu cuenta de administradora general de EDDELI. Puedes preguntarme por las citas de hoy o por el estado de las consultas a Elianne. En Administración tienes la agenda, los cobros y los horarios.";
-  if (identity === "representative") return "He verificado tu acceso de representante de ELI BEAUTY STUDIO. Puedo consultar la agenda y orientarte para registrar servicios y cobros.";
-  if (identity === "admin") return "He verificado tu acceso administrativo a EDDELI.";
-  return null;
-}
-
-function staffPaymentReply(role, message) {
-  const clean = message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-  if (!/\b(pag[oó]|pago|cobr[oó]|cobro|abon[oó]|abono)\b/.test(clean)) return null;
-  if (!["admin","representative"].includes(role)) return null;
-  const agendaLink = "https://eddeli1985.github.io/eddeli/whatseli/agenda.html";
-  if (/\b(no pago|no cobro|sin pagar|sin cobrar|pendiente de pago)\b/.test(clean)) return "Si el pago sigue pendiente, puedes revisar la reserva en "+agendaLink+" . Cuando se reciba, registra el importe real desde Servicios realizados y cobros.";
-  return "¿Qué reserva corresponde y cuánto recibió el salón en CUP? Abre "+agendaLink+" , selecciona la cita y guarda el servicio realizado con el importe real. Si la clienta pertenece al Club y le corresponde, ofrécele el QR del salón después del pago.";
-}
-
-const salonClock = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Havana", year:"numeric", month:"2-digit", day:"2-digit" });
-
-function salonAgendaDay(message, previous, now = new Date()) {
-  const clean = message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-  const prior = previous.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-  if (/cancel|mueve|modifi|cambia|reservame|anota|registra|confirma (la|una|el)/.test(clean)) return null;
-  const asksAgenda = /\bagenda\b|\bcitas? (tengo|tenemos|hay|quedan|de hoy|de manana|programadas|confirmadas)|\bturnos? (tengo|tenemos|hay|quedan|de hoy|de manana)/.test(clean);
-  const followsAgenda = /\bagenda\b|\bcitas? (tenemos|hay|tengo|quedan)/.test(prior) && /^(y |para )?(hoy|manana|pasado manana)[?!. ]*$/.test(clean.trim());
-  if (!asksAgenda && !followsAgenda) return null;
-  if (/\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo|semana|mes)\b|\d/.test(clean)) return null;
-  const parts = Object.fromEntries(salonClock.formatToParts(now).map(item=>[item.type,item.value]));
-  const offset = /pasado manana/.test(clean) ? 2 : /manana/.test(clean) ? 1 : 0;
-  return new Date(Date.UTC(+parts.year,+parts.month-1,+parts.day+offset)).toISOString().slice(0,10);
-}
-
-const giftCardTopic=/\b(?:eli gift cards?|tarjetas? (?:de regalo|regalo))\b/i;
-const giftCardPrivatePrefix="Consulta privada de ELI Gift Card";
-async function giftCardReply(message,rpc){
- const reference=message.match(/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i)?.[0];
- if(!reference)return giftCardPrivatePrefix+". Escribe la referencia de la solicitud para revisar su estado, saldo y consumos.";
- try{
-  const response=await rpc("eli_gift_history",{p_request:reference});
-  if(!response.ok)return giftCardPrivatePrefix+". Consulta no disponible para esta cuenta.";
-  const [entry]=await response.json();
-  if(!entry)return giftCardPrivatePrefix+". No encontré la referencia.";
-  if(!entry.card)return giftCardPrivatePrefix+". Solicitud pendiente de confirmación de "+entry.amount+" CUP.";
-  const recent=(entry.consumptions||[]).slice(-5).map(item=>" • "+item.service_name+" · "+item.amount+" CUP");
-  return giftCardPrivatePrefix+". Emitida por "+entry.card.initial+" CUP. Saldo "+entry.card.balance+" CUP. Consumos registrados: "+(entry.consumptions||[]).length+(recent.length?"\n"+recent.join("\n"):"");
- }catch{return giftCardPrivatePrefix+". No pude verificar el historial.";}
-}
-
-async function staffAgendaReply(role, message, previous, rpc) {
-  const date = salonAgendaDay(message, previous);
-  if (!date) return null;
-  if (!["admin","representative"].includes(role)) return null;
-  const agendaLink = "https://eddeli1985.github.io/eddeli/whatseli/agenda.html";
-  const agenda = await rpc("whatseli_agenda_day", {p_date:date});
-  if (!agenda.ok) return "No pude consultar la agenda autorizada. Prueba abrirla directamente: "+agendaLink;
-  const rows = await agenda.json();
-  if (!Array.isArray(rows)) return "La agenda no respondió con un listado válido. Revisa "+agendaLink;
-  const label = date.split("-").reverse().join("/");
-  if (!rows.length) return "La agenda del salón del "+label+" no tiene turnos registrados. Puedes revisar las solicitudes en "+agendaLink;
-  const completed = rows.filter(row => row.realizada === true).length;
-  return "En la agenda del salón del "+label+" hay "+rows.length+(rows.length===1?" turno registrado":" turnos registrados")+". Ya consta la realización de "+completed+". Puedes ver las horas, los servicios y los cobros autorizados en "+agendaLink;
-}
-
-
-const eddeliKnowledge="EDDELI reúne el salón Eli Beauty Studio, el Club de Fans ELI, la comunidad, WhatsEli y ELI BEAUTY ACADEMY. WhatsEli mantiene el chat privado y la agenda administrativa. La comunidad usa perfiles y publicaciones; la mensajería privada pertenece a sus participantes. Blogger recibe solicitudes de cita y el salón confirma disponibilidad; una solicitud no es una reserva confirmada. La representante registra citas presenciales en la agenda; los horarios se interpretan en America/Havana. Las solicitudes del Club pendientes de importar son una cola distinta de las citas confirmadas. La tarjeta digital del Club se habilita mediante perfil y cita; el QR del salón acredita sellos por pago, con nueve sellos y beneficios cada tres. El chat no emite sellos. La Academia gestiona cursos, acceso, evaluaciones y certificados; distinguir cursos publicados, matrículas y certificados emitidos. Push pendientes y dispositivos con fallos son métricas distintas; el correo del panel mide despachos de citas, no correos de bienvenida. El saldo cero de reservas, correos o certificados solo indica el conteo del periodo o alcance medido. Las cifras de mensajes y respuestas son contadores distintos: no calcular porcentaje de respuesta sin emparejamiento. Las comprobaciones HTTP solo prueban el acceso web, GitHub muestra revisión y Supabase aporta diagnóstico. Un HTTP 401 en la comprobación pública del Club es esperado y solo acredita que la puerta responde; nunca etiquetarlo como anomalía ni recomendar cambiar credenciales por ese dato. Clasifica cada hallazgo como confirmado, normal, sin evidencia suficiente, fuera de cobertura o recomendación. Verifica una avería con evidencia reciente y separa una causa confirmada de una hipótesis. Las herramientas de lectura pueden consultar diagnóstico, automatizaciones y sus últimas ejecuciones, seguimiento de Elianne y conteos de agenda; no dan acceso a registros detallados, tokens, mensajes ajenos, correos individuales ni configuración externa. La única reparación ejecutable aquí es reactivar la tarea del Centro de Control con confirmación literal y volver a inspeccionar su estado; no promete arreglar servicios ni modificar reservas, sellos, perfiles o automatizaciones ajenas al monitor. La memoria administrativa se guarda y consulta localmente mediante «Recuerda que …» y «¿Qué recuerdas?».";
-
-const notePattern=/^\s*(?:recuerda(?:\s+que)?|anota(?:\s+que)?|guarda en (?:tu )?memoria)\s*[:\s]\s*(.+)$/is;
-const recallPattern=/^\s*[¿¡]?(?:qué recuerdas|que recuerdas|mu[eé]strame (?:mi|la) memoria|consulta (?:mi|la) memoria)[?!. ]*$/i;
-const memoryOutput="Memoria administrativa privada.";
-function isMemoryMessage(row){
- return notePattern.test(row.body)||recallPattern.test(row.body)||row.body.startsWith("Dairovis, "+memoryOutput);
-}
-async function ownerMemory(msg,rid,rpc){
- const note=msg.match(notePattern)?.[1]?.trim();
- if(note){
-  if(note.length>700)return memoryOutput+" Limita cada nota a 700 caracteres.";
-  const res=await rpc("eli_memory_save",{p_request:rid,p_note:note});
-  return memoryOutput+(res.ok&&await res.json()===true?" Guardé tu instrucción.":" No pude verificar el guardado.");
- }
- if(recallPattern.test(msg)){
-  const res=await rpc("eli_memory_recent",{});
-  if(!res.ok)return memoryOutput+" No pude consultar tus notas.";
-  const notes=await res.json();
-  return memoryOutput+(notes.length?" Últimas tres notas:\n"+notes.map(n=>"• "+n).join("\n"):" Aún no hay notas.");
- }
- return null;
-}
-
-
-const privateContextSeparator="\n\nRecuerdos privados relacionados:\n";
-const managePattern=/^(corrige|elimina|completa)\s+(?:el recuerdo|la tarea|recuerdo|tarea)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s*:\s*([\s\S]+))?$/i;
-const taskPattern=/^(?:anota como pendiente|añade una tarea|crea una tarea)\s*[:\s]\s*([\s\S]+)$/i;
-const listPattern=/^[¿¡]?(?:lista mis recuerdos|mis tareas pendientes|qué tareas tengo pendientes|que tareas tengo pendientes)[?!. ]*$/i;
-const investigatePattern=/^(?:investiga|comprueba)\s+(?:el estado del |la automatización del )?monitor[?!. ]*$/i;
-async function memoryManage(rpc,action,id=null,text=null){
- const response=await rpc("eli_memory_manage",{p_action:action,p_id:id,p_text:text});
- if(!response.ok)throw Error("Memory unavailable");
- return response.json();
-}
-async function ownerWork(msg,rid,rpc){
- const change=msg.match(managePattern);
- if(change){
-  const [,verb,id,text]=change;
-  const action={corrige:"edit",elimina:"archive",completa:"complete"}[verb.toLowerCase()];
-  if(action==="edit"&&(!text?.trim()||text.length>700))return memoryOutput+" Escribe el texto corregido después de los dos puntos, con un máximo de 700 caracteres.";
-  const changed=await memoryManage(rpc,action,id,text??null);
-  return memoryOutput+(changed?" Cambio registrado.":" El identificador no corresponde a un elemento activo que admita ese cambio.");
- }
- const task=msg.match(taskPattern)?.[1]?.trim();
- if(task){
-  if(task.length>700)return memoryOutput+" Usa un máximo de 700 caracteres por tarea.";
-  await memoryManage(rpc,"task",rid,task);
-  return memoryOutput+" Tarea registrada como pendiente. ID "+rid+".";
- }
- if(listPattern.test(msg)||recallPattern.test(msg)){
-  const rows=await memoryManage(rpc,/tareas/i.test(msg)?"tasks":"list");
-  return memoryOutput+(rows.length?"\n"+rows.map(row=>"• "+row.note+" — "+(row.kind==="task"?(row.completed_at?"completada":"pendiente"):"recuerdo")+" — ID "+row.id).join("\n"):" No hay elementos en esta consulta.");
- }
- return ownerMemory(msg,rid,rpc);
-}
-async function monitorInvestigation(rpc){
- const res=await rpc("eli_control_read",{});
- if(!res.ok)return "No pude leer el estado autorizado del monitor.";
- const data=await res.json();
- const job=data.jobs?.find(row=>row.jobname==="eli-control-monitor");
- if(!job)return "No consta la tarea eli-control-monitor en el diagnóstico. Puedes confirmar su restablecimiento.";
- const status=job.active?"activa":"inactiva";
- const cause=!job.active?"La tarea figura desactivada. No consta quién la desactivó ni por qué."
-  :job.last_status==="failed"?"La última ejecución figura como fallida. El resumen no contiene la causa del error."
-  :job.last_status==="succeeded"?"La última ejecución terminó correctamente."
-  :"No consta una ejecución exitosa reciente en esta respuesta.";
- return "Tarea "+status+". Última ejecución: "+(job.last_run||"sin registro")+" ("+(job.last_status||"sin estado")+"). "+cause;
-}
-
-
-function approvedMemoryPreferences(notes) {
- const phrases=[
-  [/comprobaciones normales.*incidencias confirmadas/i,"Separa comprobaciones normales de incidencias confirmadas."],
-  [/respuestas? (?:breves?|cortas?)/i,"Prefiere una respuesta breve."],
-  [/hor(?:a|ario) (?:local )?de cuba/i,"Presenta horarios operativos del salón en hora de Cuba."],
-  [/verifica.*antes de.*concluir/i,"Verifica la evidencia antes de concluir."]
- ];
- return [...new Set(notes.slice(0,2).flatMap(row=>phrases.filter(([pattern])=>pattern.test(row.note)).map(([,value])=>value)))].slice(0,2);
-}
-async function incidentSummary(rpc){
- const res=await rpc("eli_incident_report",{});
- if(!res.ok)return "No pude consultar el historial de incidencias.";
- const data=await res.json();
- const events=data.events.map(e=>"• "+e.service+" · "+e.occurred_at+" · "+(e.state==="recovered"?"recuperado":"incidencia")+" · "+(e.http_status?"HTTP "+e.http_status:"sin respuesta HTTP registrada"));
- const failures=data.cron_failures.map(e=>"• "+e.jobname+" · "+e.start_time);
- return "Cambios observados por el monitor desde que se habilitó el registro:\n"+(events.join("\n")||"Sin cambios registrados.")+"\n\nEjecuciones fallidas de las últimas 24 horas:\n"+(failures.join("\n")||"Sin fallos registrados en las tareas consultadas.")+"\nEl registro muestra estados observados. La causa interna requiere evidencia adicional.";
-}
-
-
-
-function naturalInvestigation(text){
- if(!/\b(?:revisa|investiga|comprueba|diagnostica|verifica|averigua)\b/.test(text))return null;
- const matches=[
-  [/\b(?:push|notificaciones?|mensajeria|mensajes?)\b/,"notificaciones"],
-  [/\b(?:elianne|reservas?|citas?|agenda)\b/,"agenda"],
-  [/\b(?:registro|registrarse|acceso|entrar|autenticacion|perfiles?|iniciar sesion)\b/,"acceso"],
-  [/\bclub\b/,"club"]
- ].filter(([pattern])=>pattern.test(text));
- return matches.length===1?matches[0][1]:null;
-}
-async function operationalRepairCommand(text,rpc){
- const retry=/^reintenta (?:el |la )?(?:diagnostico|investigacion) ([a-f0-9-]{36})[.! ]*$/.exec(text);
- const confirm=/^confirmo reactivar el despacho push[.! ]*$/.test(text);
- const inspect=/\b(?:soluciona|repara|reactiva|restablece)\b/.test(text)&&/\b(?:push|notificaciones|problemas)\b/.test(text);
- if(!retry&&!confirm&&!inspect)return null;
- const response=await rpc("eli_operational_repair",{p_action:retry?"retry_diagnostic":confirm?"resume_push":"inspect_push",p_id:retry?.[1]||null});
- if(!response.ok)return "No pude verificar la operación. No hay confirmación de ningún cambio.";
- const result=await response.json();
- if(result.estado==="reencolada")return "Reencolé la investigación una sola vez por un fallo transitorio registrado. El resultado se verificará cuando termine.";
- if(result.estado==="reactivada")return "Verifiqué que el despacho push estaba detenido y tenía pendientes elegibles. Reactivé la tarea y confirmé que quedó activa. La entrega de los avisos queda por comprobar.";
- if(result.estado==="detenida"&&result.elegibles>0)return "El despacho push está detenido y tiene pendientes elegibles. Para autorizar su reactivación escribe «Confirmo reactivar el despacho push».";
- if(result.estado==="activa"||result.estado==="ya_activa")return "El despacho push está activo. Última ejecución registrada: "+(result.ultima||"sin datos")+". Dispositivos con pendientes elegibles: "+result.elegibles+".";
- if(result.estado==="no_reintentable")return "No hay un fallo transitorio recuperable para ese identificador, o ya se usó su reintento.";
- if(result.estado==="sin_tarea")return "No encontré la tarea de despacho autorizada.";
- return "El despacho está detenido y no hay pendientes elegibles. No se modificó.";
-}
-
-
-async function dailyReportCommand(text,rpc){
- const activate=/^activa (?:el |mi )?informe diario(?: a las (\d{1,2})(?::00)?(?: h)?(?: de cuba)?)?[.! ]*$/.exec(text);
- const pause=/^(?:pausa|desactiva) (?:el |mi )?informe diario[.! ]*$/.test(text);
- const inspect=/^[¿]?(?:estado (?:del|de mi) )?informe diario[?!. ]*$/.test(text);
- if(!activate&&!pause&&!inspect)return null;
- const hour=activate?.[1]===undefined?null:Number(activate[1]);
- if(hour!==null&&hour>23)return "Indica una hora entera entre 0 y 23 de Cuba.";
- const res=await rpc("eli_daily_report_settings",{p_enabled:activate?true:pause?false:null,p_hour:hour});
- if(!res.ok)return "No pude verificar la configuración del informe diario.";
- const settings=await res.json();
- return "Informe diario "+(settings.activo?"activo":"pausado")+". Hora programada: "+String(settings.hora).padStart(2,"0")+":00 de Cuba. Último día enviado: "+(settings.ultimo||"sin envíos registrados")+".";
-}
-
-
-async function clubAndAdminReport(message,rpc,token){
- const text=message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const joint=/\b(?:informe conjunto|informe integral|informe de todas las areas)\b/.test(text);
- const club=/\b(?:club|socias|sellos|tarjetas|fidelizacion)\b/.test(text)&&/\b(?:diagnostico interno|revisa|investiga|comprueba|informe|estado|cuantas|cuantos)\b/.test(text);
- if(!joint&&!club)return null;
- const aggregate=async(promise)=>{
-  try{const response=await promise;return response.ok?await response.json():null;}catch{return null;}
- };
- const jobs=[aggregate(fetch("https://zhqgtbbcnycsieqzbpro.supabase.co/functions/v1/eli-club-health",{method:"POST",headers:{Authorization:token},signal:AbortSignal.timeout(8500)}))];
- if(joint){
-  for(const area of ["access","academy","delivery","resources"])jobs.push(aggregate(rpc("eli_internal_diagnostics",{p_area:area})));
-  jobs.push(aggregate(rpc("eli_diagnostic_task",{p_action:"read",p_id:null})));
- }
- const reports=await Promise.all(jobs);
- const labels=["Club ELI","Acceso y perfiles","Academia","Mensajería y avisos","Recursos"];
- const sections=reports.slice(0,labels.length).map((report,i)=>{
-  if(!report?.resultados)return labels[i]+": consulta no disponible.";
-  const entries=Object.entries(report.resultados).slice(0,joint?(i===0?5:3):20).map(([k,v])=>k+": "+(v&&typeof v==="object"?JSON.stringify(v):v??"sin datos"));
-  return labels[i]+" · "+report.consultado+"\n"+(entries.join("\n")||"Sin mediciones")+"\n"+(joint?"":report.limites);
- });
- if(joint){
-  const summary=reports[5];
-  sections.push(summary?"Operación · "+summary.consultado+"\nCitas en Cuba: "+(summary.operacion?.cuba_reservations_today??"sin medición")+
-    "\nConsultas a Elianne (24 h): "+(summary.operacion?.elianne_checkins_24h??"sin medición")+
-    "\n"+(summary.servicios||[]).map(s=>s.nombre+": "+s.estado.replaceAll("_"," ")).join("\n"):"Operación: consulta no disponible.");
- }
- return sections.join("\n\n").slice(0,2750);
-}
-
-async function diagnosticsCommand(msg,rid,rpc){
- const normalized=msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const internal=/^(?:diagnostico interno(?: de| del| de la)?|investiga (?:los )?registros de)\s+(acceso|autenticacion|registro|perfiles|academia|cursos|certificados|mensajeria|notificaciones|push|recursos|cuota|groq)[?.! ]*$/.exec(normalized);
- if(internal){
-  const area=/academia|cursos|certificados/.test(internal[1])?"academy":/mensajeria|notificaciones|push/.test(internal[1])?"delivery":/recursos|cuota|groq/.test(internal[1])?"resources":"access";
-  const res=await rpc("eli_internal_diagnostics",{p_area:area});
-  if(!res.ok)return "No pude verificar el diagnóstico interno.";
-  const data=await res.json();
-  const lines=Object.entries(data.resultados).map(([label,value])=>"• "+label+": "+(value??"sin datos"));
-  return "Diagnóstico interno · "+data.consultado+"\n"+(lines.join("\n")||"Aún no hay una medición registrada.")+"\n\n"+data.limites;
- }
- const daily=await dailyReportCommand(normalized,rpc);
- if(daily)return daily;
- const repair=await operationalRepairCommand(normalized,rpc);
- if(repair)return repair;
- const natural=naturalInvestigation(normalized);
- const objective=/^(?:investiga|revisa|diagnostica)\s+(?:los? |las? )?(?:(?:retrasos|fallos|errores|problemas)\s+(?:de|en)\s+(?:los? |las? )?)?(mensajes|mensajeria|notificaciones|push|agenda|reservas|elianne|registro|acceso|autenticacion|perfiles)[?.! ]*$/.exec(normalized)?.[1]||(natural==="club"?null:natural);
- if(objective){
-  const plan=/mensaj|notificaciones|push/.test(objective)?"delivery":/agenda|reservas|elianne/.test(objective)?"agenda":"access";
-  const queued=await rpc("eli_queue_investigation",{p_id:rid,p_plan:plan});
-  if(!queued.ok||await queued.json()!==true)return "No pude verificar que la investigación quedara en cola.";
-  return "Investigación en cola. Plan: consultar registros, distinguir estados y guardar evidencia. Avisaré en este chat al finalizar. ID "+rid+".";
- }
- const statusId=/^(?:estado de (?:mi |la )?investigacion)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(normalized)?.[1];
- const isQueue=/^(?:audita eddeli|programa (?:una |la )?auditoria de eddeli)[.!? ]*$/.test(normalized);
- const isStatus=!!statusId||/^(?:estado de (?:mi |la )?auditoria|como va (?:mi |la )?auditoria)[.!? ]*$/.test(normalized.replace(/^¿/,""));
- const club=natural==="club"||/\bclub\b/.test(normalized)&&/\b401\b|puerta publica|caida/.test(normalized);
- const full=/^(?:diagnostico integral(?: de eddeli)?|investiga (?:el |la )?(?:autenticacion|registro|perfiles|notificaciones|mensajeria|agenda|academia|club|supabase|github|automatizaciones))[.!? ]*$/.test(normalized);
- if(!isQueue&&!isStatus&&!club&&!full)return null;
- const result=await rpc("eli_diagnostic_task",{p_action:isQueue?"queue":isStatus?"status":"read",p_id:isQueue?rid:statusId||null});
- if(!result.ok)return "No pude verificar el diagnóstico administrativo.";
- const data=await result.json();
- if(!data)return "No hay una auditoría registrada.";
- if(isQueue)return "Auditoría registrada. Plan: recoger el estado y guardar la evidencia. Se ejecuta en el servidor cada cinco minutos. Consulta «Estado de mi auditoría». ID "+data.id+".";
- const snapshot=isStatus?data.evidencia:data;
- const prefix=isStatus?"Auditoría "+({queued:"pendiente",verified:"verificada",blocked:"bloqueada"}[data.estado]||data.estado)+". ": "";
- if(!snapshot)return prefix;
- if(snapshot.error)return prefix+snapshot.error;
- if(snapshot.tipo&&snapshot.resultados){
-  const entries=Object.entries(snapshot.resultados).map(([label,value])=>"• "+label+": "+value);
-  return prefix+"Consulta "+snapshot.consultado+".\nPasos ejecutados: "+snapshot.pasos.join(" → ")+".\n"+entries.join("\n")+"\n\nLímites de la evidencia: "+snapshot.impedimentos;
- }
- const labels={informacion_insuficiente:"Información insuficiente",normal_prueba_sin_credenciales:"Normal en prueba sin credenciales",fallo_de_sonda_confirmado:"Fallo confirmado de la sonda",posible_problema:"Posible problema",normal_en_sonda:"Normal en la sonda"};
- const services=(snapshot.servicios||[]).filter(s=>!club||s.nombre==="Club ELI · API").map(s=>"• "+s.nombre+": "+labels[s.estado]+(s.http?" (HTTP "+s.http+")":"")+" · "+(s.medido||"sin medición"));
- if(club)return prefix+"Consulta "+snapshot.consultado+".\n"+services.join("\n")+"\nLa sonda comprueba la puerta pública; el acceso autenticado y las funciones internas requieren otra comprobación.";
- const auth=snapshot.autenticacion;
- const op=snapshot.operacion||{};
- const jobs=(snapshot.automatizaciones||[]).map(j=>"• "+j.nombre+": "+(j.activa?"activa":"inactiva")+" · "+(j.resultado||"sin ejecución registrada"));
- return prefix+"Consulta "+snapshot.consultado+".\n"+services.join("\n")+
- "\n\nRegistro: "+auth.cuentas+" cuentas, "+auth.confirmadas+" confirmadas; "+auth.eventos_auditoria_24h+" eventos de auditoría en 24 h.\n"+
- "Perfiles: "+snapshot.perfiles.whatseli+" en WhatsEli y "+snapshot.perfiles.academia+" en EDDELI.\n"+
- "Última medición operativa: "+(snapshot.medicion_operacion||"sin medición")+". Mensajes en 24 h: "+(op.whatseli_messages_24h??"sin datos")+". Citas de hoy en Cuba: "+(op.cuba_reservations_today??"sin datos")+". Certificados: "+(op.academy_certificates??"sin datos")+".\n\n"+
- jobs.join("\n")+"\n\n"+snapshot.cobertura+"\n"+snapshot.limites;
-}
-
-const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
-const modelTools=[
- ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
- ["elianne","Estado agregado de consultas a Elianne",{}],
- ["agenda","Conteos de citas del salón en Cuba",{fecha:{type:"string",description:"YYYY-MM-DD"}}]
-].map(([name,description,properties])=>({type:"function",function:{name,description,parameters:{type:"object",properties,required:Object.keys(properties),additionalProperties:false}}}));
-function scrubGroq(text){
- return String(text).replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[ ().-]*){8,}|\b(?:gsk_|sk-|sb_secret_)\S+|\beyJ[\w.-]+/gi,"[dato oculto]")
- .replace(/\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+\b/g,"[nombre oculto]").slice(0,800);
-}
-async function ownerReasoning(msg,history,rpc,secret,preferences=[]){
- if(msg.toUpperCase()===confirmRestore){
-  const res=await rpc("eli_control_restore_monitor",{});
-  if(!res.ok) return "No pude verificar el restablecimiento.";
-  const restored=await res.json();
-  if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
-  return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
- }
- const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:scrubGroq(msg)}];
- let expectedClub401=false;
- const signal=AbortSignal.timeout(10500);
- for(let round=0;round<3;round++){
-  const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,tools:modelTools,tool_choice:round===2?"none":"auto",reasoning_effort:"low",max_completion_tokens:900})});
-  if(round===0||res.status===429){
-   const quotaNumber=name=>{
-    const value=res.headers.get(name);
-    return value!==null&&/^\d{1,9}$/.test(value)?Number(value):null;
-   };
-   await rpc("eli_record_groq_quota",{p_http:res.status,p_requests:quotaNumber("x-ratelimit-remaining-requests"),p_tokens:quotaNumber("x-ratelimit-remaining-tokens")}).catch(()=>null);
-  }
-  if(res.status===429) throw Error("GROQ_LIMIT");
-  if(!res.ok) throw Error("Provider unavailable");
-  const reply=(await res.json()).choices?.[0]?.message;
-  if(!reply?.tool_calls?.length){
-   if(!reply?.content?.trim())throw Error("Empty response");
-   const content=reply.content.trim().slice(0,2400);
-   if(expectedClub401&&/\b(?:club|401)\b/i.test(content)){
-    const paragraphs=content.split(/\n+/).filter(line=>!/\b(?:club|401)\b/i.test(line));
-    return paragraphs.join("\n")+"\n\nClub ELI: la prueba pública obtuvo HTTP 401, esperado sin credenciales. La puerta responde. El acceso autenticado queda sin verificar.";
-   }
-   return content;
-  }
-  if(round===2||reply.tool_calls.length>3)throw Error("Tool call limit");
-  messages.push({role:"assistant",content:reply.content??null,tool_calls:reply.tool_calls});
-  const outputs=await Promise.all(reply.tool_calls.map(async call=>{
-   try{
-    const name=call.function.name;
-    if(name==="diagnostico"){
-     const response=await rpc("eli_control_read",{});
-     if(!response.ok)throw Error();
-     const {measured_at,metrics,services,jobs}=await response.json();
-     expectedClub401 ||= (services||[]).some(s=>s.name==="Club ELI · API"&&s.http_status===401);
-     return {measured_at,metrics,services:(services||[]).map(s=>s.name==="Club ELI · API"&&s.http_status===401 ? {...s,http_status:401,interpretacion:"HTTP 401 esperado en la consulta sin credenciales. Comprueba que la puerta responde; acceso autenticado sin verificar. No es HTTP 200 ni una incidencia."}:s),jobs};
-    }
-    if(name==="elianne"){
-     const response=await rpc("whatseli_admin_agenda_checkin",{});
-     if(!response.ok)throw Error();
-     const {enabled,sent,pending,expired}=await response.json();
-     return {enabled,sent,pending,expired};
-    }
-    if(name==="agenda"){
-     const {fecha}=JSON.parse(call.function.arguments);
-     if(typeof fecha!=="string"||!/^20\d\d-\d\d-\d\d$/.test(fecha)||new Date(fecha+"T00:00:00Z").toISOString().slice(0,10)!==fecha)throw Error();
-     const response=await rpc("whatseli_agenda_day",{p_date:fecha});
-     if(!response.ok)throw Error();
-     const rows=await response.json();
-     return {fecha,citas:rows.length,realizadas:rows.filter(row=>row.realizada===true).length};
-    }
-   }catch{}
-   return {error:"Consulta no disponible"};
-  }));
-  outputs.forEach((value,i)=>messages.push({role:"tool",tool_call_id:reply.tool_calls[i].id,content:JSON.stringify(value)}));
- }
- throw Error("No response");
-}
-
-const origin="https://eddeli1985.github.io";
-const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
-const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  if(req.method!=="POST")return respond({error:"Método no permitido"},405);
@@ -478,14 +28,51 @@ Deno.serve(async req=>{
  if(rows.filter(x=>Date.parse(x.created_at)>Date.now()-60000).length>=5)return respond({error:"Espera un minuto antes de enviar más mensajes"},429);
  const lastMessage=rows[0]?.body||"";
  let previous={};for(const row of rows.reverse())if(Date.parse(row.created_at)>Date.now()-1800000){const result=answer(row.body,previous);previous={topic:result.topic,service:result.service};}
- const rpc=(name,args)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
- const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():"client").catch(()=>"client");
+ const rpc=(name,args,timeout=6000)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:publicKey,Authorization:token,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(timeout)});
+ const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():null).catch(()=>null);
+ if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
  let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
+ if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
+ if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
+ if(!aiReply&&identity==="representative"&&personalMemoryQuestion.test(msg)){
+  aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
+ }
+ const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
+ if(!aiReply&&publicTopic)aiReply=await publicResearch(publicTopic,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ if(!aiReply&&identity==="owner"&&operationsPattern.test(msg))aiReply=await operationalReview(rpc);
+ const correction=identity==="owner"?msg.match(ownerCorrection):null;
+ if(!aiReply&&correction)aiReply=await ownerWork("Corrige la decisión "+correction[1].trim()+": "+correction[2].trim(),rid,rpc).catch(()=>memoryOutput+" No pude verificar el guardado.");
+ let audit=null;
  let relevant=[];
+ const recallHistory=/^[¿¡]?(?:que (?:decidimos|acordamos|hablamos)|(?:busca|resume) (?:la |las )?conversaciones? anteriores?)\b/.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase());
  if(!aiReply&&identity==="owner") {
   try { aiReply=(await runAdministrativeTool({identity,message:msg,token,requestId:rid}))??(await clubAndAdminReport(msg,rpc,token))??(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
-  catch { aiReply=memoryOutput+" No pude verificar la operación."; }
+  catch { aiReply=memoryOutput+" No pude verificar la operación."; audit="consulta:error"; }
+  if(aiReply&&!audit){
+   const action=isMemoryMessage({body:msg})||managePattern.test(msg)||taskPattern.test(msg)||listPattern.test(msg)?"memoria":naturalInvestigation(msg)||investigatePattern.test(msg)?"investigacion":"consulta";
+   audit=action+":" + (/no pude|no se pudo|no disponible/i.test(aiReply)?"error":"respondida");
+  }
+ }
+ if(!aiReply&&identity==="owner"&&recallHistory){
+  try {
+   const past=await fetch(root+filter+"&sender=eq.user&select=sender,body&order=id.desc&limit=250",{headers,signal:AbortSignal.timeout(2500)});
+   if(!past.ok)throw Error("History unavailable");
+   const terms=memoryKeywords(msg);
+   const [notes,summary]=await Promise.all([
+    relevantMemory(rpc,msg),
+    terms.length?rpc("eli_recall_decisions",{p_terms:terms}):null
+   ]);
+   if(summary&&!summary.ok)throw Error("Decision index unavailable");
+   const decisions=summary?await summary.json():[];
+   const history=(await past.json()).filter(row=>!row.body.includes(privateContextSeparator));
+   const excerpts=[...new Set([...decisions.map(row=>row.body),...historicalSummary(msg,history)])].slice(0,3);
+   audit="memoria:respondida";
+   const entries=[...notes.map(row=>"Recuerdo guardado: "+row.note),...excerpts.map(body=>"Mensaje anterior: "+body)];
+   aiReply=memoryOutput+(entries.length?"\n"+entries.map(entry=>"• "+entry).join("\n"):" No encontré coincidencias. Indica el proyecto o tema que quieres recuperar.");
+  }catch{aiReply=memoryOutput+" No pude verificar el historial en este momento.";audit="memoria:error";}
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
  if(!aiReply&&identity==="owner"&&(groqKey||msg.toUpperCase()===confirmRestore)){
@@ -498,14 +85,25 @@ Deno.serve(async req=>{
     if(msg.toUpperCase()!==confirmRestore){
      try {
       const topics=msg.match(/comprobaciones normales|incidencias confirmadas|respuestas? breves?|hora de cuba/gi);
-      relevant=await memoryManage(rpc,"match",null,topics?.join(" ")||msg);
+      relevant=await relevantMemory(rpc,topics?.join(" ")||msg);
      }catch{}
     }
-    aiReply=await ownerReasoning(msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant));
+    const temporary=msg.match(temporaryPattern)?.[1]?.trim();
+    if(!relevant.length&&memoryKeywords(msg).length)relevant=await relevantMemory(rpc,msg).catch(()=>[]);
+    aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant);
+    audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":respondida";
    }catch(error){
+    audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
     if(error?.message==="GROQ_LIMIT")aiReply="Groq alcanzó su cuota. Puedes seguir consultando los estados del monitor, incidencias, memoria y tareas desde este chat.";
     if(msg.toUpperCase()===confirmRestore)aiReply="No pude verificar el restablecimiento.";
    }
+ }
+ if(!aiReply&&identity==="representative"){
+  const readHistory=async()=>{
+   const result=await fetch(root+filter+"&select=sender,body&order=id.desc&limit=8",{headers,signal:AbortSignal.timeout(2000)});
+   return result.ok?(await result.json()).reverse():[];
+  };
+  aiReply=await representativeReply(msg,lastMessage,rpc,readHistory,groqKey,rid);
  }
  const toolsReply=aiReply?null:await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
@@ -513,7 +111,7 @@ Deno.serve(async req=>{
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
-   if(!relevant.length)relevant=await memoryManage(rpc,"match",null,msg);
+   if(!relevant.length)relevant=await relevantMemory(rpc,msg);
    if(relevant.length){
     const summary=relevant.map(row=>"• "+row.note).join("\n");
     const available=2950-reply.length-privateContextSeparator.length;
@@ -524,6 +122,12 @@ Deno.serve(async req=>{
  const records=[{user_id:user.id,request_id:rid,sender:"user",body:msg},{user_id:user.id,request_id:rid,sender:"eli",body:reply}];
  const saved=await fetch(root+"?on_conflict=user_id,request_id,sender",{method:"POST",headers:{...headers,Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(records)});
  if(!saved.ok)return respond({error:"No se pudo guardar el mensaje"},503);
+ if(identity==="owner"&&audit){
+  try{
+   const recorded=await fetch(base+"/rest/v1/rpc/eli_v21_audit",{method:"POST",headers,signal:AbortSignal.timeout(1500),body:JSON.stringify({p_actor:user.id,p_request:rid,p_action:audit})});
+   if(!recorded.ok)console.warn("ELI audit write failed",recorded.status);
+  }catch{console.warn("ELI audit write unavailable");}
+ }
  return respond({reply});
  }catch{return respond({error:"Error de conexión. Intenta de nuevo."},503);}
 });
