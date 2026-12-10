@@ -38,6 +38,10 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 #messageSearchForm button{width:auto;margin:0}
 #messageSearchResults{padding-left:1.35rem}
 #messageSearchResults li{overflow-wrap:anywhere;white-space:pre-wrap;margin-block:.6rem}
+html[data-eli-embedded] body{min-height:100dvh}
+html[data-eli-embedded] main{margin:0;max-width:none;border-radius:0}
+html[data-eli-embedded] :is(#back,#otherChats){display:none}
+html[data-eli-embedded] #eliDictate{padding:9px;min-width:40px}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="../eli-gift-card-artwork.js?v=reparacion-2"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
 <header><div><h1>WhatsEli</h1><small>Tu espacio de comunicación</small></div><a href="../#club-eli">Volver al Club</a></header>
 <div id="notice" class="notice" role="status" hidden></div>
@@ -107,6 +111,14 @@ function triIcon(n){const ns="http://www.w3.org/2000/svg",s=document.createEleme
 let pushBusy=false;
 let eliChatPreview=null;
 let eliOpenedByLink=false;
+const entryParams=new URLSearchParams(location.search);
+function eliHostPath(){
+  try{return window.parent!==window?window.parent.location.pathname:"";}
+  catch{return "";}
+}
+const embeddedHost=eliHostPath();
+const embeddedEli=entryParams.get("vista")==="integrada-v1"&&entryParams.get("chat")==="eli"&&Boolean(embeddedHost);
+if(embeddedEli)document.documentElement.dataset.eliEmbedded="";
 const pushSupported=()=>window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
 async function pushCall(action,endpoint,keys){const session=(await db.auth.getSession()).data.session;if(!session)throw Error("Inicia sesión");const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);try{const r=await fetch("https://ywkqfmxtceyktovyzhbt.supabase.co/functions/v1/whatseli-push",{method:"POST",headers:{apikey:"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action,endpoint,...(keys||{})}),signal:abort.signal});const result=await r.json();if(!r.ok)throw Error(result.error||"No se pudo conectar ("+r.status+")");return result;}catch(e){if(e.name==="AbortError")throw Error("El servidor tardó demasiado. Vuelve a activar los avisos.");throw e;}finally{clearTimeout(timer);}}
 function pushKey(value){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(value.length/4)*4,"=")),x=>x.charCodeAt(0))}
@@ -199,14 +211,31 @@ $("photoFile").onchange=async()=>{const file=$("photoFile").files?.[0];$("photoF
 async function loadChat(){if(activeThread)return loadDirect();const uid=user?.id;const r=await db.from("whatseli_messages").select("sender,body,created_at,id").eq("user_id",user.id).order("id",{ascending:false}).limit(100);if(r.error)throw r.error;if(activeThread||user?.id!==uid||$("chat").hidden)return;mergeMessageHistory("eli",r.data);const key=uid+":"+JSON.stringify(r.data.map(m=>[m.id,m.sender,m.body,m.created_at]));if(key===eliRenderKey)return;eliRenderKey=key;const box=$("messages");const oldScroll=box.scrollTop;const nearBottom=box.scrollHeight-box.clientHeight-oldScroll<100||box.childElementCount===0;box.replaceChildren();bubble(staffAccess?(staffRole==="admin"?"¡Hola! Soy ELI 💕 Bienvenida a tu cuenta de administración. Puedes consultar la agenda y los cobros del salón desde Administración.":"¡Hola! Soy ELI 💕 Te reconozco como representante autorizada. Tu agenda está disponible en Administración."):"¡Hola! Soy ELI 💕 ¿En qué puedo ayudarte?");let day=null;for(const m of r.data.reverse()){day=appendDay(m.created_at,day);bubble(m.body,m.sender==="user",m.created_at,m.sender==="user"?1:0,null,{kind:"eli",id:m.id,thread:null});}box.scrollTop=historyScrollHeight===null?(nearBottom?box.scrollHeight:oldScroll):oldScroll+box.scrollHeight-historyScrollHeight;historyScrollHeight=null;}
 async function init(){
  if(!window.supabase)throw Error("No se pudo cargar el acceso. Comprueba tu conexión.");
- const viaClub=new URLSearchParams(location.search).get("desde")==="comunidad";
- const options=viaClub?{persistSession:false,storageKey:"whatseli-comunidad-temporal",detectSessionInUrl:false}:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true};
- db=window.supabase.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",{auth:options});
+ let viaClub=entryParams.get("desde")==="comunidad";
+ const chatClient=options=>window.supabase.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf",{auth:options});
+ const clubClient=()=>window.supabase.createClient("https://zhqgtbbcnycsieqzbpro.supabase.co","sb_publishable_d3KzzBG8sXIz_p9YJ1jR4A_2x6xbKJb",{auth:{storageKey:"eddeli-club-community-auth",detectSessionInUrl:false}});
+ const embeddedControl=embeddedEli&&embeddedHost.endsWith("/control-eli.html");
+ let club,session;
+ if(!viaClub){
+   db=chatClient({persistSession:true,autoRefreshToken:true,detectSessionInUrl:!embeddedEli});
+   const {data}=await db.auth.getUser();
+   user=data?.user;
+   if(embeddedEli&&!embeddedControl&&!user){
+     club=clubClient();
+     session=(await club.auth.getSession()).data.session;
+     viaClub=Boolean(session);
+   }
+ }
  if(viaClub){
-   const club=window.supabase.createClient("https://zhqgtbbcnycsieqzbpro.supabase.co","sb_publishable_d3KzzBG8sXIz_p9YJ1jR4A_2x6xbKJb",{auth:{storageKey:"eddeli-club-community-auth",detectSessionInUrl:false}});
-   const session=(await club.auth.getSession()).data.session;
+   db=chatClient({persistSession:false,storageKey:"whatseli-comunidad-temporal",detectSessionInUrl:false});
+   club??=clubClient();
+   session??=(await club.auth.getSession()).data.session;
    if(!session){location.replace("../comunidad.html?volver=whatseli#entrar");return;}
-   club.auth.onAuthStateChange((_event,current)=>{if(current?.user.id!==session.user.id)location.replace("../comunidad.html#perfil");});
+   club.auth.onAuthStateChange((_event,current)=>{
+     if(current?.user.id===session.user.id)return;
+     if(embeddedEli){$("messages").replaceChildren();location.reload();}
+     else location.replace("../comunidad.html#perfil");
+   });
    async function exchange(body){
      const current=(await club.auth.getSession()).data.session;
      if(current?.user.id!==session.user.id)throw Error("Vuelve a entrar en Comunidad.");
@@ -252,7 +281,15 @@ async function init(){
    if(status.linked)await enter();else entry.hidden=false;
    return;
  }
- const r=await db.auth.getUser();user=r.data?.user;if(user)await loadProfile();else show("login");
+ if(embeddedEli){
+   db.auth.onAuthStateChange((_event,current)=>{
+     if(!user||current?.user.id===user.id)return;
+     $("messages").replaceChildren();
+     show("login");
+     location.reload();
+   });
+ }
+ if(user)await loadProfile();else show("login");
 }
 $("loginForm").onsubmit=async e=>{e.preventDefault();const b=$("loginSubmit"),status=$("signupStatus");if(b.disabled)return;b.disabled=true;b.textContent="Entrando…";status.textContent="";notice("");try{const r=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(r.error)throw r.error;user=r.data.user;$("password").value="";await loadProfile();}catch(e){status.textContent=e.code==="email_not_confirmed"?"Tu correo aún no está confirmado. Busca el mensaje en tu bandeja de entrada o correo no deseado. Si no llegó, pulsa Reenviar confirmación de mi correo.":e.code==="invalid_credentials"?"Correo o contraseña incorrectos. Revisa los datos; si olvidaste tu contraseña, pulsa Olvidé mi contraseña. Si todavía no tienes cuenta, pulsa Crear cuenta gratis.":signupError(e);}finally{b.disabled=false;b.textContent="Entrar";}};
 
@@ -970,6 +1007,38 @@ $("giftCardAdmin").addEventListener("toggle",async()=>{
 });
 window.addEventListener("pagehide",stopGiftCamera);
 
+if(embeddedEli){
+  $("login").querySelector("h2").textContent="Entra para conversar con ELI";
+  document.querySelector("main > header a").target="_top";
+  const clubAccess=$("login").querySelector('a[href*="desde=comunidad"]');
+  clubAccess.href="./?desde=comunidad&chat=eli";
+  clubAccess.target="_top";
+  const recognitionType=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(recognitionType&&"processLocally" in recognitionType.prototype){
+    const recognition=new recognitionType();
+    recognition.processLocally=true;
+    recognition.lang="es-ES";
+    const dictate=document.createElement("button");
+    dictate.type="button";
+    dictate.id="eliDictate";
+    dictate.textContent="🎙";
+    dictate.setAttribute("aria-label","Dictar a ELI");
+    dictate.setAttribute("aria-pressed","false");
+    $("message").closest("form").append(dictate);
+    recognition.onstart=()=>dictate.setAttribute("aria-pressed","true");
+    recognition.onend=()=>dictate.setAttribute("aria-pressed","false");
+    recognition.onresult=event=>{
+      $("message").value=Array.from(event.results,result=>result[0].transcript).join(" ").slice(0,$("message").maxLength);
+      $("message").dispatchEvent(new Event("input",{bubbles:true}));
+      $("message").focus();
+    };
+    recognition.onerror=()=>notice("Puedes escribir tu pregunta si el dictado no está disponible.");
+    dictate.onclick=()=>{
+      try{if(dictate.getAttribute("aria-pressed")==="true")recognition.stop();else recognition.start();}
+      catch{notice("Puedes escribir tu pregunta si el dictado no está disponible.");}
+    };
+  }
+}
 captureInvite();
 authMode("login");
 init().catch(error);

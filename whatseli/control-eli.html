@@ -14,7 +14,8 @@ section.panel{margin:1rem 0;background:white;border:1px solid var(--line);border
 .actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}button{font:inherit;font-weight:600;min-height:44px;background:var(--accent);color:white;border:0;border-radius:.5rem;padding:.55rem .9rem;cursor:pointer}button:disabled{opacity:.6;cursor:default}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem;margin:0}dl div{background:#f1f5f8;padding:.75rem;border-radius:.65rem}dt{color:var(--muted)}dd{margin:0;font-size:1.35rem;font-weight:700}
 ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywhere}.alert{color:var(--alert);font-weight:600}.muted{color:var(--muted)}#status{min-height:1.5em}a{color:var(--accent)}a:focus-visible,button:focus-visible{outline:3px solid #e6a233;outline-offset:3px}
-#eli-diagnosis textarea{display:block;width:100%;margin:.5rem 0 1rem;padding:.7rem;border:1px solid var(--line);border-radius:.5rem;font:inherit;color:inherit}#eli-diagnosis ol{list-style:none;padding:0}#eli-diagnosis li{border-left:3px solid var(--line);padding-left:.8rem}#eli-diagnosis li p{white-space:pre-wrap;margin:.15rem 0 1rem}
+
+#eli-control-chat{display:block;width:100%;height:34rem;border:1px solid var(--line);border-radius:.7rem}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -24,7 +25,7 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <p id="status" role="status">Comprobando la sesión de EDDELI…</p>
 <p id="login" hidden><a href="./">Entrar en WhatsEli</a> y volver a este panel.</p>
 <div id="dashboard" hidden>
-<details class="panel" id="probar-eli-v25">
+<details class="panel" id="probar-eli-v25" hidden>
 <summary>Probar ELI V25</summary>
 <p>Conversación de prueba de solo lectura. Hasta tres consultas al día.</p>
 <form id="v25-form">
@@ -35,15 +36,9 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <p id="v25-result" role="status" style="white-space:pre-wrap"></p>
 </details>
 <div class="actions"><button id="refresh" type="button">Actualizar panel</button><span id="measured" class="muted"></span></div>
-<section class="panel" id="eli-diagnosis">
-<h2>Conversar con ELI sobre EDDELI</h2>
-<p class="muted">Gemini Nano genera las respuestas en un Chrome de escritorio compatible. La primera consulta puede descargar el modelo. ELI consulta el informe de Supabase en cada respuesta.</p>
-<form>
-<label for="eli-question">Tu pregunta</label>
-<textarea id="eli-question" maxlength="800" rows="3" required placeholder="¿Cómo está funcionando EDDELI y qué debo revisar hoy?"></textarea>
-<div class="actions"><button type="submit">Consultar a ELI</button><button type="button" data-reset>Borrar conversación local</button></div>
-</form>
-<p role="status"></p><ol aria-label="Conversación de diagnóstico" aria-live="polite"></ol>
+<section class="panel" aria-labelledby="eli-control-chat-title">
+<h2 id="eli-control-chat-title">Conversar con ELI sobre EDDELI</h2>
+<iframe id="eli-control-chat" title="Conversación con ELI" allow="microphone"></iframe>
 </section>
 <section class="panel"><h2>Alertas técnicas</h2><ul id="alerts"></ul></section>
 <section class="panel"><h2>Servicios y última revisión de GitHub</h2><ul id="services"></ul><p class="muted">Club ELI indica disponibilidad de su puerta de acceso. La prueba web comprueba la respuesta HTTP de cada sitio.</p></section>
@@ -54,7 +49,6 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <noscript>Activa JavaScript para consultar el Centro de Control.</noscript>
 </main>
 <script type="module">
-import { mountEliDiagnosis } from "./eli-diagnosis.js";
 document.addEventListener("DOMContentLoaded", () => {
   const db = window.supabase?.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf");
   const get = id => document.getElementById(id);
@@ -133,35 +127,54 @@ document.addEventListener("DOMContentLoaded", () => {
       metrics.append(wrapper);
     }
   }
+  const chatFrame=get("eli-control-chat");
+  const chatSource="./?chat=eli&vista=integrada-v1";
+  let chatOwner, loadRevision=0;
+  function clearChat(){
+    chatOwner=undefined;
+    chatFrame.removeAttribute("src");
+    get("dashboard").hidden=true;
+  }
   async function load() {
+    const revision=++loadRevision;
     get("refresh").disabled = true;
     get("restore").disabled = true;
     get("status").textContent = "Consultando diagnóstico…";
     try {
       if (!db) throw new Error("No se pudo cargar la conexión a EDDELI.");
       const {data:session} = await db.auth.getSession();
+      if(revision!==loadRevision)return;
       if (!session.session) {
-        get("dashboard").hidden = true;
+        clearChat();
         get("login").hidden = false;
         get("status").textContent = "Inicia sesión con tu cuenta de administradora.";
         return;
       }
       get("login").hidden = true;
       const {data,error} = await db.rpc("eli_control_read");
+      if(revision!==loadRevision)return;
       if (error) {
-        get("dashboard").hidden = true;
+        clearChat();
         throw new Error(error.code === "42501" ? "El Centro de Control está reservado a la administradora general." : "El diagnóstico de Supabase no está disponible.");
       }
       render(data);
       get("dashboard").hidden = false;
-      if(location.hash==="#probar-eli-v25")get("probar-eli-v25").open=true;
+      if(chatOwner!==session.session.user.id){
+        chatOwner=session.session.user.id;
+        chatFrame.src=chatSource;
+      }
+      if(location.hash==="#probar-eli-v25"){
+        get("probar-eli-v25").hidden=false;
+        get("probar-eli-v25").open=true;
+      }
       get("status").textContent = "Sesión administrativa de " + data.administrator;
       get("restore").disabled = false;
     } catch (error) {
-      get("dashboard").hidden = true;
+      if(revision!==loadRevision)return;
+      clearChat();
       get("status").textContent = error.message;
     } finally {
-      get("refresh").disabled = false;
+      if(revision===loadRevision)get("refresh").disabled = false;
     }
   }
   let previousTestQuestion = "";
@@ -202,7 +215,12 @@ document.addEventListener("DOMContentLoaded", () => {
       get("status").textContent = "No se pudo verificar el restablecimiento.";
     }
   });
-  if (db) mountEliDiagnosis(db, labels, names);
+  db?.auth.onAuthStateChange((_event, session)=>{
+    if(!chatOwner||session?.user.id===chatOwner)return;
+    loadRevision++;
+    clearChat();
+    setTimeout(load,0);
+  });
   load();
 });
 </script>
