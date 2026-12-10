@@ -38,7 +38,7 @@ main>header{flex-shrink:0;padding-top:max(18px,env(safe-area-inset-top,0px))}
 #messageSearchForm button{width:auto;margin:0}
 #messageSearchResults{padding-left:1.35rem}
 #messageSearchResults li{overflow-wrap:anywhere;white-space:pre-wrap;margin-block:.6rem}
-</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script><script defer src="../eli-gift-card-artwork.js?v=1"></script></head><body><main><div id="weConnection" class="we-connection" role="status" hidden>Sin conexión. Tus mensajes guardados no se perderán. Vuelve a conectarte para actualizar.</div>
 <header><div><h1>WhatsEli</h1><small>Tu espacio de comunicación</small></div><a href="../#club-eli">Volver al Club</a></header>
 <div id="notice" class="notice" role="status" hidden></div>
 <section id="clubEntry" class="panel" hidden><h2>Tu WhatsEli</h2><p id="clubGuide">Elige cómo entrar la primera vez.</p><button id="clubStart">Empezar con mi perfil del Club</button><button id="clubRecover">Recuperar mis chats anteriores</button><form id="clubProof" hidden><label>Correo de tu WhatsEli anterior<input type="email" name="email" autocomplete="username" required></label><label>Contraseña de WhatsEli<input type="password" name="password" autocomplete="current-password" required></label><button>Vincular y abrir mis chats</button></form><a href="?acceso=anterior">Entrar con mi cuenta de WhatsEli</a> · <a href="../comunidad.html#perfil">Volver a Comunidad</a></section><section id="login" class="panel" hidden><div style="text-align:center;padding:18px 0"><div class="avatar profile-photo" style="border:2px solid #d5b674">E</div><h2>Bienvenida a WhatsEli</h2><p>Tu espacio para conversar.</p><a href="?desde=comunidad">Entrar con mi perfil de Comunidad</a></div><div class="actions"><button type="button" id="showLogin">Iniciar sesión</button><button type="button" id="showSignup">Crear cuenta gratis</button></div><form id="loginForm"><label for="email">Tu correo electrónico</label><input id="email" type="email" autocomplete="email" required><label for="password">Tu contraseña de WhatsEli o EDDELI</label><input id="password" type="password" autocomplete="current-password" required><button id="loginSubmit">Entrar</button></form><form id="signupForm" hidden><label for="signupName">Nombre y apellidos</label><input id="signupName" maxlength="100" autocomplete="name" required><label for="signupEmail">Tu correo electrónico</label><input id="signupEmail" type="email" autocomplete="email" required><label for="signupPassword">Crea tu contraseña</label><input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required><p class="muted">Mínimo 8 caracteres. Combina letras y números; no uses la contraseña de tu correo. El servidor puede pedir requisitos adicionales.</p><button id="signupSubmit">Crear cuenta</button></form><label class="privacy-option"><input id="showAuthPassword" type="checkbox"> Mostrar contraseña</label><div id="signupStatus" role="status" style="padding:14px 0;white-space:pre-wrap"></div><details id="emailAccess"><summary>Entrar por correo sin contraseña</summary><form id="emailAccessForm"><label for="accessEmail">Tu correo electrónico</label><input id="accessEmail" type="email" autocomplete="email" required><button id="accessSubmit">Enviar enlace de acceso</button></form><p class="muted">Sujeto a los límites de envío del servidor.</p></details><button type="button" class="return-link" id="resendConfirmation">Reenviar confirmación de mi correo</button><button type="button" class="return-link" id="recoverAccount">Olvidé mi contraseña</button><p class="muted">Si ya tienes cuenta en EDDELI, utiliza el mismo correo y contraseña. No necesitas registrarte otra vez.</p><p class="muted">La Academia conserva sus propios requisitos de acceso.</p></section>
@@ -718,77 +718,39 @@ async function giftAction(button,work){
   catch(error){giftStatus(error.message||"No se pudo completar la operación.");}
   finally{button.disabled=false;}
 }
-async function giftImage(card,holder,design){
-  const response=await fetch("../eli-gift-card-preview.html");
-  if(!response.ok)throw Error("No se pudo cargar el diseño aprobado.");
-  const source=await response.text();
-  const match=source.match(/const models=(\[[\s\S]*?\]);let selected=/);
-  if(!match||typeof window.qrcode!=="function")throw Error("No se pudo cargar el diseño o el generador QR.");
-  const model=JSON.parse(match[1])[design-1];
-  const art=new Image();
-  art.src=model.src;
-  await art.decode();
-  const canvas=document.createElement("canvas");
-  canvas.width=art.naturalWidth;
-  canvas.height=art.naturalHeight;
-  const w=canvas.width,h=canvas.height;
-  const pen=canvas.getContext("2d");
-  pen.drawImage(art,0,0);
-  const qr=window.qrcode(0,"M");
-  qr.addData(card.qr);
-  qr.make();
-  const modules=qr.getModuleCount();
-  const cell=Math.floor(Math.min(w*.157,h*.37)/(modules+8));
-  if(cell<1)throw Error("El diseño es demasiado pequeño para el QR.");
-  const size=cell*(modules+8);
-  const left=Math.round(w*.065+(w*.157-size)/2), top=Math.round(h*.26+(h*.37-size)/2);
-  pen.fillStyle="#fff";
-  pen.fillRect(left,top,size,size);
-  pen.fillStyle="#000";
-  for(let row=0;row<modules;row++){
-    for(let col=0;col<modules;col++){
-      if(qr.isDark(row,col))pen.fillRect(left+(col+4)*cell,top+(row+4)*cell,cell,cell);
-    }
-  }
-  pen.textBaseline="middle";
-  pen.fillStyle="#fff";
-  pen.shadowColor="#000";
-  pen.shadowBlur=3;
-  pen.font="italic bold "+Math.round(w*.043)+"px Georgia";
-  pen.fillText(holder,w*.065,h*.71,w*.57);
-  pen.shadowBlur=0;
-  pen.textAlign="center";
-  pen.fillStyle="#382003";
-  pen.font="italic bold "+Math.round(w*.041)+"px Georgia";
-  const amount=new Intl.NumberFormat("es-ES",{useGrouping:"always",maximumFractionDigits:2}).format(card.initial);
-  pen.fillText(amount+" CUP",w*.82,h*.135,w*.3);
-  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("No se pudo generar el PNG.")),"image/png"));
+let giftModels;
+async function loadGiftModels(){
+  if(!giftModels)giftModels=fetch("../eli-gift-card-preview.html?v=gift-final-1").then(response=>{
+    if(!response.ok)throw Error("No se pudo cargar el diseño aprobado.");
+    return response.text();
+  }).then(source=>{
+    const match=source.match(/const models=(\[[\s\S]*?\]);/);
+    if(!match)throw Error("No se pudieron cargar los modelos.");
+    return JSON.parse(match[1]);
+  }).catch(error=>{giftModels=null;throw error;});
+  return giftModels;
 }
-function giftArtworkActions(output,card,holder,design){
+function giftArtworkActions(output,card){
   const prepare=giftElement("button","Preparar tarjeta personalizada");
   prepare.type="button";
   prepare.onclick=()=>giftAction(prepare,async()=>{
-    const blob=await giftImage(card,holder,design);
+    const models=await loadGiftModels();
+    const canvas=document.createElement("canvas");
+    canvas.setAttribute("role","img");
+    canvas.style.cssText="display:block;width:100%;height:auto";
+    await eliGiftArtwork.render(canvas,models[card.design-1],card);
+    const blob=await eliGiftArtwork.png(canvas);
     if(!output.isConnected||!staffAccess)return;
-    const url=URL.createObjectURL(blob);
-    const image=document.createElement("img");
-    image.src=url;
-    image.alt="ELI Gift Card de "+holder;
-    image.style.maxWidth="100%";
-    const download=giftElement("a","Descargar tarjeta PNG");
-    download.href=url;
-    download.download="ELI-Gift-Card.png";
     const file=new File([blob],"ELI-Gift-Card.png",{type:"image/png"});
-    const share=giftElement("button","Compartir por WhatsApp");
+    const download=giftElement("button","Descargar tarjeta");
+    download.type="button";
+    download.onclick=()=>eliGiftArtwork.download(file);
+    const share=giftElement("button","Compartir regalo");
     share.type="button";
     share.onclick=()=>giftAction(share,async()=>{
-      try{await navigator.share({files:[file],title:"ELI Gift Card"});}
-      catch(error){if(error.name!=="AbortError")throw error;}
+      if(await eliGiftArtwork.share(file)==="downloaded")giftStatus("Tarjeta descargada. Puedes adjuntar el PNG desde tu aplicación.");
     });
-    const children=[image,download];
-    if(navigator.canShare?.({files:[file]}))children.push(share);
-    prepare.replaceWith(...children);
-    setTimeout(()=>URL.revokeObjectURL(url),300000);
+    prepare.replaceWith(canvas,download,share);
   });
   output.append(prepare);
 }
@@ -834,7 +796,7 @@ async function giftHistory(id=null){
         for(const entry of events)detail.append(giftElement("p",names[entry.action]+" · "+entry.reason+" · "+new Date(entry.created_at).toLocaleString("es")));
       }
       detail.append(giftElement("p","Saldo disponible "+row.card.balance+" CUP · Emitida "+new Date(row.card.issued_at).toLocaleString("es")));
-      if(!row.card.blocked_at)giftArtworkActions(detail,row.card,row.holder,row.design);
+      if(!row.card.blocked_at)giftArtworkActions(detail,{...row,qr:row.card.qr});
       for(const consumption of row.consumptions||[]){
         detail.append(giftElement("p",consumption.service_name+" · "+consumption.amount+" CUP · Saldo "+consumption.balance_after+" CUP"));
       }
@@ -868,27 +830,45 @@ async function giftLookup(qr){
   const card=await giftRpc("eli_gift_lookup",{p_qr:qr});
   output.append(giftElement("p",card.holder+" · Modelo "+card.design+" · Saldo "+card.balance+" CUP"));
   if(card.blocked_at){output.append(giftElement("p","Tarjeta bloqueada."));return;}
-  giftArtworkActions(output,card,card.holder,card.design);
+  giftArtworkActions(output,{...card,amount:card.initial});
+  if(Number(card.balance)===0){output.append(giftElement("p","Tarjeta con saldo agotado."));return;}
+  if(!card.services.length){output.append(giftElement("p","El catálogo no tiene servicios disponibles."));return;}
   const form=document.createElement("form");
   const select=document.createElement("select");
-  select.setAttribute("aria-label","Servicio");
+  const serviceLabel=giftElement("label","Servicio");
+  serviceLabel.append(select);
   for(const item of card.services){
-    const option=giftElement("option",item.servicio+" · "+item.precio+" CUP");
+    const option=giftElement("option",item.servicio);
     option.value=item.id;
     select.append(option);
   }
-  const button=giftElement("button","Confirmar consumo");
-  button.disabled=!card.services.length;
-  const operation=crypto.randomUUID();
-  form.append(select,button);
+  const amount=document.createElement("input");
+  amount.inputMode="decimal";
+  amount.required=true;
+  const amountLabel=giftElement("label","Importe del servicio en CUP");
+  amountLabel.append(amount);
+  const setPrice=()=>{amount.value=card.services.find(service=>service.id===select.value).precio;};
+  select.onchange=setPrice;
+  setPrice();
+  const button=giftElement("button","Confirmar cobro");
+  let operation,key;
+  form.append(serviceLabel,amountLabel,button);
   form.onsubmit=event=>{
     event.preventDefault();
     void giftAction(button,async()=>{
-      const item=card.services.find(service=>service.id===select.value);
-      select.disabled=true;
-      const receipt=await giftRpc("eli_gift_consume",{p_qr:qr,p_service:item.id,p_quote:item.precio,p_revision:card.revision,p_operation:operation});
-      await giftLookup(qr);
-      giftStatus("Consumo registrado. Saldo tras el consumo: "+receipt.balance_after+" CUP.");
+      const value=amount.value.trim().replace(",",".");
+      if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(value)||Number(value)<=0)throw Error("Introduce un importe en CUP válido.");
+      const quote=Number(value);
+      if(quote>Number(card.balance))throw Error("Saldo insuficiente.");
+      const chargeKey=JSON.stringify([select.value,quote]);
+      if(chargeKey!==key){key=chargeKey;operation=crypto.randomUUID();}
+      select.disabled=amount.disabled=true;
+      try{
+        const receipt=await giftRpc("eli_gift_charge",{p_qr:qr,p_service:select.value,p_quote:quote,p_revision:card.revision,p_operation:operation});
+        giftStatus("Cobro registrado. Saldo tras el cobro: "+receipt.balance_after+" CUP.");
+        try{await giftLookup(qr);}
+        catch(error){giftStatus("Cobro registrado. Saldo tras el cobro: "+receipt.balance_after+" CUP. Vuelve a consultar la tarjeta para actualizar la vista.");}
+      }finally{select.disabled=amount.disabled=false;}
     });
   };
   output.append(form);

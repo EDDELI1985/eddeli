@@ -1073,12 +1073,13 @@ const bookingProfile = clubButton('Ir a Mi perfil',()=>openMemberView('profile')
 bookingHint.append(document.createElement('br'),bookingProfile);
 
 
- // ELI Gift Card: vista visual aislada; sin emisión, cobros ni operaciones de saldo.
+ // ELI Gift Card se muestra dentro del menú del Club.
  const giftCatalog=document.createElement('div');
  giftCatalog.className='fan-gift-catalog';
  const giftFrame=document.createElement('iframe');
  giftFrame.title='Personaliza tu ELI Gift Card';
  giftFrame.loading='lazy';
+ giftFrame.allow='web-share';
  giftFrame.style.cssText='display:block;width:100%;height:520px;min-height:320px;border:0;border-radius:12px;background:#fff3f8';
  let giftResizeObserver;
  giftFrame.addEventListener('load',()=>{
@@ -1092,7 +1093,7 @@ bookingHint.append(document.createElement('br'),bookingProfile);
   }catch(error){console.warn('ELI Gift Card: ajuste de vista no disponible');}
  });
  giftCatalog.append(giftFrame);
- const openGiftPreview=()=>{if(!giftFrame.hasAttribute('src'))giftFrame.src='./eli-gift-card-preview.html';};
+ const openGiftPreview=()=>{if(!giftFrame.hasAttribute('src'))giftFrame.src='./eli-gift-card-preview.html?v=gift-final-1';};
  if(typeof IntersectionObserver==='function'){
   const giftVisibility=new IntersectionObserver(entries=>{
    if(entries.some(entry=>entry.isIntersecting)){openGiftPreview();giftVisibility.disconnect();}
