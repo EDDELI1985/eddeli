@@ -572,6 +572,8 @@ design.textContent = `
 #club-eli .fan-brand{color:#77511e;font-size:.75rem;font-weight:750;letter-spacing:.2em;margin:1rem 0 .4rem}
 #club-eli-title{font-size:clamp(1.9rem,6vw,3.1rem);line-height:1.04;margin:.35rem 0}
 #club-eli .fan-dashboard{display:grid;gap:1rem}
+#club-eli .fan-shell .fan-dashboard > .fan-primary-action{justify-self:stretch;min-height:56px;margin:0;border:1px solid #950936;border-radius:12px;background:linear-gradient(120deg,#c41853,#950936);color:white;font-size:1.15rem;font-weight:700}
+#club-eli .fan-shell .fan-dashboard > .fan-primary-action:hover{box-shadow:0 0 0 2px #c46f8d}
 #club-eli .fan-welcome{text-align:center}
 #club-eli .fan-welcome h2{font:700 clamp(1.35rem,4vw,1.8rem) Georgia,serif;margin:.15rem 0 .35rem}
 #club-eli .fan-welcome p{margin:.25rem 0;font-size:.9rem}
@@ -1323,11 +1325,12 @@ academyPreviewButton.prepend(academyIcon);
 academyPreviewButton.append(clubText('small','ELI Beauty Academy'));
 const bookingMenuButton=menuButtons.get('appointment');
 const cardMenuButton=menuButtons.get('card');
-bookingMenuButton.textContent='Pedir cita con 5 % de descuento';
+bookingMenuButton.textContent='📅 Pedir cita';
 bookingMenuButton.className='fan-primary-action';
+menu.prepend(bookingMenuButton);
 cardMenuButton.textContent='Ver mi tarjeta';
 cardMenuButton.className='fan-card-action';
-leadActions.append(bookingMenuButton,cardMenuButton);
+leadActions.append(cardMenuButton);
 const communityMenuButton=menuButtons.get('community');
 const helpMenuButton=clubButton('Pregúntale a ELI',()=>{
  const assistant=document.querySelector('#eli-floating-help .eli-orb');
