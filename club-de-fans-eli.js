@@ -1093,7 +1093,7 @@ bookingHint.append(document.createElement('br'),bookingProfile);
   }catch(error){console.warn('ELI Gift Card: ajuste de vista no disponible');}
  });
  giftCatalog.append(giftFrame);
- const openGiftPreview=()=>{if(!giftFrame.hasAttribute('src'))giftFrame.src='./eli-gift-card-preview.html?v=gift-amount-1';};
+ const openGiftPreview=()=>{if(!giftFrame.hasAttribute('src'))giftFrame.src='./eli-gift-card-preview.html?v=gift-public-1';};
  if(typeof IntersectionObserver==='function'){
   const giftVisibility=new IntersectionObserver(entries=>{
    if(entries.some(entry=>entry.isIntersecting)){openGiftPreview();giftVisibility.disconnect();}
