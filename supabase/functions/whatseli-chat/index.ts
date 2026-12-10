@@ -1,8 +1,11 @@
 import { personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
+import { answerPublic } from "./publico.ts";
+
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  if(req.method!=="POST")return respond({error:"Método no permitido"},405);
+ if(new URL(req.url).pathname.endsWith("/publico"))return answerPublic(req);
  const base=Deno.env.get("SUPABASE_URL"), publicKey=Deno.env.get("SUPABASE_ANON_KEY")||"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf";
  const legacy=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");let key=legacy;
  if(!key){try{key=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default;}catch{}}

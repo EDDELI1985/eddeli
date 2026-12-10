@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ELI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff8fb;color:#51263e;font:15px/1.45 system-ui,sans-serif}
+main{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:10px;gap:8px}
+h1{font-size:1.04rem;margin:0}
+#messages{overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px;overflow-wrap:anywhere}
+.message{margin:0;align-self:flex-start;border-radius:12px;padding:8px 11px;background:white;max-width:92%;white-space:pre-wrap}
+.mine{align-self:flex-end;background:#f4dce8}
+a{color:#722144;text-decoration:underline}
+#messageStatus{margin:0;color:#694354;font-size:.86rem}
+form{display:flex;align-items:end;gap:6px}
+textarea{flex:1;min-width:0;resize:none;font:16px/1.4 system-ui,sans-serif;border:1px solid #c590ad;border-radius:9px;padding:8px;color:inherit;background:white}
+button{border:1px solid #84375d;border-radius:9px;background:#84375d;color:white;font:inherit;min-height:44px;padding:6px 10px;cursor:pointer}
+button:disabled{opacity:.55}
+:focus-visible{outline:2px solid #8e3e65;outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="./eli-asistente.js?v=1"></script>
+</head>
+<body>
+<main>
+<h1>ELI</h1>
+<div id="messages" role="log" aria-live="polite" aria-label="Conversación con ELI"></div>
+<p id="messageStatus" role="status"></p>
+<form id="send">
+<textarea id="message" rows="2" maxlength="1000" required aria-label="Tu pregunta" placeholder="Escribe tu pregunta a ELI"></textarea>
+<button id="dictate" type="button" aria-label="Dictar pregunta" aria-pressed="false" hidden>🎙</button>
+<button type="submit" id="sendButton" aria-label="Enviar mensaje">Enviar</button>
+</form>
+</main>
+</body>
+</html>

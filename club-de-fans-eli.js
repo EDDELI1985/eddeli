@@ -1794,7 +1794,7 @@ function installClubHelp(){
   refreshContext();
   const frame=document.createElement('iframe');
   frame.title='Conversación con ELI';
-  frame.src='./whatseli/?chat=eli&vista=integrada-v1';
+  frame.src='./eli-asistente.html?v=1';
   frame.allow='microphone';
   chat.append(frame);
   close.focus();
