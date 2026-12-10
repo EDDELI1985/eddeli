@@ -33,7 +33,7 @@
       ctx.fillStyle = '#5e4760';
       ctx.textAlign = 'center';
       ctx.font = 'bold ' + width * .016 + 'px system-ui, sans-serif';
-      ctx.fillText('NO ACTIVADA', width * center, height * .46);
+      ctx.fillText('QR AL CREAR', width * center, height * .46);
       return;
     }
     if (typeof window.qrcode !== 'function') throw Error('No se pudo cargar el generador del QR.');
@@ -137,7 +137,7 @@
       card.sender && 'De ' + card.sender,
       card.dedication,
       card.amount != null && money(card.amount) + ' CUP',
-      card.qr ? 'Con QR de regalo' : 'No activada',
+      card.qr ? 'Con QR de regalo' : 'Vista previa sin QR',
     ].filter(Boolean).join(' · '));
   }
 
