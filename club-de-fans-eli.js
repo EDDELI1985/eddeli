@@ -1479,6 +1479,7 @@ function resetPublicBooking(){
   name:card?.name||'',
   canExport:()=>Boolean(token&&card&&profileReady),
   onSignIn:()=>openPublicAccess('appointment'),
+  getAvailability:date=>rpc('available_booking_times',{p_date:date}),
   registerReservation:row=>{
    if(!bookingProofs.has(row.requestId))bookingProofs.set(row.requestId,randomClubToken());
    return rpc('public_booking_with_card',{

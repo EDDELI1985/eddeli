@@ -184,7 +184,32 @@ window.ELIClubBooking = (function createBookingTemplate() {
       <div class="receipt" hidden role="group" aria-label="Carnet de reserva"></div><p class="eli-pie">Gracias por elegirnos · Eli Beauty Studio</p></section>`;
     target.append(host);
     const q=s=>shadow.querySelector(s), form=q("form"), fields=form.elements, receipt=q(".receipt"), status=q(".status"), submit=q("button");
-    let completed=false, pending=null, saved=null;
+    let completed=false, pending=null, saved=null, checking=false, saving=false, availabilityRequest=0;
+    const usesLiveAvailability=typeof options.getAvailability==="function";
+    async function refreshAvailability(occupied=false){
+      const request=++availabilityRequest, date=fields.date.value;
+      fields.hour.replaceChildren(new Option("Selecciona una fecha",""));
+      fields.hour.disabled=true;
+      checking=false;
+      if(!validDate(date))return;
+      checking=true;
+      status.textContent="Consultando horarios disponibles…";
+      try{
+        const slots=await options.getAvailability(date);
+        if(request!==availabilityRequest||completed)return;
+        if(!Array.isArray(slots)||slots.some(hour=>!hours.includes(hour)))throw Error();
+        fields.hour.replaceChildren(
+          new Option(slots.length?"Selecciona un horario":"Sin horarios disponibles",""),
+          ...slots.map(hour=>new Option(hourLabel(hour),hour))
+        );
+        fields.hour.disabled=!slots.length;
+        status.textContent=!slots.length?"No hay horarios disponibles para esta fecha.":occupied?"Ese horario ya está ocupado. Elige otro horario.":"";
+      }catch{
+        if(request===availabilityRequest&&!completed)status.textContent="No se pudieron consultar los horarios. Vuelve a seleccionar la fecha.";
+      }finally{
+        if(request===availabilityRequest)checking=false;
+      }
+    }
     const selected=()=>catalog.find(c=>c[0]===fields.category.value);
     const selectedItem=()=>selected()?.[2].find(i=>i[0]===fields.service.value);
     const refresh=()=>{
@@ -196,7 +221,10 @@ window.ELIClubBooking = (function createBookingTemplate() {
       refresh();
     };
     fields.category.replaceChildren(...catalog.map(c=>new Option(c[1],c[0])));
-    fields.hour.replaceChildren(...hours.map(h=>new Option(hourLabel(h),h)));
+    if(usesLiveAvailability){
+      fields.hour.replaceChildren(new Option("Selecciona una fecha",""));
+      fields.hour.disabled=true;
+    }else fields.hour.replaceChildren(...hours.map(h=>new Option(hourLabel(h),h)));
     fields.date.min=today();
     fields.name.value=options.name||"";fields.phone.value=options.phone||"";
     fields.category.addEventListener("change",services);
@@ -204,6 +232,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     fields.date.addEventListener("change",()=>{
       if(fields.date.value&&!validDate(fields.date.value)){status.textContent="Elige una fecha válida. Los lunes estamos cerrados.";fields.date.value="";}
       else status.textContent="";
+      if(usesLiveAvailability)void refreshAvailability();
     });
     services();
     const gallery=insertGallery(q(".eli-reservas"),form,(category,service)=>{
@@ -311,7 +340,12 @@ window.ELIClubBooking = (function createBookingTemplate() {
       return sendBooking.href;
     }
     form.addEventListener("submit",async e=>{
-      e.preventDefault();if(completed||submit.disabled)return;
+      e.preventDefault();if(completed||saving||submit.disabled)return;
+      if(checking)return;
+      if(usesLiveAvailability&&fields.hour.disabled){
+        if(validDate(fields.date.value))await refreshAvailability();
+        return;
+      }
       const item=selectedItem(), category=selected(), name=fields.name.value.trim(), phone=fields.phone.value.trim(), date=fields.date.value,hour=fields.hour.value;
       if(!name||!/^[0-9+()\s-]{6,20}$/.test(phone)||phone.replace(/\D/g,"").length<6||!validDate(date)||!hours.includes(hour)||!item){status.textContent="Revisa tus datos, servicio, fecha y horario.";return;}
       if(typeof options.registerReservation!=="function"){status.textContent="La conexión independiente de reservas aún no está configurada. No se ha registrado ninguna cita.";return;}
@@ -319,6 +353,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
       const fingerprint=JSON.stringify(draft);
       if(pending&&pending.fingerprint!==fingerprint){status.textContent="Existe un intento pendiente. Comprueba con el salón antes de cambiar los datos.";return;}
       pending ||= {fingerprint,id:crypto.randomUUID()};
+      saving=true;fields.date.disabled=true;fields.hour.disabled=true;
       submit.disabled=true;status.textContent="Registrando solicitud…";
       // Open the tab on the submit gesture so the asynchronous registration can
       // hand off to WhatsApp without losing the confirmation in EDDELI.
@@ -340,9 +375,20 @@ window.ELIClubBooking = (function createBookingTemplate() {
             whatsappTab=null;
           }catch{}
         }
-      }catch(error){status.textContent=error.message||"No se pudo registrar la cita. Reintenta con los mismos datos.";}
+      }catch(error){
+        if(!completed&&error.message==="Ese horario ya está ocupado."){
+          pending=null;
+          if(whatsappTab&&!whatsappTab.closed)whatsappTab.close();
+          await refreshAvailability(true);
+        }else status.textContent=error.message||"No se pudo registrar la cita. Reintenta con los mismos datos.";
+      }
       finally{
         if(whatsappTab&&!whatsappTab.closed)whatsappTab.close();
+        saving=false;
+        if(!completed){
+          fields.date.disabled=false;
+          fields.hour.disabled=usesLiveAvailability&&!Array.from(fields.hour.options).some(option=>option.value);
+        }
         submit.disabled=completed;
       }
     });
