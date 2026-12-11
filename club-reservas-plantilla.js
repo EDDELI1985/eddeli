@@ -169,9 +169,9 @@ window.ELIClubBooking = (function createBookingTemplate() {
       .eli-horario{background:#fff;border:1px solid #eee0d3;border-radius:14px;padding:16px;margin-top:15px;text-align:center;line-height:1.8;font-size:14px;color:#806b60}
       .eli-horario strong{color:var(--dorado)}.status{margin-top:17px;text-align:center;color:#a54f68;font-weight:bold;font-size:14px;line-height:1.5}
       form button{width:100%;padding:16px 12px;background:linear-gradient(135deg,#c78b98,#a95e76);color:white;border:1px solid #d9b47b;border-radius:13px;margin-top:17px;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 5px 14px rgba(169,94,118,.22)}
-      .receipt button,.receipt a.action{display:block;width:100%;text-align:center;padding:11px;border-radius:9px;background:#742641;color:#fff;font-weight:bold;text-decoration:none;border:0;cursor:pointer;font-size:inherit}
+      .receipt button,.receipt a.action{display:block;width:100%;text-align:center;padding:11px;border-radius:9px;background:#742641;color:#fff;font-weight:bold;text-decoration:none;border:0;cursor:pointer;font-size:inherit;white-space:normal;overflow-wrap:anywhere;min-width:0}
       button:disabled{opacity:.65;cursor:not-allowed}.eli-pie{text-align:center;color:#b49a87;font-family:Georgia,serif;font-size:12px;margin-top:20px}
-      .receipt{margin-top:16px;padding:14px;background:#fff8f4;border:1px solid #e5d2a8;border-radius:12px;display:grid;gap:10px}.receipt-actions{display:grid;gap:10px}.receipt img{display:block;width:min(100%,340px);height:auto;margin:0 auto}
+      .receipt{margin-top:16px;padding:14px;background:#fff8f4;border:1px solid #e5d2a8;border-radius:12px;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:10px;overflow-wrap:anywhere}.receipt-actions{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:10px}.receipt img{display:block;width:min(100%,340px);height:auto;margin:0 auto}
       [hidden]{display:none!important}@media(max-width:480px){.eli-reservas{padding:17px;margin:12px auto}.eli-logo{font-size:26px}}
       </style><section class="eli-reservas"><header class="eli-header"><h2 class="eli-logo">✧ Eli Beauty Studio ✧</h2><p class="eli-subtitulo">♡ Reserva tu momento de belleza ♡</p><p style="color:#a88b68;font-size:13px">🎁 Reserva online y recibe un 5% de descuento</p></header>
       <form><h3 class="eli-seccion-titulo">Información personal</h3><label for="name">Nombre completo</label><input id="name" name="name" required maxlength="160" autocomplete="name" placeholder="Escribe tu nombre completo"><label for="phone">Teléfono</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="20" required placeholder="Tu número de teléfono">
@@ -240,7 +240,6 @@ window.ELIClubBooking = (function createBookingTemplate() {
         anchor.addEventListener("click",event=>{if(!canExport())event.preventDefault();});
         return anchor;
       };
-      receiptActions.append(whatsApp("Enviar cita por WhatsApp",message(saved,true)));
       const group=whatsApp("Solicitar acceso al Club de Fans ELI en WhatsApp",
         "Hola, Eli Beauty Studio. Quiero unirme al grupo privado de WhatsApp del Club de Fans ELI. Mi código de reserva es "+saved.code+".");
       group.classList.add("eli-club-whatsapp");
@@ -286,7 +285,12 @@ window.ELIClubBooking = (function createBookingTemplate() {
       details.textContent=row.service+" · "+dateLabel(row.date)+" · "+hourLabel(row.hour)+" · "+money(row.total);
       const note=document.createElement("p");
       note.textContent="El turno está pendiente de confirmación por el equipo.";
-      receipt.replaceChildren(heading,details,note,receiptActions,button("Pedir otra cita",()=>{
+      const sendBooking=link("Enviar cita por WhatsApp Business",salonWhatsApp(message(row,canExport())));
+      sendBooking.target="_blank";
+      sendBooking.rel="noopener noreferrer";
+      const sendHelp=document.createElement("p");
+      sendHelp.textContent="Abre WhatsApp y pulsa Enviar para avisar al salón.";
+      receipt.replaceChildren(heading,details,note,sendBooking,sendHelp,receiptActions,button("Pedir otra cita",()=>{
         const parent=host.parentNode;
         host.remove();
         mount(parent,options);

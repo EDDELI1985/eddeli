@@ -1,3 +1,4 @@
+import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
 async function proposeEvidenceFollowup(task,allowed,secret,observe=()=>{}){
  const last=task.evidence?.at(-1);
  const choices=allowed.filter(tool=>!task.plan.includes(tool));
@@ -864,7 +865,7 @@ async function dailyReportCommand(text,rpc){
 async function clubAndAdminReport(message,rpc,token){
  const text=message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const joint=/\b(?:informe conjunto|informe integral|informe de todas las areas)\b/.test(text);
- const club=/\b(?:club|socias|sellos|tarjetas|fidelizacion)\b/.test(text)&&/\b(?:diagnostico interno|revisa|investiga|comprueba|informe|estado|cuantas|cuantos)\b/.test(text);
+ const club=/\b(?:club|socias|sellos|tarjetas|fidelizacion)\b/.test(text)&&/\b(?:diagnostico interno|informe interno|informe del club)\b/.test(text);
  if(!joint&&!club)return null;
  const aggregate=async(promise)=>{
   try{const response=await promise;return response.ok?await response.json():null;}catch{return null;}
@@ -883,7 +884,7 @@ async function clubAndAdminReport(message,rpc,token){
  });
  if(joint){
   const summary=reports[5];
-  sections.push(summary?"Operación · "+summary.consultado+"\nCitas en Cuba: "+(summary.operacion?.cuba_reservations_today??"sin medición")+
+  sections.push(summary?"Operación · "+summary.consultado+"\nCitas nativas de EDDELI en Cuba: "+(summary.operacion?.cuba_reservations_today??"sin medición")+
     "\nConsultas a Elianne (24 h): "+(summary.operacion?.elianne_checkins_24h??"sin medición")+
     "\n"+(summary.servicios||[]).map(s=>s.nombre+": "+s.estado.replaceAll("_"," ")).join("\n"):"Operación: consulta no disponible.");
  }
@@ -941,18 +942,13 @@ async function diagnosticsCommand(msg,rid,rpc){
  return prefix+"Consulta "+snapshot.consultado+".\n"+services.join("\n")+
  "\n\nRegistro: "+auth.cuentas+" cuentas, "+auth.confirmadas+" confirmadas; "+auth.eventos_auditoria_24h+" eventos de auditoría en 24 h.\n"+
  "Perfiles: "+snapshot.perfiles.whatseli+" en WhatsEli y "+snapshot.perfiles.academia+" en EDDELI.\n"+
- "Última medición operativa: "+(snapshot.medicion_operacion||"sin medición")+". Mensajes en 24 h: "+(op.whatseli_messages_24h??"sin datos")+". Citas de hoy en Cuba: "+(op.cuba_reservations_today??"sin datos")+". Certificados: "+(op.academy_certificates??"sin datos")+".\n\n"+
+ "Última medición operativa: "+(snapshot.medicion_operacion||"sin medición")+". Mensajes en 24 h: "+(op.whatseli_messages_24h??"sin datos")+". Citas nativas de EDDELI de hoy en Cuba: "+(op.cuba_reservations_today??"sin datos")+". Certificados: "+(op.academy_certificates??"sin datos")+".\n\n"+
  jobs.join("\n")+"\n\n"+snapshot.cobertura+"\n"+snapshot.limites;
 }
 
 const confirmRestore="CONFIRMO RESTABLECER SUPERVISIÓN";
-const modelTools=[
- ["diagnostico","Últimas mediciones, alertas, GitHub, Supabase, WhatsEli y auditoría",{}],
- ["elianne","Estado agregado de consultas a Elianne",{}],
- ["agenda","Conteos de citas del salón en Cuba",{fecha:{type:"string",description:"YYYY-MM-DD"}}]
-].map(([name,description,properties])=>({type:"function",function:{name,description,parameters:{type:"object",properties,required:Object.keys(properties),additionalProperties:false}}}));
 function scrubGroq(text){
- return String(text).replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[ ().-]*){8,}|\b(?:gsk_|sk-|sb_secret_)\S+|\beyJ[\w.-]+/gi,"[dato oculto]")
+ return String(text).replace(/\b(20\d\d-\d\d-\d\d)\b|https?:\/\/\S+|\S+@\S+|(?:\+?\d[ ().-]*){8,}|\b(?:gsk_|sk-|sb_secret_)\S+|\beyJ[\w.-]+/gi,(_,date)=>date||"[dato oculto]")
  .replace(/\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+\b/g,"[nombre oculto]").slice(0,800);
 }
 function reasoningBudget(message) {
@@ -1032,47 +1028,12 @@ function historicalSummary(message, rows) {
   .map(({row})=>row.body.replace(/\s+/g," ").trim().slice(0,220));
 }
 
-function verifiedToolText(name,data){
- const count=value=>Number.isSafeInteger(value)&&value>=0;
- if(name==="agenda"&&typeof data.fecha==="string"&&count(data.citas)&&count(data.realizadas)&&data.realizadas<=data.citas)
-  return "Agenda consultada para "+data.fecha+" (hora de Cuba). Citas registradas: "+data.citas+". Marcadas como realizadas: "+data.realizadas+".";
- if(name==="elianne"&&typeof data.enabled==="boolean"&&count(data.sent)&&count(data.pending)&&count(data.expired))
-  return "Seguimiento de Elianne consultado. Programación "+(data.enabled?"activa":"pausada")+". Envíos registrados: "+data.sent+". Pendientes: "+data.pending+". Vencidos: "+data.expired+".";
- if(name==="diagnostico"){
-  const evidence=[];
-  if(typeof data.measured_at==="string"&&Number.isFinite(Date.parse(data.measured_at))&&Array.isArray(data.services)){
-  const checks=data.services.filter(item=>item&&typeof item.name==="string"&&Number.isInteger(item.http_status)&&item.http_status>=100&&item.http_status<=599)
-   .slice(0,8).map(item=>item.name+": HTTP "+item.http_status+(item.name==="Club ELI · API"&&item.http_status===401?" (respuesta esperada sin iniciar sesión)":""));
-  if(checks.length) evidence.push( "Comprobaciones web registradas a las "+data.measured_at+". "+checks.join("; ")+". El acceso autenticado y las operaciones internas quedan sin verificar mediante estas comprobaciones.");
- }
-  const access=data.access;
-  const labels=["Altas sin confirmar en 24 h","Perfiles pendientes de aprobación","Cuentas confirmadas sin perfil EDDELI"];
-  if(typeof access?.consultado==="string"&&Number.isFinite(Date.parse(access.consultado))&&
-   labels.every(label=>count(access.resultados?.[label]))){
-   evidence.push("Supabase Auth, diagnóstico agregado a las "+access.consultado+". "+labels.map(label=>label+": "+access.resultados[label]).join(". ")+". La causa de un fallo individual sigue sin verificar.");
-  }
-  return evidence.join("\n")||null;
- }
- return null;
-}
-
 function isOperationalQuestion(text){
  const normalized=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-function reportEvidence(msg,history,findings,memory=[]){
- const current=memory.filter(row=>row.kind==="note"&&typeof row.note==="string").slice(0,2);
- const userContext=current.length?[]:historicalSummary(msg,history);
- const parts=[];
- if(findings.length)parts.push("Datos comprobados en esta consulta.\n"+findings.join("\n"));
- if(current.length)parts.push("Memoria administrativa guardada.\n"+current.map(row=>"• "+row.note).join("\n"));
- if(userContext.length)parts.push("Contexto aportado en la conversación.\n"+userContext.map(body=>"• "+body).join("\n"));
- parts.push(findings.length?"Cualquier otro dato solicitado queda pendiente de verificar.":"Estado operativo sin verificar. Las herramientas disponibles no aportaron evidencia pertinente para confirmarlo.");
- return parts.join("\n\n");
-}
-
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{}){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1080,12 +1041,29 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
+ const previousRequests=history.filter(row=>row.sender==="user");
+ const alternatives=isolatedProbe?[]:fallbackOperationalTools(msg,previousRequests);
+ const execute=async selected=>{
+  const unique=[...new Map(selected.map(choice=>[operationalToolKey(choice),choice])).values()].slice(0,3);
+  const primary=await Promise.all(unique.map(choice=>executeOperationalTool(choice,rpc)));
+  const retry=alternatives.filter(choice=>!unique.some((used,index)=>used.name===choice.name&&primary[index].status!=="invalid"));
+  const supplemental=await Promise.all(retry.slice(0,3-unique.filter((_,index)=>primary[index].status!=="invalid").length).map(choice=>executeOperationalTool(choice,rpc)));
+  const final=[...primary.filter(out=>out.status!=="invalid"),...supplemental];
+  if(!final.length)return null;
+  onEvidence(final.map((entry,index)=>({status:entry.status,tool:(unique.filter((_,i)=>primary[i].status!=="invalid").concat(retry))[index]?.name})));
+  return privateEvidencePrefix+".\n\n"+[...new Set(final.map(entry=>entry.text))].filter(Boolean).join("\n\n").slice(0,2600);
+ };
+ if(!secret&&!isolatedProbe)return await execute([])||"No pude consultar el motor de ELI en este momento.";
+ const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Elige la herramienta y los parámetros aunque la pregunta esté escrita con errores, abreviada o continúe la última pregunta. Por defecto usa hoy en Cuba si falta la fecha. Distingue el día de creación de una reserva, el día de la cita y el día del cobro. Para preguntas de varias áreas usa hasta tres herramientas. Si la usuaria dice «mañana» o «ayer» usa la fecha de Cuba y conserva la intención de la pregunta anterior. Si el seguimiento cambia la fecha, cambia ambas fechas de la consulta. En agenda, «para» una fecha se refiere al día programado; conserva un filtro previo de personas o pendientes si sigue siendo pertinente. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!row.body.includes("🔔 NUEVA RESERVA")&&!row.body.includes(privateEvidencePrefix)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
  const budget=isolatedProbe?{effort:"low",tokens:160}:reasoningBudget(msg);
  const retryBudget={remaining:isolatedProbe?0:1};
  const signal=AbortSignal.timeout(10500);
  {
-  const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,...(isolatedProbe?{}:{tools:modelTools,tool_choice:"auto"}),reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget);
+  const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",messages,...(isolatedProbe?{}:{tools:modelTools,tool_choice:"auto"}),reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget).catch(()=>null);
+  if(!res){
+   if(!isolatedProbe&&alternatives.length)return execute([]);
+   throw Error("Provider unavailable");
+  }
   {
    const quotaNumber=name=>{
     const value=res.headers.get(name);
@@ -1093,54 +1071,34 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
    };
    await rpc("eli_record_groq_quota",{p_http:res.status,p_requests:quotaNumber("x-ratelimit-remaining-requests"),p_tokens:quotaNumber("x-ratelimit-remaining-tokens")}).catch(()=>null);
   }
-  if(res.status===429) throw Error("GROQ_LIMIT");
-  if(!res.ok) throw Error("Provider unavailable");
+  if(!res.ok){
+   if(!isolatedProbe&&alternatives.length)return execute([]);
+   throw Error(res.status===429?"GROQ_LIMIT":"Provider unavailable");
+  }
   const result=await res.json();
   const reply=result.choices?.[0]?.message;
   if(isolatedProbe)return { reply:reply?.content?.trim(), http:res.status, tokens:result.usage?.total_tokens };
-  if(!reply?.tool_calls?.length){
-   if(isOperationalQuestion(msg)||memory.length)return reportEvidence(msg,history,[],memory);
-   if(!reply?.content?.trim())throw Error("Empty response");
-   const content=reply.content.trim().slice(0,2400);
-   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
-    return "No pude verificar esa información en las herramientas disponibles. Si quieres, puedo usar lo que consta en la conversación para resumir la decisión.";
-   }
-   return content;
-  }
-  if(reply.tool_calls.length>3)throw Error("Tool call limit");
-  const outputs=await Promise.all(reply.tool_calls.map(async call=>{
+  const selected=(Array.isArray(reply?.tool_calls)?reply.tool_calls:[]).slice(0,3).flatMap(call=>{
    try{
-    const name=call.function.name;
-    if(name==="diagnostico"){
-     const response=await rpc("eli_control_read",{});
-     if(!response.ok)throw Error();
-     const {measured_at,services}=await response.json();
-     let access=null;
-     if(/supabase|autenticaci[oó]n|inicio de sesi[oó]n|registro/i.test(msg)){
-      const diagnosis=await rpc("eli_internal_diagnostics",{p_area:"access"}).catch(()=>null);
-      if(diagnosis?.ok)access=await diagnosis.json().catch(()=>null);
-     }
-     return {measured_at,services,access};
-    }
-    if(name==="elianne"){
-     const response=await rpc("whatseli_admin_agenda_checkin",{});
-     if(!response.ok)throw Error();
-     const {enabled,sent,pending,expired}=await response.json();
-     return {enabled,sent,pending,expired};
-    }
-    if(name==="agenda"){
-     const {fecha}=JSON.parse(call.function.arguments);
-     if(typeof fecha!=="string"||!/^20\d\d-\d\d-\d\d$/.test(fecha)||new Date(fecha+"T00:00:00Z").toISOString().slice(0,10)!==fecha)throw Error();
-     const response=await rpc("whatseli_agenda_day",{p_date:fecha});
-     if(!response.ok)throw Error();
-     const rows=await response.json();
-     return {fecha,citas:rows.length,realizadas:rows.filter(row=>row.realizada===true).length};
-    }
-   }catch{}
-   return {error:"Consulta no disponible"};
-  }));
-  const findings=outputs.map((value,i)=>verifiedToolText(reply.tool_calls[i].function.name,value)).filter(Boolean);
-  return reportEvidence(msg,history,[...new Set(findings)],memory);
+    const args=JSON.parse(call.function.arguments);
+    return args&&typeof args==="object"&&!Array.isArray(args)?[{name:call.function.name,args}]:[];
+   }catch{return [];}
+  });
+  const evidence=await execute(selected);
+  if(evidence)return evidence;
+  if(isOperationalQuestion(msg)||selected.length){
+   onEvidence([{status:"unverified"}]);
+   return "No pude identificar una consulta que verificara ese dato. Indícame el período o el área que deseas revisar.";
+  }
+  if(memory.length){
+   return memoryOutput+"\n"+memory.filter(row=>row.kind==="note"&&typeof row.note==="string").slice(0,2).map(row=>"• "+row.note).join("\n");
+  }
+  if(!reply?.content?.trim())throw Error("Empty response");
+  const content=reply.content.trim().slice(0,2400);
+  if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
+   return "No pude verificar esa información en las herramientas disponibles.";
+  }
+  return content;
  }
 }
 

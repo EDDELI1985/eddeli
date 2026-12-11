@@ -35,7 +35,7 @@ Deno.serve(async req=>{
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():null).catch(()=>null);
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
- let aiReply=giftCardTopic.test(msg)?await giftCardReply(msg,rpc):null;
+ let aiReply=giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
@@ -78,7 +78,7 @@ Deno.serve(async req=>{
   }catch{aiReply=memoryOutput+" No pude verificar el historial en este momento.";audit="memoria:error";}
  }
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
- if(!aiReply&&identity==="owner"&&(groqKey||msg.toUpperCase()===confirmRestore)){
+ if(!aiReply&&identity==="owner"){
    try{
     let recent=[];
     if(msg.toUpperCase()!==confirmRestore){
@@ -93,8 +93,13 @@ Deno.serve(async req=>{
     }
     const temporary=msg.match(temporaryPattern)?.[1]?.trim();
     if(!relevant.length&&memoryKeywords(msg).length)relevant=await relevantMemory(rpc,msg).catch(()=>[]);
-    aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant);
-    audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":respondida";
+    let evidenceStatus="respondida";
+    aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,outcomes=>{
+     const verified=outcomes.filter(entry=>entry.status==="verified").length;
+     evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
+     console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
+    });
+    audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+evidenceStatus;
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
     if(error?.message==="GROQ_LIMIT")aiReply="Groq alcanzó su cuota. Puedes seguir consultando los estados del monitor, incidencias, memoria y tareas desde este chat.";
@@ -110,7 +115,7 @@ Deno.serve(async req=>{
  }
  const toolsReply=aiReply?null:await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
- const agendaReply=toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
+ const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{

@@ -6,7 +6,7 @@ const appointmentId=/^confirmo (?:la )?solicitud (?:del club )?([a-f0-9]{8}(?:-[
 function normalized(text){return text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
 function agendaQuery(text){
  const clean=normalized(text);
- if(!/\b(?:citas?|agenda|reservas?|solicitudes)\b/.test(clean)||!/\b(?:pendientes|disponibilidad|ocupados|estado)\b/.test(clean))return null;
+ if(!/\b(?:citas?|agenda|reservas?|solicitudes)\b/.test(clean)||!/\b(?:disponibilidad|ocupados|sin reserva vinculada|bandeja de importacion)\b/.test(clean))return null;
  const explicit=clean.match(/\b20\d\d-\d\d-\d\d\b/)?.[0];
  if(explicit)return {day:explicit};
  const offset=/pasado manana/.test(clean)?2:/\bmanana\b/.test(clean)?1:0;

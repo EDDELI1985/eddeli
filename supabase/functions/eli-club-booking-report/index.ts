@@ -10,10 +10,12 @@ Deno.serve(async (request) => {
 
   let from: unknown;
   let to: unknown;
+  let ownerDetails = false;
   try {
     const body = await request.json();
     from = body.p_from;
     to = body.p_to;
+    ownerDetails = body.p_owner_details === true;
   } catch {
     return reply({ error: "Invalid report dates" }, 400);
   }
@@ -30,7 +32,7 @@ Deno.serve(async (request) => {
     const result = await fetch(url + "/rest/v1/rpc/eli_booking_report_source", {
       method: "POST",
       headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_from: from, p_to: to, p_bridge_key: bridgeKey }),
+      body: JSON.stringify({ p_from: from, p_to: to, p_bridge_key: bridgeKey, ...(ownerDetails ? { p_owner_details: true } : {}) }),
       signal: AbortSignal.timeout(3000),
     });
     if (result.status === 401 || result.status === 403) return reply({ error: "Forbidden" }, 403);
