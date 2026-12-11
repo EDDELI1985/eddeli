@@ -1,5 +1,46 @@
 "use strict";
-self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));
-self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
-self.addEventListener("push",e=>{e.waitUntil(self.registration.showNotification("WhatsEli",{body:"Tienes un mensaje nuevo. Abre WhatsEli para consultarlo.",tag:"whatseli-message",renotify:true,silent:false,data:{url:new URL("./",self.registration.scope).href}}));});
-self.addEventListener("notificationclick",e=>{e.notification.close();e.waitUntil((async()=>{const url=new URL("./",self.registration.scope).href;const list=await self.clients.matchAll({type:"window",includeUncontrolled:true});for(const c of list){if(c.url.startsWith(self.registration.scope)){await c.focus();return;}}await self.clients.openWindow(url);})());});
+
+const statusCache = "whatseli-notification-status-v1";
+const statusUrl = new URL("./notification-status", self.registration.scope);
+
+self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+
+self.addEventListener("push", event => {
+  event.waitUntil((async () => {
+    const status = { time: Date.now(), displayed: false };
+    const body = "Tienes un mensaje nuevo. Abre WhatsEli para consultarlo.";
+    try {
+      try {
+        await self.registration.showNotification("WhatsEli", {
+          body,
+          silent: false,
+          data: { url: self.registration.scope },
+        });
+      } catch {
+        await self.registration.showNotification("WhatsEli", { body });
+      }
+      status.displayed = true;
+    } finally {
+      try {
+        const cache = await caches.open(statusCache);
+        await cache.put(statusUrl, Response.json(status));
+      } catch {}
+    }
+  })());
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = self.registration.scope;
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const window of windows) {
+      if (window.url.startsWith(url)) {
+        await window.focus();
+        return;
+      }
+    }
+    await self.clients.openWindow(url);
+  })());
+});
