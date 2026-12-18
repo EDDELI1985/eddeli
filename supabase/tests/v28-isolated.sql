@@ -215,7 +215,7 @@ begin
     ) else '{}'::jsonb end into result from stats;
   return result;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.whatseli_send_staff_reminders(p_now timestamp with time zone DEFAULT now())
  RETURNS integer
@@ -240,7 +240,7 @@ begin
  where s.enabled and local_hour=any(s.hours) and u.email_confirmed_at is not null
  on conflict(user_id,request_id,sender) do nothing;
  get diagnostics sent_count=row_count; return sent_count;
-end$function$
+end$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_send_daily_booking_report(p_corrected boolean)
  RETURNS void
@@ -314,7 +314,7 @@ begin
     update private.eli_daily_report_preferences set last_report_day=report_day where owner_id=owner_id_value;
   end if;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.eli_v27_worker(p_action text, p_id uuid DEFAULT NULL::uuid, p_lease uuid DEFAULT NULL::uuid, p_data jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
@@ -428,7 +428,7 @@ begin
     where id = job.id returning * into job;
   return to_jsonb(job);
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.eli_v27_chat(p_actor uuid, p_action text, p_id uuid, p_objective text DEFAULT NULL::text, p_notify boolean DEFAULT false)
  RETURNS jsonb
@@ -469,7 +469,7 @@ begin
   end if;
   return to_jsonb(job) - array['actor','lease','lease_until'];
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_investigate_plan(p_plan text)
  RETURNS jsonb
@@ -505,7 +505,7 @@ begin
  else raise invalid_parameter_value;
  end case;
  return jsonb_build_object('consultado',now(),'tipo',p_plan,'pasos',jsonb_build_array('Consultar registros autorizados','Agrupar estados','Registrar evidencia y límites'), 'resultados',report,'impedimentos',limits);
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION private.eli_control_collect()
  RETURNS void
@@ -558,7 +558,7 @@ begin
     update private.eli_control_probe set request_id=requested, requested_at=now() where name=probe.name;
   end loop;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.eli_control_read()
  RETURNS jsonb
@@ -600,7 +600,7 @@ begin
     ) a)
   );
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_check_private_notices()
  RETURNS void
@@ -690,7 +690,7 @@ begin
     end if;
   end if;
 end
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.eli_agenda_work(p_day date DEFAULT NULL::date, p_request uuid DEFAULT NULL::uuid)
  RETURNS jsonb
@@ -733,7 +733,7 @@ begin
  update private.whatseli_club_requests set eli_reservation_id=new_id where id=p_request;
  insert into private.eli_control_audit(actor,action) values(auth.uid(),'ELI: solicitud del Club confirmada y reserva verificada '||new_id);
  return jsonb_build_object('estado','confirmada','reserva',new_id,'fecha',req.requested_date,'hora',req.requested_time);
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION private.eli_booking_report_line(p_label text, p_day jsonb)
  RETURNS text
@@ -749,7 +749,7 @@ AS $function$
       format(' Hay %s citas con cobro acreditado sin importe disponible.',p_day->>'paid_without_amount') else '' end ||
     case when (p_day->>'rejected')::bigint > 0 then
       format(' Solicitudes rechazadas antes de confirmar: %s.',p_day->>'rejected') else '' end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_owner_id()
  RETURNS uuid
@@ -759,7 +759,7 @@ CREATE OR REPLACE FUNCTION private.eli_owner_id()
 AS $function$
  select u.id from auth.users u join public.profiles p on p.id=u.id
  where lower(u.email)='owner@example.invalid' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved'
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_send_private_notice(event_key text, message_body text)
  RETURNS boolean
@@ -776,7 +776,7 @@ AS $function$
     returning id
   )
   select exists(select 1 from sent)
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_control_is_owner()
  RETURNS boolean
@@ -789,7 +789,7 @@ AS $function$
     where u.id = auth.uid() and lower(u.email) = 'owner@example.invalid'
       and u.email_confirmed_at is not null
   );
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_record_service_event()
  RETURNS trigger
@@ -801,7 +801,7 @@ begin
   insert into private.eli_service_events(service,state,http_status) values(new.name,case when new.healthy then 'recovered' else 'incident' end,new.http_status);
  end if;
  return new;
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.eli_operational_repair(p_action text, p_id uuid DEFAULT NULL::uuid)
  RETURNS jsonb
@@ -845,7 +845,7 @@ begin
   return jsonb_build_object('estado','reencolada');
  end if;
  raise invalid_parameter_value;
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.club_available_booking_times(p_date date)
  RETURNS jsonb
@@ -860,7 +860,7 @@ AS $function$
     and p_date+available.hour>now() at time zone 'America/Havana'
     and not exists(select 1 from club.booking_slots s
       where s.booking_day=p_date and s.booking_time=available.hour);
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION club.guard_booking_slot()
  RETURNS trigger
@@ -898,7 +898,7 @@ begin
   if tg_op='DELETE' then return old; end if;
   return new;
 end
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.eli_capture_agenda_cancellation()
  RETURNS trigger
@@ -914,7 +914,7 @@ begin
     created_at=excluded.created_at,source_was_club=excluded.source_was_club,cancelled_at=excluded.cancelled_at;
   return old;
 end
-$function$
+$function$;
 
 create trigger cancel_log after delete on public.estudio_reservas for each row execute function private.eli_capture_agenda_cancellation();
 create trigger guard_booking_slot before insert or delete or update of requested_date,requested_time on club.public_booking_requests for each row execute function club.guard_booking_slot();
@@ -1018,7 +1018,7 @@ begin
   into result;
   return result;
 end;
-$function$
+$function$;
 
 -- Apply after the Club migration. No schedule edits.
 do $change$
