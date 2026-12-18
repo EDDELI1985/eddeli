@@ -83,18 +83,6 @@ AS $function$
  where lower(u.email)='owner-v27@example.test' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved'
 $function$;
 
-CREATE OR REPLACE FUNCTION public.whatseli_admin_role()
- RETURNS text
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
- select case when auth.uid() is null then 'client'
- when private.eddeli_is_admin() then 'admin'
- when private.whatseli_can_manage_agenda() then 'representative'
- else 'client' end
-$function$;
-
 CREATE OR REPLACE FUNCTION private.whatseli_can_manage_agenda()
  RETURNS boolean
  LANGUAGE sql
@@ -111,4 +99,16 @@ AS $function$
         and u.email_confirmed_at is not null
     )
   )
+$function$;
+
+CREATE OR REPLACE FUNCTION public.whatseli_admin_role()
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ select case when auth.uid() is null then 'client'
+ when private.eddeli_is_admin() then 'admin'
+ when private.whatseli_can_manage_agenda() then 'representative'
+ else 'client' end
 $function$;
