@@ -1,0 +1,24 @@
+name: ELI V28 isolated checks
+on:
+  push:
+    branches: [eli-v28-qa-postgres]
+    paths: ['supabase/tests/v28-isolated.sql']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test with ephemeral PostgreSQL and roll back
+        run: |
+          set -eu
+          export PATH="$(pg_config --bindir):$PATH"
+          d="$(mktemp -d)"
+          initdb -D "$d/data" --auth-local=trust --auth-host=reject >/dev/null
+          pg_ctl -D "$d/data" -l "$d/log" -o "-c listen_addresses='' -k $d" -w start
+          trap 'pg_ctl -D "$d/data" -m fast stop' EXIT
+          psql -X -h "$d" -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/v28-isolated.sql
