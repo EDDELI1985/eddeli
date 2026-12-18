@@ -24,6 +24,13 @@ jobs:
           initdb -D "$d/data" --auth-local=trust --auth-host=reject >/dev/null
           pg_ctl -D "$d/data" -l "$d/log" -o "-c listen_addresses='' -k $d" -w start
           trap 'pg_ctl -D "$d/data" -m fast stop' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          suite=Path('supabase/tests/v28-isolated.sql').read_text()
+          for f in ('supabase/club/20261218_v28_calendar.sql','supabase/migrations/20261218200000_eli_v28_supervision.sql'):
+              assert Path(f).read_text() in suite
+          print("PASS both exact candidate migrations included")
+          PY
           psql -X -h "$d" -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/v28-isolated.sql
           PGHOST="$d" timeout 35s node --experimental-strip-types supabase/tests/v28-integration.mjs
       - if: always()

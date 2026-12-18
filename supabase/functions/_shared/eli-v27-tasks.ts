@@ -23,8 +23,8 @@ const labels: Record<Tool, string> = {
   github: "GitHub EDDELI",
 };
 const uuid = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
-const start = /^tarea v27( con informe)?:\s*([\s\S]*)$/i;
-const control = new RegExp(`^(estado|aprueba|cancela) tarea v27\\s+(${uuid})$`, "i");
+const start = /^tarea v2[78]( con informe)?:\s*([\s\S]*)$/i;
+const control = new RegExp(`^(estado|aprueba|cancela) tarea v2[78]\\s+(${uuid})$`, "i");
 function requested(text: string): Tool[] {
   return tools.filter(tool => ({
     agenda: /\b(agenda|reservas?|citas?)\b/i,
@@ -33,7 +33,7 @@ function requested(text: string): Tool[] {
   })[tool].test(text));
 }
 
-export const v27Command = /^(?:tarea v27\b|(?:estado|aprueba|cancela) tarea v27\b)|(?=^[\s\S]*(?:informe privado|reporte privado|crea(?:r)? (?:una )?tarea|aunque cierre|segundo plano|conserva el progreso))(?=[\s\S]*(?:agenda|reservas?|citas?|academia|cursos?|matr[ií]culas?|github|commits?))/i;
+export const v27Command = /^(?:tarea v2[78]\b|(?:estado|aprueba|cancela) tarea v2[78]\b)|(?=^[\s\S]*(?:informe privado|reporte privado|crea(?:r)? (?:una )?tarea|aunque cierre|segundo plano|conserva el progreso))(?=[\s\S]*(?:agenda|reservas?|citas?|academia|cursos?|matr[ií]culas?|github|commits?))/i;
 
 export function v27Rpc(base: string, headers: HeadersInit, transport = fetch): Rpc {
   return async (name, args) => {
@@ -56,12 +56,12 @@ function evidenceLine({ tool, data, checked_at }: Evidence) {
 }
 
 export async function v27TaskReply(message: string, requestId: string, rpc: Rpc) {
-  const creation = start.exec(message) ?? (v27Command.test(message) && !/tarea v27\b/i.test(message)
+  const creation = start.exec(message) ?? (v27Command.test(message) && !/tarea v2[78]\b/i.test(message)
     ? [message, "private", message] : null);
   const management = control.exec(message);
   const objective = creation?.[2].trim();
   if ((!creation && !management) || (creation && (!objective || objective.length > 700))) {
-    return "Escribe «Tarea V27: [objetivo]» o «Tarea V27 con informe: [objetivo]» (hasta 700 caracteres). Usa «Estado tarea V27», «Aprueba tarea V27» o «Cancela tarea V27» seguido del identificador.";
+    return "Escribe «Tarea V28: [objetivo]» o «Tarea V28 con informe: [objetivo]» (hasta 700 caracteres). Usa «Estado tarea V27», «Aprueba tarea V27» o «Cancela tarea V27» seguido del identificador.";
   }
   const actions: Record<string, string> = { estado: "status", aprueba: "approve", cancela: "cancel" };
   const id = management?.[2] ?? requestId;
@@ -86,16 +86,16 @@ export async function v27TaskReply(message: string, requestId: string, rpc: Rpc)
   const state = job.status === "completed" ? complete ? "Completada · informe privado guardado" : "Bloqueada · falta verificación"
     : job.status === "cancelled" ? "Cancelada"
     : job.status === "failed" ? "Bloqueada"
-    : job.status === "approval" ? "Esperando autorización · Dairovis, escribe «Aprueba tarea V27 " + id + "»"
+    : job.status === "approval" ? "Esperando autorización · Dairovis, escribe «Aprueba tarea V28 " + id + "»"
     : job.status === "queued" && job.last_error ? "Error recuperable · reintento programado"
     : !job.plan.length ? job.status === "working" ? "Analizando el objetivo · Planificando" : "Recibida · pendiente de planificación"
     : remaining.length ? "Ejecutando · próxima consulta " + remaining[0] : "Verificando el informe";
   const active = ["working","queued","approval"].includes(job.status);
-  return ["Tarea V27 " + id, state, "Última actividad " + new Date(job.updated_at).toISOString(),
+  return ["Tarea V28 " + id, state, "Última actividad " + new Date(job.updated_at).toISOString(),
     job.last_error && reasons[job.last_error],
     ...job.evidence.map(evidenceLine),
     active && "Pendiente · " + [...(job.plan.length ? remaining : ["planificación"]), "verificación y entrega privada"].join(", "),
-    active && "Para consultar escribe «Estado tarea V27 " + id + "»"].filter(Boolean).join("\n");
+    active && "Para consultar escribe «Estado tarea V28 " + id + "»"].filter(Boolean).join("\n");
 }
 
 class TaskError extends Error {

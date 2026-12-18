@@ -927,6 +927,46 @@ insert into private.whatseli_staff_reminders(user_id,enabled,hours) values(auth.
 insert into cron.job(jobid,jobname,active) select i,n,true from unnest(array['eli-control-monitor','whatseli-staff-reminders','whatseli-push-dispatch','whatseli-agenda-checkin','eli-v27-tasks','eli-gift-card-private-notices','eli-private-whatseli-notices','eli-diagnostic-tasks']) with ordinality j(n,i);
 insert into cron.job_run_details(jobid,runid,start_time,status) select jobid,jobid,now(),'succeeded' from cron.job;
 
+create function private.eli_dispatch_daily_report() returns void language sql as $$ select private.eli_send_daily_booking_report(false) $$;
+CREATE OR REPLACE FUNCTION private.eli_run_diagnostic_tasks()
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare task record; evidence jsonb;
+begin
+ for task in select owner_id,request_id,diagnostic_plan,incident_service from private.eli_admin_memory
+ where diagnostic_state='queued' and archived_at is null and completed_at is null
+ order by created_at limit 4 for update skip locked loop
+  begin
+   if not exists(select 1 from auth.users u join public.profiles p on p.id=u.id where u.id=task.owner_id and lower(u.email)='owner@example.invalid' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved') then
+    raise insufficient_privilege;
+   end if;
+   evidence:=case when task.diagnostic_plan is null then private.eli_diagnostic_snapshot() else private.eli_investigate_plan(task.diagnostic_plan) end;
+   update private.eli_admin_memory set diagnostic_state='verified',diagnostic_evidence=evidence,diagnostic_checked_at=now(),completed_at=now()
+   where owner_id=task.owner_id and request_id=task.request_id;
+  exception when others then
+   update private.eli_admin_memory set diagnostic_state='blocked',diagnostic_evidence=jsonb_build_object('error','No se pudo verificar el diagnóstico','sqlstate',sqlstate),diagnostic_checked_at=now()
+   where owner_id=task.owner_id and request_id=task.request_id;
+  end;
+  if task.diagnostic_plan is not null or task.incident_service is not null then
+   begin
+    insert into public.whatseli_messages(user_id,request_id,sender,body)
+    select owner_id,gen_random_uuid(),'eli','Investigación finalizada ('||diagnostic_state||'). Consulta «Estado de mi auditoría». ID '||request_id
+    from private.eli_admin_memory where owner_id=task.owner_id and request_id=task.request_id and diagnostic_state in ('verified','blocked')
+    and exists(select 1 from auth.users u join public.profiles p on p.id=u.id where u.id=task.owner_id and lower(u.email)='owner@example.invalid' and u.email_confirmed_at is not null and p.role='admin' and p.approval_status='approved');
+   exception when others then
+    raise warning 'No se pudo registrar el aviso de investigación (SQLSTATE %)',sqlstate;
+   end;
+  end if;
+ end loop;
+ begin
+  perform private.eli_dispatch_daily_report();
+ exception when others then
+  raise warning 'No se pudo generar el informe diario (SQLSTATE %)',sqlstate;
+ end;
+end $function$;
+
 -- Club ELI only. No backfill. RLS without client policies.
 create table club.eli_cancel_history(
  event_id uuid primary key default gen_random_uuid(),
@@ -1163,7 +1203,7 @@ create function private.eli_v28_observe(k text, bad boolean, proof text, remedy 
  language plpgsql set search_path='' as $$
 declare
  o uuid:=private.eli_owner_id(); t private.eli_admin_memory%rowtype;
- previous jsonb; last_seen timestamptz; previous_count int; result jsonb; sent boolean; ref uuid;
+ previous jsonb; previous_count int; result jsonb; sent boolean; ref uuid;
 begin
  if o is null or bad is null then return; end if;
  perform pg_advisory_xact_lock(hashtextextended('v28:'||k,0));
@@ -1179,15 +1219,20 @@ begin
    return;
  end if;
  if t.request_id is not null then
-   if t.diagnostic_evidence->>'latest' is distinct from proof then
+   if t.diagnostic_evidence->>'importance' is distinct from priority or t.diagnostic_evidence->>'approval' is distinct from restricted::text then
+    perform private.eli_send_private_notice('v28-change:'||t.request_id||':'||priority||':'||restricted::text,
+      format('ELI · %s · %s. %s. %s. %s. %s',priority,k,proof,action_taken,remedy,
+      case when restricted then 'Dairovis, autoriza antes de intervenir.' else 'Seguimiento automático.' end));
+   end if;
+   if t.diagnostic_evidence->>'latest' is distinct from proof or t.diagnostic_evidence->>'approval' is distinct from restricted::text then
     update private.eli_admin_memory set diagnostic_checked_at=clock_timestamp(),
-      diagnostic_evidence=diagnostic_evidence||jsonb_build_object('latest',proof)
+      diagnostic_evidence=diagnostic_evidence||jsonb_build_object('latest',proof,'approval',restricted,'importance',priority,'action',action_taken,'proposal',remedy)
      where owner_id=o and request_id=t.request_id;
    end if;
    return;
  end if;
  -- Retrieve the last disposition before making a decision. Never replay a privileged action.
- select count(*),max(incident_start) into previous_count,last_seen from private.eli_admin_memory
+ select count(*) into previous_count from private.eli_admin_memory
     where owner_id=o and incident_service in (k,'V28/'||k) and archived_at is null;
  select diagnostic_evidence into previous from private.eli_admin_memory where owner_id=o
     and incident_service='V28/'||k and archived_at is null order by incident_start desc limit 1;
@@ -1217,10 +1262,9 @@ create function private.eli_v28_scan(snap jsonb) returns void language plpgsql s
 declare
  o uuid:=private.eli_owner_id(); today date:=(now() at time zone 'America/Havana')::date;
  a jsonb:=snap->'days'->(today::text); verified boolean:=coalesce(snap->'club_verified'='true'::jsonb and a is not null,false);
- r record; n int; jobs text; audit text; repaired integer:=0; age_problem boolean; snapshot_time timestamptz;
+ r record; n int; jobs text; repaired integer:=0;
 begin
  if o is null or not pg_try_advisory_xact_lock(60173828) then return; end if;
- select measured_at into snapshot_time from private.eli_control_state where singleton;
  perform private.eli_v28_observe('Club · agenda',not verified,
    case when verified then 'Club y EDDELI consultados' else 'Respuesta del Club ausente o incompleta' end,
    'Comprobar el enlace y su autorización. No interpretar la falta de respuesta como cero reservas.');
@@ -1425,6 +1469,29 @@ begin
  f:=replace(f,$before$p_day->>'to_confirm',$before$,$after$p_day->>'to_confirm',coalesce(p_day->>'cancelled','sin verificar'),$after$);
  execute f;
 end $change$;
+do $change$
+declare f text := pg_get_functiondef('private.eli_run_diagnostic_tasks()'::regprocedure);
+begin
+ if strpos(f,$before$ for task in select owner_id$before$)=0 then raise exception 'Unexpected baseline: eli_run_diagnostic_tasks'; end if;
+ f:=replace(f,$before$ for task in select owner_id$before$,$after$ -- The existing five-minute runner independently checks the last monitor heartbeat.
+ begin
+  declare last_ok timestamptz; enabled boolean;
+  begin
+   select measured_at into last_ok from private.eli_control_state where singleton;
+   select active into enabled from cron.job where jobname='eli-control-monitor';
+   if not coalesce(enabled,false) or last_ok is null or last_ok<now()-interval '40 minutes'
+      or exists(select 1 from private.eli_admin_memory where incident_service='V28/Monitor de ELI' and completed_at is null and archived_at is null) then
+    perform private.eli_v28_observe('Monitor de ELI',
+      not coalesce(enabled,false) or last_ok is null or last_ok<now()-interval '40 minutes',
+      format('Monitor %s. Última medición · %s',case when enabled then 'activo' else 'inactivo o ausente' end,coalesce(last_ok::text,'sin medición')),
+      'Comprobar el último error. Para restablecer la supervisión confirma la acción en el Centro de Control.');
+   end if;
+  end;
+ exception when others then raise warning 'Monitor heartbeat not verified (%)',sqlstate;
+ end;
+ for task in select owner_id$after$);
+ execute f;
+end $change$;
 
 create trigger probe_state before update of checked_at on private.eli_control_probe for each row execute function private.eli_control_notify_incident();
 create trigger probe_memory after update of checked_at on private.eli_control_probe for each row execute function private.eli_investigate_confirmed_incident();
@@ -1446,6 +1513,10 @@ begin
  e:=a->'days'->(future::text);
  assert (a->>'club_verified')::boolean and e->>'reserved'='2' and e->>'confirmed'='2' and e->>'conflicts'='0', 'dedup';
  assert jsonb_array_length(e->'available')=7 and not(e->'available' ?| array['10:00','11:00']), 'slots';
+ insert into public.estudio_reservas(id,fecha,hora,total,creado_en) values(gen_random_uuid(),future,'11:00',1000,now());
+ a:=private.eli_booking_evidence(future,future,now() at time zone 'America/Havana',true);
+ assert a->'days'->(future::text)->>'conflicts'='1';
+ delete from public.estudio_reservas where id=(select id from public.estudio_reservas where hora='11:00' order by id limit 1);
  assert public.club_available_booking_times(future+8-extract(isodow from future)::int)='[]'::jsonb;
  insert into public.whatseli_service_receipts(reservation_id,amount_cup,recorded_at) values(local_id,1425,now());
  e:=private.eli_booking_evidence(future,future,now() at time zone 'America/Havana',true)->'days'->(future::text);
@@ -1454,7 +1525,7 @@ begin
  delete from public.estudio_reservas where id=local_id;
  assert (select count(*)=1 from club.eli_cancel_history);
  a:=private.eli_booking_evidence(future,future,now() at time zone 'America/Havana',true);
- assert a->'cancellations'->(future::text)->>'scheduled'='1','cancelled once';
+ assert a->'cancellations'->(future::text)->>'scheduled'='2','two real cancellations after cross-source dedup';
  insert into club.public_booking_requests(id,requested_date,requested_time,price,created_at) values(gen_random_uuid(),future,'14:00',1100,now());
  foreach n in array array[15,20] loop
    assert private.whatseli_send_staff_reminders((future+make_time(n,0,0)) at time zone 'America/Havana')=1;
@@ -1482,6 +1553,15 @@ begin
  assert exists(select 1 from private.eli_admin_memory where incident_service='V28/Blogger' and diagnostic_evidence->>'prior'='1' and diagnostic_evidence->>'prior_result' is not null);
  assert (select count(*)=1 from public.whatseli_messages where body like '%HTTP 429%');
  raise notice 'PASS autonomous scan, history, HTTP 429 wait, recurrence, duplicate suppression, push counters';
+ update private.eli_control_state set measured_at=now()-interval '51 minutes';
+ perform private.eli_run_diagnostic_tasks();
+ perform private.eli_run_diagnostic_tasks();
+ assert exists(select 1 from private.eli_admin_memory where incident_service='V28/Monitor de ELI' and completed_at is null);
+ assert (select count(*)=1 from public.whatseli_messages where body like '%Monitor de ELI%');
+ perform private.eli_control_collect();
+ perform private.eli_run_diagnostic_tasks();
+ assert exists(select 1 from private.eli_admin_memory where incident_service='V28/Monitor de ELI' and completed_at is not null);
+ raise notice 'PASS independent heartbeat, one warning, subsequent resolution';
  update cron.job set active=false where jobname='whatseli-push-dispatch';
  perform private.eli_control_collect();
  assert exists(select 1 from public.whatseli_messages where user_id=o and body like '%whatseli-push-dispatch%' and body like '%autorización%');

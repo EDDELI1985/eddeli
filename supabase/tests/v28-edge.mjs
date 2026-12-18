@@ -80,3 +80,16 @@ test("WhatsEli entry parses and routes before the legacy executor",async()=>{
  stripTypeScriptTypes(src);
  assert(src.indexOf("const gate=v28Gate")>0&&src.indexOf("const gate=v28Gate")<src.indexOf("await operationTaskReply"));
 });
+
+test("old and new task identifiers stay compatible",async()=>{
+ for(const version of ["V27","V28"]) {
+   const query="Estado tarea "+version+" "+id;
+   assert(v27Command.test(query));
+   const answer=await v27TaskReply(query,id,async(_,a)=>{
+      assert.equal(a.p_action,"status");assert.equal(a.p_id,id);
+      return {id,status:"working",cursor:1,plan:["agenda","academia"],evidence:evidence.slice(0,1),updated_at:day};
+   });
+   assert.match(answer,/Ejecutando/);
+   assert.match(answer,/Academia/);
+ }
+});

@@ -141,7 +141,7 @@ create function private.eli_v28_observe(k text, bad boolean, proof text, remedy 
  language plpgsql set search_path='' as $$
 declare
  o uuid:=private.eli_owner_id(); t private.eli_admin_memory%rowtype;
- previous jsonb; last_seen timestamptz; previous_count int; result jsonb; sent boolean; ref uuid;
+ previous jsonb; previous_count int; result jsonb; sent boolean; ref uuid;
 begin
  if o is null or bad is null then return; end if;
  perform pg_advisory_xact_lock(hashtextextended('v28:'||k,0));
@@ -157,15 +157,20 @@ begin
    return;
  end if;
  if t.request_id is not null then
-   if t.diagnostic_evidence->>'latest' is distinct from proof then
+   if t.diagnostic_evidence->>'importance' is distinct from priority or t.diagnostic_evidence->>'approval' is distinct from restricted::text then
+    perform private.eli_send_private_notice('v28-change:'||t.request_id||':'||priority||':'||restricted::text,
+      format('ELI · %s · %s. %s. %s. %s. %s',priority,k,proof,action_taken,remedy,
+      case when restricted then 'Dairovis, autoriza antes de intervenir.' else 'Seguimiento automático.' end));
+   end if;
+   if t.diagnostic_evidence->>'latest' is distinct from proof or t.diagnostic_evidence->>'approval' is distinct from restricted::text then
     update private.eli_admin_memory set diagnostic_checked_at=clock_timestamp(),
-      diagnostic_evidence=diagnostic_evidence||jsonb_build_object('latest',proof)
+      diagnostic_evidence=diagnostic_evidence||jsonb_build_object('latest',proof,'approval',restricted,'importance',priority,'action',action_taken,'proposal',remedy)
      where owner_id=o and request_id=t.request_id;
    end if;
    return;
  end if;
  -- Retrieve the last disposition before making a decision. Never replay a privileged action.
- select count(*),max(incident_start) into previous_count,last_seen from private.eli_admin_memory
+ select count(*) into previous_count from private.eli_admin_memory
     where owner_id=o and incident_service in (k,'V28/'||k) and archived_at is null;
  select diagnostic_evidence into previous from private.eli_admin_memory where owner_id=o
     and incident_service='V28/'||k and archived_at is null order by incident_start desc limit 1;
@@ -195,10 +200,9 @@ create function private.eli_v28_scan(snap jsonb) returns void language plpgsql s
 declare
  o uuid:=private.eli_owner_id(); today date:=(now() at time zone 'America/Havana')::date;
  a jsonb:=snap->'days'->(today::text); verified boolean:=coalesce(snap->'club_verified'='true'::jsonb and a is not null,false);
- r record; n int; jobs text; audit text; repaired integer:=0; age_problem boolean; snapshot_time timestamptz;
+ r record; n int; jobs text; repaired integer:=0;
 begin
  if o is null or not pg_try_advisory_xact_lock(60173828) then return; end if;
- select measured_at into snapshot_time from private.eli_control_state where singleton;
  perform private.eli_v28_observe('Club · agenda',not verified,
    case when verified then 'Club y EDDELI consultados' else 'Respuesta del Club ausente o incompleta' end,
    'Comprobar el enlace y su autorización. No interpretar la falta de respuesta como cero reservas.');
@@ -401,5 +405,28 @@ begin
  f:=replace(f,$before$Canceladas: sin registro verificable.$before$,$after$Cancelaciones registradas para esa fecha: %s.$after$);
  if strpos(f,$before$p_day->>'to_confirm',$before$)=0 then raise exception 'Unexpected baseline: eli_booking_report_line'; end if;
  f:=replace(f,$before$p_day->>'to_confirm',$before$,$after$p_day->>'to_confirm',coalesce(p_day->>'cancelled','sin verificar'),$after$);
+ execute f;
+end $change$;
+do $change$
+declare f text := pg_get_functiondef('private.eli_run_diagnostic_tasks()'::regprocedure);
+begin
+ if strpos(f,$before$ for task in select owner_id$before$)=0 then raise exception 'Unexpected baseline: eli_run_diagnostic_tasks'; end if;
+ f:=replace(f,$before$ for task in select owner_id$before$,$after$ -- The existing five-minute runner independently checks the last monitor heartbeat.
+ begin
+  declare last_ok timestamptz; enabled boolean;
+  begin
+   select measured_at into last_ok from private.eli_control_state where singleton;
+   select active into enabled from cron.job where jobname='eli-control-monitor';
+   if not coalesce(enabled,false) or last_ok is null or last_ok<now()-interval '40 minutes'
+      or exists(select 1 from private.eli_admin_memory where incident_service='V28/Monitor de ELI' and completed_at is null and archived_at is null) then
+    perform private.eli_v28_observe('Monitor de ELI',
+      not coalesce(enabled,false) or last_ok is null or last_ok<now()-interval '40 minutes',
+      format('Monitor %s. Última medición · %s',case when enabled then 'activo' else 'inactivo o ausente' end,coalesce(last_ok::text,'sin medición')),
+      'Comprobar el último error. Para restablecer la supervisión confirma la acción en el Centro de Control.');
+   end if;
+  end;
+ exception when others then raise warning 'Monitor heartbeat not verified (%)',sqlstate;
+ end;
+ for task in select owner_id$after$);
  execute f;
 end $change$;
