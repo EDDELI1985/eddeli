@@ -1,15 +1,26 @@
 import { personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
+import { v27Command, v27Rpc, v27TaskReply, v27Tick, v27WorkerAuthorized } from "../_shared/eli-v27-tasks.ts";
 import { answerPublic } from "./publico.ts";
 
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  if(req.method!=="POST")return respond({error:"Método no permitido"},405);
- if(new URL(req.url).pathname.endsWith("/publico"))return answerPublic(req);
+ const path=new URL(req.url).pathname;
+ if(path.endsWith("/publico"))return answerPublic(req);
  const base=Deno.env.get("SUPABASE_URL"), publicKey=Deno.env.get("SUPABASE_ANON_KEY")||"sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf";
  const legacy=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");let key=legacy;
  if(!key){try{key=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default;}catch{}}
  if(!base||!key)return respond({error:"Configuración pendiente"},503);
+ const headers={apikey:key,"Content-Type":"application/json"};if(legacy)headers.Authorization="Bearer "+key;
+ const v27Enabled=Deno.env.get("ELI_V27_ENABLED")==="true";
+ const taskRpc=v27Rpc(base,headers);
+ if(path.endsWith("/v27-worker")){
+  const allowed=v27Enabled&&await v27WorkerAuthorized(Deno.env.get("ELI_V27_WORKER_SECRET"),req.headers.get("x-eli-worker-secret"));
+  if(!allowed)return Response.json({error:"Acceso denegado"},{status:403});
+  try{return Response.json({processed:await v27Tick(taskRpc,Deno.env.get("WHATSELI_GROQ_API_KEY"))});}
+  catch{return Response.json({error:"Cola no disponible"},{status:503});}
+ }
  const token=req.headers.get("authorization")||"";
  if(!token.startsWith("Bearer "))return respond({error:"Inicia sesión"},401);
  try{
@@ -18,7 +29,6 @@ Deno.serve(async req=>{
  const user=await auth.json();if(!user.id)return respond({error:"Sesión no válida"},401);
  const payload=await req.json();const msg=String(payload.message||"").trim(),rid=String(payload.request_id||"");
  if(!msg||msg.length>1000||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(rid))return respond({error:"Mensaje no válido"},400);
- const headers={apikey:key,"Content-Type":"application/json"};if(legacy)headers.Authorization="Bearer "+key;
  const root=base+"/rest/v1/whatseli_messages";
  const filter="?user_id=eq."+encodeURIComponent(user.id);
  const contact=await fetch(base+"/rest/v1/whatseli_contacts"+filter+"&select=user_id",{headers});
@@ -35,7 +45,11 @@ Deno.serve(async req=>{
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():null).catch(()=>null);
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
- let aiReply=giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
+ const isV27=v27Command.test(msg);
+ if(isV27&&!v27Enabled)return respond({error:"Las tareas V27 todavía no están habilitadas"},503);
+ if(isV27&&identity!=="owner")return respond({error:"Las tareas V27 requieren acceso de la propietaria"},403);
+ let aiReply=isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
+ giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
@@ -117,7 +131,7 @@ Deno.serve(async req=>{
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
- if(identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
+ if(!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    if(!relevant.length)relevant=await relevantMemory(rpc,msg);
    if(relevant.length){
