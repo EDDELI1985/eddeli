@@ -2,7 +2,7 @@ name: ELI V28 isolated checks
 on:
   push:
     branches: [eli-v28-qa-postgres]
-    paths: ['supabase/tests/v28-isolated.sql']
+    paths: ['supabase/tests/v28-*','supabase/functions/**','whatseli/control-eli.html','.github/workflows/eli-v28-isolated.yml']
 permissions:
   contents: read
 jobs:
@@ -22,3 +22,9 @@ jobs:
           pg_ctl -D "$d/data" -l "$d/log" -o "-c listen_addresses='' -k $d" -w start
           trap 'pg_ctl -D "$d/data" -m fast stop' EXIT
           psql -X -h "$d" -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/v28-isolated.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --experimental-strip-types --test --test-reporter=spec supabase/tests/v28-edge.mjs
+      - if: always()
+        run: node supabase/tests/v28-dashboard.mjs

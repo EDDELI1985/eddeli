@@ -16,6 +16,15 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75
 ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywhere}.alert{color:var(--alert);font-weight:600}.muted{color:var(--muted)}#status{min-height:1.5em}a{color:var(--accent)}a:focus-visible,button:focus-visible{outline:3px solid #e6a233;outline-offset:3px}
 
 #eli-control-chat{display:block;width:100%;height:34rem;border:1px solid var(--line);border-radius:.7rem}
+
+#v28{border-top:4px solid #117567}
+#v28 p{margin:.4rem 0}
+#v28 details{border-top:1px solid var(--line);margin-top:1rem;padding:.8rem 0 0}
+#v28 summary{cursor:pointer;font-weight:650}
+#v28 li{overflow-wrap:anywhere;white-space:pre-line;padding:.5rem 0}
+#v28-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem;margin:.9rem 0}
+#v28-stats div{padding:.75rem;border-radius:.75rem;background:#edf6f5}
+#v28-stats dd{margin:0;color:#09564f;font-size:1.55rem;font-weight:700}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -36,6 +45,15 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <p id="v25-result" role="status" style="white-space:pre-wrap"></p>
 </details>
 <div class="actions"><button id="refresh" type="button">Actualizar panel</button><span id="measured" class="muted"></span></div>
+<section class="panel" id="v28" hidden aria-labelledby="v28-title">
+<h2 id="v28-title">Supervisión de ELI · V28</h2>
+<p id="v28-state" role="status"></p><dl id="v28-stats"></dl>
+<p id="v28-day"></p><p id="v28-slots" class="muted"></p>
+<details open><summary>Incidencias y autorizaciones pendientes</summary><ul id="v28-current"></ul></details>
+<details><summary>Avance de las últimas tareas</summary><ul id="v28-queue"></ul></details>
+<details><summary>Memoria y decisiones recientes</summary><ul id="v28-history"></ul></details>
+<details><summary>Recursos medidos</summary><p id="v28-usage"></p><p class="muted">Los saldos corresponden a la última respuesta registrada de Groq. No indican facturación ni consumo total del plan.</p></details>
+</section>
 <section class="panel" aria-labelledby="eli-control-chat-title">
 <h2 id="eli-control-chat-title">Conversar con ELI sobre EDDELI</h2>
 <iframe id="eli-control-chat" title="Conversación con ELI" allow="microphone"></iframe>
@@ -53,7 +71,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const db = window.supabase?.createClient("https://ywkqfmxtceyktovyzhbt.supabase.co","sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf");
   const get = id => document.getElementById(id);
   const number = new Intl.NumberFormat("es");
-  const dates = new Intl.DateTimeFormat("es", {dateStyle:"short", timeStyle:"short"});
+  const dates = new Intl.DateTimeFormat("es", {dateStyle:"short", timeStyle:"short", timeZone:"America/Havana"});
   const date = value => value ? dates.format(new Date(value)) : "Pendiente";
   const labels = {
     registered:"Cuentas registradas",
@@ -61,7 +79,7 @@ document.addEventListener("DOMContentLoaded", () => {
     whatseli_messages_24h:"Mensajes directos en 24 h",
     whatseli_undelivered_24h:"Mensajes de las últimas 24 h sin confirmar entrega tras 15 min",
     eli_replies_24h:"Respuestas de ELI en 24 h",
-    cuba_reservations_today:"Citas de hoy en Cuba",
+    cuba_reservations_today:"Citas en la última medición de Cuba", academy_enrollments:"Matrículas", gift_cards:"Tarjetas emitidas",gift_queue:"Avisos de tarjetas en cola",
     academy_published_courses:"Cursos publicados",
     academy_certificates:"Certificados emitidos",
     club_import_pending:"Solicitudes del Club pendientes de importar",
@@ -75,7 +93,7 @@ document.addEventListener("DOMContentLoaded", () => {
     email_review:"Correos de cita por revisar"
   };
   const names = {
-    "eli-control-monitor":"Centro de Control",
+    "eli-control-monitor":"Centro de Control","eli-v27-tasks":"Ejecutor de tareas","eli-diagnostic-tasks":"Investigaciones","eli-private-whatseli-notices":"Avisos privados","eli-gift-card-private-notices":"Avisos Gift Card",
     "whatseli-staff-reminders":"Recordatorios del salón",
     "whatseli-push-dispatch":"Distribución de avisos de WhatsEli",
     "whatseli-agenda-checkin":"Consultas de agenda a Elianne"
@@ -92,10 +110,31 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   function render(data) {
     const alerts = [];
-    get("measured").textContent = "Supabase · Última medición " + date(data.measured_at);
+    const s=data.supervision, m=data.metrics||{};
+    get("v28").hidden=!s;
+    if(s){
+      const stale=!data.measured_at||Date.now()-Date.parse(data.measured_at)>40*60000;
+      get("v28-state").textContent=(stale?"Medición antigua o pendiente":s.active?"Requiere revisión":m.agenda_verified?"Sin incidencias abiertas en los controles de V28":"Falta verificar la agenda")+" · Horas de Cuba";
+      const grid=get("v28-stats");
+      grid.replaceChildren();
+      for(const [key,value] of Object.entries({"En curso":s.tasks.active,"Completadas":s.tasks.completed,"Con error":s.tasks.failed,"Incidencias":s.active,"Señales resueltas":s.resolved,"Por autorizar":s.approval+s.tasks.approval})){
+        const box=document.createElement("div"),title=document.createElement("dt"),count=document.createElement("dd");
+        title.textContent=key;count.textContent=number.format(value);box.append(title,count);grid.append(box);
+      }
+      const a=m.agenda;
+      get("v28-day").textContent=a?[m.agenda_day,"EDDELI y Club",a.confirmed+" confirmadas sin realizar",a.to_confirm+" por confirmar",a.completed+" realizadas",a.cancelled+" cancelaciones registradas",a.calendar_since?"Club desde "+date(a.calendar_since):"Historial del Club sin verificar"].join(" · "):"Agenda sin cobertura completa";
+      get("v28-slots").textContent=Array.isArray(a?.available)?"Horas libres al medir · "+(a.available.join(", ")||"ninguna")+". Comprueba de nuevo antes de reservar.":"Horarios sin verificar";
+      const states={queued:"Recibida",working:"En curso",failed:"Bloqueada",approval:"Esperando autorización",completed:"Completada",cancelled:"Cancelada"};
+      putList("v28-queue",s.queue.map(t=>[states[t.status]||t.status,t.id,t.stages?t.cursor+" de "+t.stages+" consultas":"Sin plan",date(t.updated_at),t.last_error].filter(Boolean).join(" · ")),"Sin tareas");
+      putList("v28-current",s.history.filter(h=>!h.completed_at).map(h=>[h.service+" · "+h.evidence.importance,h.evidence.latest,h.evidence.action,h.evidence.proposal,h.evidence.approval?"Dairovis debe autorizar cualquier intervención":"Seguimiento automático",date(h.checked)].join("\n")),"Sin incidencias abiertas");
+      putList("v28-history",s.history.map(h=>[date(h.created_at)+" · "+h.service,h.evidence.proof,h.evidence.prior+" antecedentes",h.evidence.prior_result,h.evidence.risk,h.evidence.action,h.evidence.outcome,h.evidence.verification].filter(Boolean).join("\n")),"Sin antecedentes de V28");
+      get("v28-usage").textContent=s.quota?[date(s.quota.observed),"Solicitudes restantes · "+(s.quota.requests??"sin dato"),"Tokens restantes · "+(s.quota.tokens??"sin dato")].join(" · "):"Sin medición de Groq";
+    }
+    get("measured").textContent = "Supabase · Última medición en Cuba " + date(data.measured_at);
     if (!data.measured_at || Date.now() - Date.parse(data.measured_at) > 40 * 60 * 1000) alerts.push("El monitor no tiene una medición reciente.");
     if (data.metrics?.email_review > 0) alerts.push("Hay correos de cita que requieren revisión.");
     const services = (data.services || []).map(service => {
+      if(service.next_probe && service.http_status===429) return service.name+" · HTTP 429 · consulta limitada. Próxima comprobación a partir de "+date(service.next_probe);
       if (service.healthy === false) alerts.push(service.name + " · incidencia desde " + date(service.incident_since));
       if (service.checked_at && Date.now() - Date.parse(service.checked_at) > 40 * 60 * 1000) alerts.push(service.name + " · verificación antigua");
       const state = service.healthy === null ? "Pendiente" : service.healthy ? "Disponible" : "Incidencia";
