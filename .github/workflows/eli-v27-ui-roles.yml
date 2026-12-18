@@ -28,8 +28,14 @@ jobs:
           set -euo pipefail
           qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
           mkdir -p "$qa_root"
-          npx --yes --package=playwright@1.56.1 playwright install --with-deps chromium > "$qa_root/chromium.log" 2>&1
           npm install --prefix "$qa_root" --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4
+          if command -v google-chrome >/dev/null; then
+            export ELI_V27_BROWSER="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null; then
+            export ELI_V27_BROWSER="$(command -v chromium)"
+          else
+            "$qa_root/node_modules/.bin/playwright" install chromium
+          fi
           cd "$qa_root"
           supabase init
           supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$qa_root/start.log" 2>&1 || { tail -n 40 "$qa_root/start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }

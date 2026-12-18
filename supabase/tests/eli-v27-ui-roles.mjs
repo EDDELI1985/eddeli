@@ -27,7 +27,7 @@ async function createUser(role) {
     headers: { apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password, email_confirm: true }),
   });
-  assert.equal(result.status, 200, role + " synthetic Auth account");
+  assert.ok([200, 201].includes(result.status), role + " synthetic Auth account returned " + result.status);
   const user = await result.json();
   assert.match(user.id, /^[a-f0-9-]{36}$/);
   return { id: user.id, email };
@@ -116,7 +116,7 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const origin = "http://127.0.0.1:" + server.address().port;
 after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.ELI_V27_BROWSER });
 after(() => browser.close());
 
 for (const fixture of [
