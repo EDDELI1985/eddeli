@@ -66,6 +66,7 @@ await db.exec(`
     returns bigint language sql as 'insert into net.requests values ($1,$2,$3,$4) returning 1::bigint';
 `);
 await db.exec(await readFile(new URL("../migrations/20261218073244_eli_v27_persistent_tasks.sql", import.meta.url), "utf8"));
+await db.exec(await readFile(new URL("../migrations/20261218183000_eli_v27_auto_private_delivery.sql", import.meta.url), "utf8"));
 
 async function serviceRpc(name, args) {
   const values = name === "eli_v27_chat"
@@ -194,7 +195,7 @@ test("cron registra el trabajo y exige configuración antes de despacharlo", asy
   await command("Cancela tarea V27 " + task);
 });
 
-test("la tarea retoma los pasos y el informe privado requiere aprobación y verificación", async () => {
+test("la tarea retoma los pasos y entrega el informe solicitado sin aprobación adicional", async () => {
   const task = id();
   await command("Tarea V27 con informe: resume agenda de hoy, academia y commit de main", owner, task);
   await command("Tarea V27: cambiar el objetivo", owner, task);
@@ -204,7 +205,8 @@ test("la tarea retoma los pasos y el informe privado requiere aprobación y veri
   assert.equal((await notices(task)), 0);
   assert.equal((await tick()).status, 200);
   const waiting = await record(task);
-  assert.equal(waiting.status, "approval");
+  assert.equal(waiting.status, "completed");
+  assert.ok(waiting.approved_at);
   assert.deepEqual(waiting.evidence.map(x => x.tool), ["agenda", "academia", "github"]);
   assert.deepEqual(waiting.evidence[1].data, { courses: 2, enrollments: 1 });
   assert.equal(waiting.evidence[2].data.sha, sha);
@@ -212,9 +214,9 @@ test("la tarea retoma los pasos y el informe privado requiere aprobación y veri
   assert.equal(plannerPayloads.at(-1).model, "openai/gpt-oss-20b");
   assert.ok(!JSON.stringify(plannerPayloads.at(-1)).includes("DO NOT PERSIST"));
   assert.equal((await command("Aprueba tarea V27 " + task, rep)).status, 403);
-  assert.equal(await notices(task), 0);
+  assert.equal(await notices(task), 1);
   const before = await (await command("Estado tarea V27 " + task)).json();
-  assert.match(before.reply, /Lecturas verificadas/);
+  assert.match(before.reply, /Informe privado guardado y verificado/);
   await command("Aprueba tarea V27 " + task);
   await command("Aprueba tarea V27 " + task);
   await tick();
@@ -223,6 +225,7 @@ test("la tarea retoma los pasos y el informe privado requiere aprobación y veri
   assert.equal(complete.status, "completed");
   assert.ok(complete.report_id);
   assert.equal(await notices(task), 1);
+  assert.equal((await db.query("select count(*) from public.whatseli_messages where request_id=$1 and user_id<>$2", [complete.report_id, owner])).rows[0].count, 0);
 });
 
 test("la autocorrección no ejecuta nombres de herramientas inválidos", async () => {
@@ -237,7 +240,7 @@ test("la autocorrección no ejecuta nombres de herramientas inválidos", async (
   await tick();
   assert.match(JSON.parse(plannerPayloads.at(-1).messages[1].content).correction, /Corrígelo/);
   assert.equal((await record(task)).status, "completed");
-  assert.equal(await notices(task), 0);
+  assert.equal(await notices(task), 1);
 });
 
 test("una fuente incompleta agota los reintentos sin afirmar que el paso se verificó", async () => {
@@ -254,6 +257,11 @@ test("una fuente incompleta agota los reintentos sin afirmar que el paso se veri
     if (attempt < 3) await ready(task);
   }
   assert.equal((await record(task)).status, "failed");
+  assert.equal(await notices(task), 0);
+  const failures = async () => (await db.query("select count(*) from public.whatseli_messages where request_id=md5($1)::uuid and sender=\'eli\'", ["eli-private-notice:" + owner + ":v27-task-failure:" + task])).rows[0].count;
+  assert.equal(await failures(), 1);
+  await tick();
+  assert.equal(await failures(), 1);
   await db.query("update private.fixture set club_verified=true");
 });
 
@@ -277,9 +285,13 @@ test("la revocación después de aprobar impide que se guarde el informe", async
   const task = id();
   plan = { supported: true, tools: ["academia"] };
   await command("Tarea V27 con informe: total de cursos", owner, task);
-  await tick();
-  assert.equal((await record(task)).status, "approval");
-  await command("Aprueba tarea V27 " + task);
+  const planner = await work("claim");
+  assert.equal(planner.id, task);
+  await work("plan", planner, ["academia"]);
+  const reading = await work("claim");
+  assert.equal(reading.id, task);
+  await work("evidence", reading, await work("internal", reading));
+  assert.equal((await record(task)).status, "queued");
   const claimed = await work("claim");
   await db.query("delete from private.owner");
   assert.equal(await work("report", claimed, "Informe privado ELI V27 · " + task), null);
@@ -303,6 +315,8 @@ test("una aprobación vencida queda bloqueada y el cron omite las aprobaciones v
   const task = id();
   plan = { supported: true, tools: ["academia"] };
   await command("Tarea V27 con informe: total de cursos", owner, task);
+  // Simulate a historical task created before explicit report intent was recorded.
+  await db.query("update private.eli_v27_tasks set approved_at=null where id=$1", [task]);
   await tick();
   assert.equal((await record(task)).status, "approval");
   const count = async () => (await db.query("select count(*) from net.requests")).rows[0].count;
@@ -320,8 +334,13 @@ test("una aprobación vencida queda bloqueada y el cron omite las aprobaciones v
 test("el aviso y su comprobación son atómicos cuando el destino no está disponible", async () => {
   const task = id();
   await command("Tarea V27 con informe: total de cursos", owner, task);
-  await tick();
-  await command("Aprueba tarea V27 " + task);
+  const planner = await work("claim");
+  assert.equal(planner.id, task);
+  await work("plan", planner, ["academia"]);
+  const reading = await work("claim");
+  assert.equal(reading.id, task);
+  await work("evidence", reading, await work("internal", reading));
+  assert.equal((await record(task)).status, "queued");
   const job = await work("claim");
   await db.exec(`create function private.reject_notice() returns trigger language plpgsql as $$
     begin
