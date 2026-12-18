@@ -1491,6 +1491,12 @@ begin
   perform public.eli_operational_repair('grant_admin');
   raise exception 'forbidden action accepted';
  exception when invalid_parameter_value then null;end;
+ insert into private.eli_admin_memory(owner_id,request_id,note,kind,diagnostic_state,diagnostic_evidence)
+ values(o,tid,'Controlled transient','task','blocked','{"sqlstate":"40001"}');
+ assert public.eli_operational_repair('retry_diagnostic',tid)->>'estado'='reencolada';
+ assert public.eli_operational_repair('retry_diagnostic',tid)->>'estado'='no_reintentable';
+ assert exists(select 1 from private.eli_admin_memory where request_id=tid and diagnostic_retries=1 and diagnostic_state='queued');
+ raise notice 'PASS explicit retry exactly once and audit';
  for person in select id from auth.users where id<>o loop
   perform set_config('qa.actor',person.id::text,true);
   begin perform public.eli_control_read(); raise exception 'dashboard leak'; exception when insufficient_privilege then null; end;

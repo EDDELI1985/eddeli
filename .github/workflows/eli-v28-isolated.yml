@@ -13,6 +13,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Test with ephemeral PostgreSQL and roll back
         run: |
           set -eu
@@ -22,9 +25,8 @@ jobs:
           pg_ctl -D "$d/data" -l "$d/log" -o "-c listen_addresses='' -k $d" -w start
           trap 'pg_ctl -D "$d/data" -m fast stop' EXIT
           psql -X -h "$d" -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/v28-isolated.sql
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: node --experimental-strip-types --test --test-reporter=spec supabase/tests/v28-edge.mjs
+          PGHOST="$d" timeout 35s node --experimental-strip-types supabase/tests/v28-integration.mjs
+      - if: always()
+        run: node --experimental-strip-types --test --test-reporter=spec supabase/tests/v28-edge.mjs
       - if: always()
         run: node supabase/tests/v28-dashboard.mjs
