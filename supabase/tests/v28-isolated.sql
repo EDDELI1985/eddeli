@@ -60,10 +60,13 @@ CREATE UNIQUE INDEX eli_private_notice_checks_pkey ON private.eli_private_notice
 CREATE UNIQUE INDEX eli_agenda_cancellations_pkey ON private.eli_agenda_cancellations USING btree (booking_id);
 alter table private.eli_admin_memory add primary key(owner_id,request_id),alter created_at set default now(),alter diagnostic_retries set default 0;
 create unique index incident_episode on private.eli_admin_memory(incident_service,incident_start) where incident_service is not null;
+alter table public.whatseli_messages alter id set not null;
 alter table public.whatseli_messages alter id add generated always as identity,alter created_at set default now();
 alter table private.eli_v27_tasks add primary key(id),alter plan set default '{}',alter evidence set default '[]',alter cursor set default 0,alter attempts set default 0,alter status set default 'queued',alter ready_at set default now(),alter updated_at set default now(),alter created_at set default now();
 alter table private.eli_agenda_cancellations alter cancelled_at set default now();
+alter table private.eli_service_events alter id set not null;
 alter table private.eli_service_events alter id add generated always as identity,alter occurred_at set default now();
+alter table private.eli_control_audit alter id set not null;
 alter table private.eli_control_audit alter id add generated always as identity,alter happened_at set default now();
 alter table club.booking_slots add primary key(booking_day,booking_time);
 create function auth.uid() returns uuid language sql stable as $$ select current_setting('qa.actor')::uuid $$;
