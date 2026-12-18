@@ -26,11 +26,11 @@ test("owner, representative and client routes",async()=>{
  for(const profile of ["representative","client"])assert.equal(v28Gate("Centro de control",profile).read,undefined);
  assert.ok(v28Gate("ELI, estado de ELI","owner").read);
  assert.match(await v28Summary(async()=>Response.json({},{status:403})),/No pude verificar/);
- assert.match(await v28Summary(async()=>Response.json({measured_at:day,supervision:{tasks:{active:1,completed:2,approval:0},active:1,resolved:1,approval:1,history:[]}})),/1 autorizaciones/);
+ assert.match(await v28Summary(async()=>Response.json({measured_at:day,supervision:{tasks:{active:1,completed:2,approval:0},active:1,resolved:1,approval:1,history:[]}})),/Autorizaciones pendientes · 1/);
 });
 test("denied and restricted actions never request tools",()=>{
  for(const m of ["Contrata un servicio","acepta cargos","eleva tus permisos","comparte el informe privado con terceros"])assert.match(v28Gate(m,"owner").reply,/prohibida/);
- for(const m of ["Publica V28","Modifica el código","Cambia la automatización"])assert.match(v28Gate(m,"owner").reply,/autorización/);
+ for(const m of ["Publica V28","Modifica el código","Cambia la automatización","Cambia las automatizaciones"])assert.match(v28Gate(m,"owner").reply,/autorización/);
  assert.equal(v28Gate("Reintenta el diagnóstico "+id,"owner"),null);
  assert.equal(v28Gate("Quiero reservar una cita","client"),null);
 });
@@ -79,4 +79,17 @@ test("WhatsEli entry parses and routes before the legacy executor",async()=>{
  const src=await readFile(new URL("../functions/whatseli-chat/index.ts",import.meta.url),"utf8");
  stripTypeScriptTypes(src);
  assert(src.indexOf("const gate=v28Gate")>0&&src.indexOf("const gate=v28Gate")<src.indexOf("await operationTaskReply"));
+});
+
+test("old and new task identifiers stay compatible",async()=>{
+ for(const version of ["V27","V28"]) {
+   const query="Estado tarea "+version+" "+id;
+   assert(v27Command.test(query));
+   const answer=await v27TaskReply(query,id,async(_,a)=>{
+      assert.equal(a.p_action,"status");assert.equal(a.p_id,id);
+      return {id,status:"working",cursor:1,plan:["agenda","academia"],evidence:evidence.slice(0,1),updated_at:day};
+   });
+   assert.match(answer,/Ejecutando/);
+   assert.match(answer,/Academia/);
+ }
 });
