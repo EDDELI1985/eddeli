@@ -1,0 +1,46 @@
+name: ELI V27 · Roles de WhatsEli aislados
+on:
+  push:
+    branches: [eli-v27-qa-roles]
+    paths: [.github/workflows/eli-v27-ui-roles.yml, supabase/tests/eli-v27-ui-roles.*]
+permissions:
+  contents: read
+jobs:
+  roles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - name: Ejecutar solo la validación de representante y clienta
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
+          mkdir -p "$qa_root"
+          npx --yes --package=playwright@1.56.1 playwright install --with-deps chromium > "$qa_root/chromium.log" 2>&1
+          npm install --prefix "$qa_root" --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4
+          cd "$qa_root"
+          supabase init
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$qa_root/start.log" 2>&1 || { tail -n 40 "$qa_root/start.log" | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g'; exit 1; }
+          umask 077
+          supabase status -o env > "$qa_root/runtime.env"
+          set -a
+          source "$qa_root/runtime.env"
+          set +a
+          psql_qa() { docker exec -i supabase_db_eli-v27-ui-roles psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+          psql_qa < "$GITHUB_WORKSPACE/supabase/tests/eli-v27-ui-roles.sql"
+          psql_qa < "$GITHUB_WORKSPACE/supabase/migrations/20261218073244_eli_v27_persistent_tasks.sql"
+          psql_qa -c "select cron.unschedule('eli-v27-tasks'); notify pgrst, 'reload schema';"
+          cd "$GITHUB_WORKSPACE"
+          ELI_V27_UI_DEPS="$qa_root" node --test supabase/tests/eli-v27-ui-roles.mjs
