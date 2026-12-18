@@ -1,0 +1,85 @@
+name: V28 monitor offline
+on:
+  push:
+    branches: [eli-v28-qa-monitor-club]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the monitor against an empty local PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb v28monitor
+          python3 - <<'PY' > "$RUNNER_TEMP/check.sql"
+          from pathlib import Path
+          src=Path('supabase/tests/v28-isolated.sql').read_text().split('do $qa$')[0]
+          assert src.count('snapshot:=public.eli_booking_report_source(')==1
+          anchor="    if current_setting('qa.club',true)='off'"
+          assert src.count(anchor)==1
+          src=src.replace(anchor, """    perform set_config('http.curlopt_connecttimeout_ms','2000',true);
+              perform set_config('http.curlopt_timeout_ms','5000',true);
+              insert into public.qa_reads(ms) values(current_setting('http.curlopt_timeout_ms')::int);
+              if current_setting('qa.latency')::int>current_setting('http.curlopt_timeout_ms')::int then raise exception 'deadline'; end if;
+          """+anchor)
+          print(src)
+          print('create table public.qa_reads(ms int);')
+          print(Path('supabase/patches/eli_v28_monitor_club.sql').read_text())
+          PY
+          cat >> "$RUNNER_TEMP/check.sql" <<'SQL'
+          -- A single monitor scenario. No networking: the existing fixture uses local SQL
+          -- for the Club, and net.http_get can only increment a sequence.
+          do $test$
+          declare
+            d date := (now() at time zone 'America/Havana')::date;
+            prior uuid;
+            b uuid;
+            h int;
+            changes timestamptz;
+            r jsonb;
+          begin
+            insert into club.public_booking_requests(id,requested_date,requested_time,service,price,created_at)
+            values(gen_random_uuid(),d,'10:00','Salon|Service',1500,now());
+            insert into public.estudio_reservas(id,fecha,hora,total,creado_en) values(gen_random_uuid(),d,'11:00',1000,now());
+            perform private.eli_v28_observe('Club · agenda',true,'Previous timeout','Inspect');
+            select request_id into strict prior from private.eli_admin_memory where incident_service='V28/Club · agenda';
+            insert into private.eli_control_probe(name,url,request_id,requested_at,healthy,consecutive_failures)
+            values('Blogger','offline',88,now(),true,0);
+            insert into net._http_response(id,created,status_code) values(88,now(),429);
+            perform set_config('qa.latency','5191',true);
+            perform private.eli_control_collect();
+            assert (select metrics->>'agenda_verified'='true' and metrics->>'cuba_reservations_today'='2' from private.eli_control_state),'both sources';
+            assert (select count(*)=1 and max(ms)=12000 from qa_reads),'monitor request count/budget';
+            assert exists(select from private.eli_admin_memory where request_id=prior and completed_at is not null and diagnostic_evidence->>'approval'='false' and diagnostic_evidence->>'verification'='Club y EDDELI consultados'),'Club closure';
+            assert current_setting('eli.v28_monitor',true) is distinct from 'on','scope';
+            perform set_config('qa.latency','200',true);
+            r:=private.eli_booking_evidence(d,d,now() at time zone 'America/Havana',true);
+            assert r->'days'->(d::text)->>'reserved'='2' and (select min(ms)=5000 from qa_reads),'direct budget and count';
+            select request_id into strict b from private.eli_admin_memory where incident_service='V28/Blogger';
+            foreach h in array array[1,2,4,6] loop
+              select diagnostic_checked_at into changes from private.eli_admin_memory where request_id=b;
+              select value into strict r from jsonb_array_elements(public.eli_control_read()->'services') where value->>'name'='Blogger';
+              assert (r->>'next_probe')::timestamptz - (r->>'checked_at')::timestamptz=make_interval(hours=>h),'backoff';
+              perform private.eli_control_collect();
+              assert not (select is_called from net.requests),'no outgoing calls while paused';
+              assert (select count(*)=1 and bool_and(request_id=b and diagnostic_checked_at=changes) from private.eli_admin_memory where incident_service='V28/Blogger'),'no repeated investigation';
+              if h<6 then
+                update private.eli_control_probe set checked_at=now(),healthy=false,http_status=429 where name='Blogger';
+              end if;
+            end loop;
+            assert (select count(*)=1 from public.whatseli_messages where body like '%HTTP 429%'),'one alert';
+            update private.eli_control_probe set request_id=89,requested_at=now() where name='Blogger';
+            insert into net._http_response(id,created,status_code) values(89,now(),200);
+            perform private.eli_control_collect();
+            assert exists(select from private.eli_admin_memory where request_id=b and completed_at is not null and diagnostic_evidence->>'verification' like 'HTTP 200%'),'Blogger closure';
+            raise notice 'PASS single read, direct scope, Club and Blogger recovery, 1/2/4/6 h, no duplicate requests or investigations';
+          end $test$;
+          rollback;
+          SQL
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -q -d v28monitor < "$RUNNER_TEMP/check.sql"
