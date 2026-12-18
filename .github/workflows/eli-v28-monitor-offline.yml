@@ -28,6 +28,11 @@ jobs:
               insert into public.qa_reads(ms) values(current_setting('http.curlopt_timeout_ms')::int);
               if current_setting('qa.latency')::int>current_setting('http.curlopt_timeout_ms')::int then raise exception 'deadline'; end if;
           """+anchor)
+          # Load an existing morning booking before installing the future-only booking guard.
+          pos=src.index('create trigger guard_booking_slot')
+          src=src[:pos]+"""            insert into club.public_booking_requests(id,requested_date,requested_time,service,price,created_at)
+            values(gen_random_uuid(),(now() at time zone 'America/Havana')::date,'10:00','Salon|Service',1500,now());
+          """+src[pos:]
           print(src)
           print('create table public.qa_reads(ms int);')
           print(Path('supabase/patches/eli_v28_monitor_club.sql').read_text())
@@ -44,8 +49,7 @@ jobs:
             changes timestamptz;
             r jsonb;
           begin
-            insert into club.public_booking_requests(id,requested_date,requested_time,service,price,created_at)
-            values(gen_random_uuid(),d,'10:00','Salon|Service',1500,now());
+
             insert into public.estudio_reservas(id,fecha,hora,total,creado_en) values(gen_random_uuid(),d,'11:00',1000,now());
             perform private.eli_v28_observe('Club · agenda',true,'Previous timeout','Inspect');
             select request_id into strict prior from private.eli_admin_memory where incident_service='V28/Club · agenda';
