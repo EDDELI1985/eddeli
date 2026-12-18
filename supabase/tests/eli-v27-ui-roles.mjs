@@ -58,19 +58,23 @@ const edge = spawn("deno", [
     SUPABASE_SERVICE_ROLE_KEY: service, WHATSELI_REPRESENTATIVE_USER_ID: rep.id,
     WHATSELI_OWNER_EMAIL: owner.email, ELI_V27_ENABLED: "true",
   },
-  stdio: ["ignore", "pipe", "inherit"],
+  stdio: ["ignore", "inherit", "inherit"],
 });
 after(() => edge.kill());
-await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error("Candidate Edge function did not start")), 15000);
-  edge.stdout.on("data", data => {
-    if (String(data).includes("Listening")) { clearTimeout(timer); resolve(); }
-  });
-  edge.once("exit", code => {
-    clearTimeout(timer);
-    reject(new Error("Candidate Edge function exited: " + code));
-  });
-});
+const edgeHealth = "http://127.0.0.1:8000/functions/v1/whatseli-chat";
+let edgeReady = false;
+for (let attempt = 0; attempt < 30 && edge.exitCode === null; attempt++) {
+  try {
+    const response = await fetch(edgeHealth, { signal: AbortSignal.timeout(600) });
+    await response.body?.cancel();
+    if (response.status === 405) { edgeReady = true; break; }
+  } catch {
+    // The local port may not be listening during Deno startup.
+  }
+  await new Promise(resolve => setTimeout(resolve, 300));
+}
+if (!edgeReady) edge.kill();
+assert.ok(edgeReady, "Candidate's local Edge HTTP route is ready");
 
 const original = await readFile(new URL("whatseli/index.html", root), "utf8");
 const SDK = await readFile(require.resolve("@supabase/supabase-js/package.json").replace(/package\.json$/, "dist/umd/supabase.js"));

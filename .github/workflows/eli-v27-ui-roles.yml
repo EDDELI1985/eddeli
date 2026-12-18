@@ -49,4 +49,4 @@ jobs:
           psql_qa < "$GITHUB_WORKSPACE/supabase/migrations/20261218073244_eli_v27_persistent_tasks.sql"
           psql_qa -c "select cron.unschedule('eli-v27-tasks'); notify pgrst, 'reload schema';"
           cd "$GITHUB_WORKSPACE"
-          ELI_V27_UI_DEPS="$qa_root" node --test supabase/tests/eli-v27-ui-roles.mjs
+          ELI_V27_UI_DEPS="$qa_root" timeout 180s node --test supabase/tests/eli-v27-ui-roles.mjs
