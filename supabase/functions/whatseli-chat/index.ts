@@ -1,5 +1,6 @@
 import { personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
+import { v28Gate, v28Summary } from "../_shared/eli-v28-policy.ts";
 import { v27Command, v27Rpc, v27TaskReply, v27Tick, v27WorkerAuthorized } from "../_shared/eli-v27-tasks.ts";
 import { answerPublic } from "./publico.ts";
 
@@ -45,10 +46,11 @@ Deno.serve(async req=>{
  const role=await rpc("whatseli_admin_role",{}).then(async response=>response.ok?await response.json():null).catch(()=>null);
  if(role===null&&user.id===elianneUserId)return respond({error:"No pude verificar tu acceso de representante. Intenta de nuevo."},503);
  const identity=verifiedEliIdentity(user,role);
- const isV27=v27Command.test(msg);
+ const gate=v28Gate(msg,identity);
+ const isV27=!gate&&v27Command.test(msg);
  if(isV27&&!v27Enabled)return respond({error:"Las tareas V27 todavía no están habilitadas"},503);
  if(isV27&&identity!=="owner")return respond({error:"Las tareas V27 requieren acceso de la propietaria"},403);
- let aiReply=isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
+ let aiReply=gate?(gate.read?await v28Summary(rpc):gate.reply):isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
  giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
@@ -131,7 +133,7 @@ Deno.serve(async req=>{
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
- if(!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
+ if(!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    if(!relevant.length)relevant=await relevantMemory(rpc,msg);
    if(relevant.length){

@@ -1,8 +1,8 @@
 const date = { type: "string", description: "Fecha del salón en Cuba, formato YYYY-MM-DD" };
 const dates = { desde:date, hasta:date };
-const views = ["creadas","programadas","personas","realizadas","pendientes","canceladas","previsto","cobrado","resumen"];
+const views = ["creadas","programadas","personas","realizadas","pendientes","canceladas","disponibilidad","previsto","cobrado","resumen"];
 const catalog = {
- agenda: { description:"Busca reservas EDDELI y Club ELI por fechas. Elige creadas para las hechas o recibidas durante el período, programadas para la fecha de la cita, personas para quién tiene cita, previsto para importes previstos y cobrado para dinero registrado. Elige resumen para varias métricas de agenda.", properties:{...dates,vista:{type:"string",enum:views}} },
+ agenda: { description:"Busca reservas EDDELI y Club ELI por fechas. Elige disponibilidad para horarios libres. Elige creadas para las hechas o recibidas durante el período, programadas para la fecha de la cita, personas para quién tiene cita, previsto para importes previstos y cobrado para dinero registrado. Elige resumen para varias métricas de agenda.", properties:{...dates,vista:{type:"string",enum:views}} },
  gift_cards: { description:"Tarjetas de regalo ELI Gift Card generadas entre fechas, importes y estado de emisión", properties:dates },
  club: { description:"Club de Fans ELI: socias, membresías activas, sellos, visitas y canjes", properties:{} },
  academia: { description:"Alumnado, estudiantes aprobados, matrículas, cursos y certificados de ELI BEAUTY ACADEMY", properties:{} },
@@ -47,9 +47,9 @@ export function fallbackOperationalTools(message:string,history:Record<string,st
   const area=/notific|whatseli|mensaj|push/.test(text)?"delivery":/groq|cuota/.test(text)?"resources":"general";
   result.push({name:"diagnostico",args:{area}});
  }
- const agenda = /\b(?:citas?|agenda|reservas?|turnos?|cobr\w*|ingresos?)\b/.test(text);
+ const agenda = /horarios? (?:libres?|disponibles?)|disponibilidad/.test(text)||/\b(?:citas?|agenda|reservas?|turnos?|cobr\w*|ingresos?)\b/.test(text);
  if(agenda&&!gift){
-  const intents = follows && /\bpara (?:hoy|manana|ayer|pasado manana)\b/.test(current) && !/\bquien(?:es)?\b|pendient|cobr|previst/.test(text) ? ["programadas"] : /cancel/.test(text)?["canceladas"]:/cuanto|importe|dinero|ingresos|total/.test(text)&&/previst|esper|estim/.test(text)&&/real|recib|cobramos|cobrado/.test(text)?["previsto","cobrado"]:
+  const intents = /horarios? (?:libres?|disponibles?)|disponibilidad/.test(text)?["disponibilidad"]:follows && /\bpara (?:hoy|manana|ayer|pasado manana)\b/.test(current) && !/\bquien(?:es)?\b|pendient|cobr|previst/.test(text) ? ["programadas"] : /cancel/.test(text)?["canceladas"]:/cuanto|importe|dinero|ingresos|total/.test(text)&&/previst|esper|estim/.test(text)&&/real|recib|cobramos|cobrado/.test(text)?["previsto","cobrado"]:
    /previst|esperamos cobr|estim|facturaremos/.test(text)?["previsto"]:/cobrado|cobramos|cobro real|recibimos|ingresos/.test(text)?["cobrado"]:
    /\bquien(?:es)?\b|nombres|list(?:a|ame|ado)/.test(text)?["personas"]:/realizad|atendid/.test(text)?["realizadas"]:/pendient/.test(text)?["pendientes"]:
    /(?:hech[ao]|hiz|cread|entrar|entraron|llegar|llegaron|nuevas?|hicieron|hicimos|reservaron|pidieron|pedid)/.test(text)?["creadas"]:["programadas"];
@@ -73,11 +73,12 @@ function agendaText(data:any,from:string,to:string,view:string):string|null {
   if(!stats||![stats.reserved,stats.completed,stats.pending,stats.to_confirm,stats.rejected,stats.paid_without_amount,created,receipt?.count,cancellations?.recorded,cancellations?.scheduled].every(count)||!money(stats.expected)||!money(receipt.total))return null;
   const details:Record<string,string> = {
    creadas: `${created} reservas creadas durante el día.`,
-   programadas: `${stats.reserved} citas programadas, ${stats.to_confirm} solicitudes por confirmar.`,
+   programadas: `${stats.reserved} citas programadas, ${stats.confirmed??(stats.reserved-stats.completed)} confirmadas sin realizar, ${stats.to_confirm} solicitudes por confirmar.`,
    personas: `${stats.reserved} citas programadas, ${stats.to_confirm} solicitudes por confirmar.`,
    realizadas: `${stats.completed} citas con realización registrada.`,
    pendientes: `${stats.pending} pendientes, incluidas ${stats.to_confirm} por confirmar.`,
-   canceladas: `EDDELI registró ${cancellations.recorded} cancelaciones durante ese día y ${cancellations.scheduled} de citas programadas para esa fecha. El registro empezó el 11/12/2026. El Club no conserva un historial verificable de cancelaciones.`,
+   canceladas: `Se registraron ${cancellations.recorded} cancelaciones durante ese día y ${cancellations.scheduled} de citas para esa fecha. EDDELI desde el 11/12/2026. ${cancellations.club_since?"Club desde "+cancellations.club_since+". No hay cobertura anterior del Club.":"Historial del Club sin verificar."}`,
+   disponibilidad: Array.isArray(stats.available)?"Horarios libres en Cuba · "+(stats.available.join(", ")||"ninguno")+". Confirma de nuevo antes de reservar.":"Disponibilidad sin verificar.",
    previsto: `${cup(stats.expected)} de importe previsto en ${stats.reserved} citas programadas.`,
    cobrado: `${cup(receipt.total)} en ${receipt.count} cobros con importe registrados en WhatsEli durante el día. Club ELI no conserva el importe cobrado de todas sus visitas.`,
   };
