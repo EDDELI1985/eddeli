@@ -57,6 +57,8 @@ test("8 - isolated saved series, verified median and public source in one reply"
   const confirmed=reply.includes("Extractos comprobados")&&/Python/i.test(reply.split("Cálculo sobre")[0]);
   console.log("QA_COMBINED",{...metrics(reply),median,resolved,readable:!!readable,confirmed,requests:usage.length});
   assert.ok(median&&resolved&&confirmed&&readable&&usage.length===2&&usage[0].python&&usage[1].search&&!usage[1].privateQuery);
+  assert.ok(usage.every(u=>u.model==="openai/gpt-oss-120b"&&u.http===200&&u.stop));
+  assert.ok(!usage[0].search&&!usage[1].python);
  });
 });
 test("8 - duplicate labels prevent disclosure or guessing",async()=>ui(async send=>{

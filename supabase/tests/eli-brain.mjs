@@ -157,6 +157,9 @@ test("stored numeric series stays out of browser search; result and source both 
   assert.match(reply,/Mediana = 41\b/);assert.match(reply,/valor central/);
   assert.ok(reply.includes(quote)&&reply.includes(url));
   assert.deepEqual(calls.map(c=>c.tools[0].type),["code_interpreter","browser_search"]);
+  const command=calls[0].messages[0].content;
+  assert.ok(command.endsWith('xs = [13,27,41,53,91]\nprint(json.dumps({"median": statistics.median(xs)}))'));
+  assert.doesNotMatch(command,/serie de control|guardada|Groq Docs/i);
   assert.doesNotMatch(JSON.stringify(calls[1].messages),/serie|guardada|control|13|27|41|53|91/i);
   assert.deepEqual(calls.map(c=>c.model),[large,large]);
  }finally{globalThis.fetch=original}
