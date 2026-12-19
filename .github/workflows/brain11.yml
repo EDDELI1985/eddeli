@@ -1,0 +1,64 @@
+name: WhatsEli isolated acceptance
+on:
+  push:
+    branches: [eli-brain-11-qa]
+    paths: ['supabase/tests/brain11-*', '.github/workflows/brain11.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ba5fca5275eac7281118ca458e74274804c8ca5c
+          sparse-checkout: supabase/tests
+          path: previous-ui
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - name: Start disposable local Supabase and load the candidate's dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
+          mkdir -p "$qa_root"
+          npm install --prefix "$qa_root" --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4
+          if command -v google-chrome >/dev/null; then
+            export ELI_V27_BROWSER="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null; then
+            export ELI_V27_BROWSER="$(command -v chromium)"
+          else
+            "$qa_root/node_modules/.bin/playwright" install chromium
+          fi
+          cd "$qa_root"
+          supabase init
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$qa_root/start.log" 2>&1 || { echo 'Local Supabase startup failed'; exit 1; }
+          umask 077
+          supabase status -o env > "$qa_root/runtime.env"
+          set -a
+          source "$qa_root/runtime.env"
+          set +a
+          psql_qa() { docker exec -i supabase_db_eli-v27-ui-roles psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+          cd "$GITHUB_WORKSPACE"
+          python3 supabase/tests/brain11-prepare.py > "$qa_root/check.sql"
+          psql_qa < "$qa_root/check.sql"
+          echo "ELI_V27_BROWSER=$ELI_V27_BROWSER" >> "$GITHUB_ENV"
+      - name: Check authenticated WhatsEli sessions in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
+          set -a; source "$qa_root/runtime.env"; set +a
+          ELI_V27_UI_DEPS="$qa_root" timeout 180s node --test supabase/tests/brain11-run.mjs
