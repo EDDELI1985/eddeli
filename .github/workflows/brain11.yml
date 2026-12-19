@@ -56,9 +56,12 @@ jobs:
           psql_qa < "$qa_root/check.sql"
           echo "ELI_V27_BROWSER=$ELI_V27_BROWSER" >> "$GITHUB_ENV"
       - name: Check authenticated WhatsEli sessions in Chromium
+        env:
+          ELI_QA_GROQ_KEY: ${{ secrets.ELI_QA_GROQ_KEY }}
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$ELI_QA_GROQ_KEY"
           qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
           set -a; source "$qa_root/runtime.env"; set +a
-          ELI_V27_UI_DEPS="$qa_root" timeout 180s node --test supabase/tests/brain11-run.mjs
+          ELI_V27_UI_DEPS="$qa_root" timeout 400s node --test supabase/tests/brain11-run.mjs

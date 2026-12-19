@@ -36,6 +36,19 @@ print("select cron.unschedule('eli-v27-tasks'); notify pgrst, 'reload schema';")
 src=Path("previous-ui/supabase/tests/eli-v27-ui-roles.mjs").read_text()
 src=src[:src.index("for (const fixture of")]
 src=src[:src.index("    insert into public.whatseli_messages")]+src[src.index("  "+chr(96)+",\n  stdio:"):]
-src=src.replace('ELI_V27_ENABLED: "true",','ELI_V27_ENABLED: "true", ELI_BRAIN_ENABLED: "true",')
-src=src.replace('"--allow-net"', '"--allow-net=127.0.0.1,localhost,0.0.0.0:8000"')
+src=src.replace('ELI_V27_ENABLED: "true",','ELI_V27_ENABLED: "true", ELI_BRAIN_ENABLED: "true", WHATSELI_GROQ_API_KEY: qaKey, ELI_V27_WORKER_SECRET: workerSecret,')
+src=src.replace('"--allow-net"', '"--allow-net=127.0.0.1,localhost,0.0.0.0:8000,api.groq.com:443,api.github.com:443,console.groq.com:443"')
+src=src.replace('const deps =',"""import {createInterface} from 'node:readline';
+const qaKey=process.env.ELI_QA_GROQ_KEY;
+delete process.env.ELI_QA_GROQ_KEY;
+assert.ok(qaKey);
+const workerSecret=randomBytes(32).toString('hex');
+const usage=[];
+const deps =""")
+src=src.replace('supabase/functions/whatseli-chat/index.ts','supabase/tests/brain11-transport.mjs')
+src=src.replace('stdio: ["ignore", "inherit", "inherit"]','stdio: ["ignore", "pipe", "ignore"]')
+src=src.replace('after(() => edge.kill());',"""after(() => edge.kill());
+createInterface({input:edge.stdout}).on("line",line=>{
+ if(line.startsWith('QA_USAGE ')){usage.push(JSON.parse(line.slice(9)));console.log(line)}
+});""")
 Path("supabase/tests/brain11-run.mjs").write_text(src+Path("supabase/tests/brain11-checks.mjs").read_text())

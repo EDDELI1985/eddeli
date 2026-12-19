@@ -1,0 +1,23 @@
+// Observe real provider responses. Never log messages, headers, identifiers or tool output.
+const send=globalThis.fetch;
+let calls=0;
+globalThis.fetch=async (input,init)=>{
+ const url=new URL(input instanceof Request?input.url:input);
+ if(url.origin!=="https://api.groq.com")return send(input,init);
+ if(++calls>7)throw Error("QA ceiling");
+ const response=await send(input,init);
+ const result=await response.clone().json().catch(()=>({}));
+ const choice=result.choices?.[0], msg=choice?.message;
+ const tools=msg?.executed_tools||[];
+ const count=name=>Number(response.headers.get("x-ratelimit-remaining-"+name)??-1);
+ const event={http:response.status,model:["openai/gpt-oss-20b","openai/gpt-oss-120b"].includes(result.model)?result.model:null,
+  tokens:Number(result.usage?.total_tokens)||0,remaining:count("tokens"),requests:count("requests"),
+  stop:choice?.finish_reason==="stop",length:choice?.finish_reason==="length",
+  python:tools.some(t=>t.name==="python"||t.type==="code_interpreter"),
+  search:tools.some(t=>t.name==="browser.search"||t.type==="browser_search"),
+  open:tools.some(t=>t.name==="browser.open"),lines:msg?.content?.trim().split(/\n+/).length,
+  cited:/https:\/\/console\.groq\.com\/docs\//.test(msg?.content||""),language:/python/i.test(msg?.content||"")};
+ console.log("QA_USAGE "+JSON.stringify(event));
+ return response;
+};
+await import("../functions/whatseli-chat/index.ts");
