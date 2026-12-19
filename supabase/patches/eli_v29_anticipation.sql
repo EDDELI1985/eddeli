@@ -146,7 +146,7 @@ declare
   o uuid:=private.eli_owner_id(); d date:=local_now::date; t time:=local_now::time;
   a jsonb:=snap->'days'->(d::text); items jsonb:=snap->'appointments';
   complete boolean; cutoff boolean:=t>=time '20:00' and t<time '21:00';
-  opening time; imminent time; insight jsonb;
+  opening time; imminent text; insight jsonb;
   slots text; follow text; refs uuid[]; digest text; parts text[]:='{}';
   misses int; seen int;
 begin
@@ -161,10 +161,15 @@ begin
     or not pg_try_advisory_xact_lock(60173829) then return; end if;
   complete:=coalesce(jsonb_typeof(items)='array'
     and (snap->>'appointment_total')::integer=jsonb_array_length(items)
-    and not exists(select from jsonb_to_recordset(items) x(booking_day date,state text)
-      where x.booking_day is distinct from d or x.state is null),false);
+    and (select count(*) filter(where state='booked')=(a->>'confirmed')::int
+      and count(*) filter(where state='requested')=(a->>'to_confirm')::int
+      and count(*) filter(where state='done')=(a->>'completed')::int
+      and count(*) filter(where booking_day is distinct from d or state is null)=0
+      from jsonb_to_recordset(items) x(booking_day date,state text)),false);
 
   if cutoff then
+    -- A partial or conflicting day must never train the weekly model.
+    if not complete or (a->>'conflicts')::int<>0 then return; end if;
     insert into private.eli_v29_days values(o,d,t,(a->>'reserved')::int)
      on conflict do nothing;
     if not found then return; end if;
@@ -179,16 +184,19 @@ begin
     delete from private.eli_v29_decisions where owner_id=o and day<d-180;
   elsif t>=time '08:00' and t<time '20:00' then
     if complete and (a->>'to_confirm')::int>0 then
-      select min(booking_time) into imminent from jsonb_to_recordset(items) x(booking_time time,state text)
-        where state='requested' and d+booking_time>local_now
-          and d+booking_time<=local_now+interval '90 minutes';
-      if imminent is not null then
+      -- Deduplicate per time, not per day. Group new risks in priority order.
+      with fresh as (
         insert into private.eli_v29_decisions(owner_id,day,kind,priority,evidence)
-          values(o,d,'risk',1,jsonb_build_object('time',imminent,'status','requested'))
-          on conflict do nothing;
-        if found then
-          parts:=array_append(parts,format(E'Urgente · Hecho · Solicitud de las %s sin confirmar.\nHipótesis · Puede quedar sin atender. Revisa la solicitud antes de asignar el turno.',to_char(imminent,'HH24:MI')));
-        end if;
+        select distinct o,d,'risk:'||to_char(booking_time,'HH24:MI'),1,
+          jsonb_build_object('time',booking_time,'status','requested')
+        from jsonb_to_recordset(items) x(booking_time time,state text)
+        where state='requested' and d+booking_time>local_now
+          and d+booking_time<=local_now+interval '90 minutes'
+        on conflict do nothing returning kind
+      )
+      select string_agg(substr(kind,6),', ' order by kind) into imminent from fresh;
+      if imminent is not null then
+        parts:=array_append(parts,format(E'Urgente · Hecho · Hay solicitudes sin confirmar para las %s.\nHipótesis · Podrían quedar sin atender. Revísalas antes de asignar esos turnos.',imminent));
       end if;
     end if;
 
@@ -238,7 +246,7 @@ begin
     digest:=format(E'ELI V29 · %s · Hora de Cuba\n%s',to_char(d,'DD/MM/YYYY'),array_to_string(parts,E'\n\n'));
     -- Use existing owner-only deduplication. No recipient is supplied by a caller.
     if private.eli_send_private_notice('v29:'||d::text||':'||
-        case when cutoff then 'week' when parts[1] like 'Urgente%' then 'risk' when follow is not null then 'refill' else 'slots' end,
+        case when cutoff then 'week' when imminent is not null then 'risk:'||imminent when follow is not null then 'refill' else 'slots' end,
         digest) is not true then
       raise exception 'V29 notice not recorded';
     end if;

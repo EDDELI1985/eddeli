@@ -81,12 +81,31 @@ begin
   assert note not like '%10:00%' and note not like '%5555%' and note not like '%Persona QA%';
   assert not exists(select from public.whatseli_messages where body like 'ELI V29%' and user_id is distinct from o);
   assert (select count(distinct priority)=3 from private.eli_v29_decisions where day=d);
+  j:=jsonb_set(j,'{appointments,1,booking_time}','"15:15"');
+  perform private.eli_v29_scan(j,d+time '14:00');
+  perform private.eli_v29_scan(j,d+time '14:15');
+  assert (select count(*)=1 from public.whatseli_messages where body like 'ELI V29%15:15%');
+  assert (select count(*)=2 from public.whatseli_messages where body like 'ELI V29%');
+  perform private.eli_v29_scan(j||'{"appointment_total":41}',d+time '20:00');
+  perform private.eli_v29_scan(jsonb_set(j,array['days',d::text,'conflicts'],'1'),d+time '20:00');
+  perform private.eli_v29_scan(jsonb_set(j,'{appointments,1,state}','"done"'),d+time '20:00');
+  assert not exists(select from private.eli_v29_days);
+  raise notice 'PASS later urgent request, independent deduplication and untrusted history excluded';
   perform private.eli_v29_scan(j,d+time '20:00');
   perform private.eli_v29_scan(j,d+time '20:15');
   assert (select count(*)=1 from private.eli_v29_days);
   assert exists(select from private.eli_v29_decisions where kind='slots' and result->>'occupied_at_cutoff'='false');
   assert private.eli_v29_week(o,sun) is null;
   raise notice 'PASS order, privacy, deduplication, available slots, outcome and insufficient history';
+
+  insert into private.eli_v29_decisions(owner_id,day,kind,priority,evidence,result)
+    select o,d-i,'slots',3,'{}','{"occupied_at_cutoff":false}' from generate_series(2,3) i;
+  f:=private.eli_booking_evidence(d+1,d+1,d+1+time '09:00',true);
+  f:=jsonb_set(f,array['days',(d+1)::text,'available'],'["14:00"]');
+  perform private.eli_v29_scan(f,d+1+time '09:00');
+  assert exists(select from public.whatseli_messages where body like 'ELI V29%14:00%Autocrítica%');
+  assert (select count(*)=1 from private.eli_v29_decisions where kind='refill');
+  raise notice 'PASS recommendations adapt to slot outcomes and avoid duplicate follow-up';
 
   -- Six weeks with 36, 30, 24, 18, 12 and 6 reservations.
   delete from private.eli_v29_days;
@@ -97,6 +116,8 @@ begin
   f:=jsonb_set(f,array['days',sun::text,'reserved'],'1');
   f:=jsonb_set(f,array['days',sun::text,'confirmed'],'1');
   f:=jsonb_set(f,array['days',sun::text,'pending'],'1');
+  f:=f||jsonb_build_object('appointment_total',1,'appointments',jsonb_build_array(
+    jsonb_build_object('booking_day',sun,'booking_time','12:00','state','booked')));
   perform private.eli_v29_scan(f,sun+time '20:00');
   assert exists(select from private.eli_v29_decisions where day=sun and kind='week' and
     evidence->>'forecast'='3' and evidence->>'change_pct'='-75' and evidence->>'text' like '%Hecho%Predicción%Propuesta%');
