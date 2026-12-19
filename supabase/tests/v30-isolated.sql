@@ -109,7 +109,8 @@ begin
  insert into private.eli_v29_decisions(owner_id,day,kind,priority,evidence)
    values(o,d,'refill',2,'{"refs":["synthetic"]}');
  insert into private.eli_v27_tasks(id,actor,objective,status) select gen_random_uuid(),o,'QA','queued' from generate_series(1,3);
- insert into private.eli_admin_memory(owner_id,incident_service) values(o,'V28/QA');
+ insert into private.eli_admin_memory(owner_id,request_id,note,kind,diagnostic_state,incident_service,incident_start)
+ values(o,gen_random_uuid(),'Synthetic pending incident','task','verified','V28/QA',now());
  perform private.eli_v30_cycle(snap,d+time '10:00');
  select evidence into plan from private.eli_v29_decisions where day=d and kind='v30:plan';
  assert jsonb_array_length(plan->'tasks')=2 and plan#>>'{tasks,0,key}'='admin' and plan#>>'{tasks,1,key}'='loyalty';
