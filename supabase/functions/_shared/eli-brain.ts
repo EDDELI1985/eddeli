@@ -49,6 +49,23 @@ export function dataset(message:string){
  return {ops,values:parts.map(Number)};
 }
 export type Data=NonNullable<ReturnType<typeof dataset>>;
+// Accept only a complete numeric record in the execution trace, never prose
+// or numbers from the assistant's final message. Do not execute provider text.
+function numericRecord(raw:string, ops:string[]){
+ const value=raw.trim();
+ const number=/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+ if(ops.length===1&&number.test(value))return {[ops[0]]:Number(value)};
+ if(!value.startsWith("{")||!value.endsWith("}"))return null;
+ const fields=value.slice(1,-1).split(",");
+ if(fields.length!==ops.length)return null;
+ const result:Record<string,number>=Object.create(null);
+ for(const field of fields){
+  const pair=field.trim().match(/^(["'])([a-z]+)\1\s*:\s*(\S+)$/);
+  if(!pair||!ops.includes(pair[2])||Object.hasOwn(result,pair[2])||!number.test(pair[3]))return null;
+  result[pair[2]]=Number(pair[3]);
+ }
+ return result;
+}
 export function checkedPython(choice:Choice, data:Data){
  const tools=choice.message?.executed_tools;
  if(choice.finish_reason!=="stop"||!Array.isArray(tools)||choice.message?.tool_calls?.length)return null;
@@ -60,8 +77,8 @@ export function checkedPython(choice:Choice, data:Data){
  const expected:Record<string,number>={sum,mean:sum/n,count:n,min:xs[0],max:xs[n-1],median:(xs[Math.floor(n/2)]+xs[Math.floor((n-1)/2)])/2};
  const labels:Record<string,string>={sum:"Suma",mean:"Media",count:"Cantidad",min:"Mínimo",max:"Máximo",median:"Mediana"};
  try{
-  const result=JSON.parse(output);
-  if(!data.ops.every(op=>Number.isFinite(result?.[op])&&Math.abs(expected[op]-result[op])<1e-7))return null;
+  const result=numericRecord(output,data.ops);
+  if(!result||!data.ops.every(op=>Number.isFinite(result[op])&&Math.abs(expected[op]-result[op])<1e-7))return null;
   return "Python · "+n+" valores comprobados\n"+data.ops.map(op=>labels[op]+" = "+expected[op].toLocaleString("es-ES",{maximumFractionDigits:8})).join("\n");
  }catch{return null;}
 }

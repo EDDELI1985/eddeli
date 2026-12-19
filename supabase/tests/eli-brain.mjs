@@ -133,3 +133,38 @@ test("unsafe protocol, credentials and malformed model output fail closed",()=>{
  }
  assert.equal(checkedWeb(choice("missing source",web.message.executed_tools)),null);
 });
+
+const savedSeriesRequest=query+" y calcula con Python la mediana de la serie de control guardada";
+const runPython=output=>choice("Mediana = 41",[{name:"python",output}]);
+test("single statistic accepts checked numerical Python representations only",()=>{
+ const series=dataset("Calcula con Python mediana: 13,27,41,53,91");
+ for(const output of ['{"median":41}',"{'median': 41.0}\n","41\n","4.1e1"])
+  assert.match(checkedPython(runPython(output),series),/Mediana = 41/);
+ for(const output of ["", "41 personas", "{'median': 42}",'{"mean":41}', '{"median":41,"median":41}',"Traceback\n41","{'median': NaN}","[41]","41; print(41)"])
+  assert.equal(checkedPython(runPython(output),series),null);
+ assert.equal(checkedPython(runPython("41"),dataset(data)),null);
+});
+test("stored numeric series stays out of browser search; result and source both checked",async()=>{
+ await ask("Recuerda: serie de control = 13, 27, 41, 53, 91",null);
+ const original=globalThis.fetch;
+ globalThis.fetch=async (input,init)=>{
+  if(new URL(input).hostname==="api.groq.com")
+   supplied=JSON.parse(init.body).tools[0].type==="code_interpreter"?runPython("{'median': 41}"):web;
+  return original(input,init);
+ };
+ try{
+  const reply=await ask(savedSeriesRequest,null);
+  assert.match(reply,/Mediana = 41\b/);assert.match(reply,/valor central/);
+  assert.ok(reply.includes(quote)&&reply.includes(url));
+  assert.deepEqual(calls.map(c=>c.tools[0].type),["code_interpreter","browser_search"]);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages),/serie|guardada|control|13|27|41|53|91/i);
+  assert.deepEqual(calls.map(c=>c.model),[large,large]);
+ }finally{globalThis.fetch=original}
+});
+test("wrong result never starts a search; ambiguous memory sends nothing",async()=>{
+ notes=[{kind:"note",note:"serie de control = 13, 27, 41, 53, 91"}];
+ assert.match(await ask(savedSeriesRequest,runPython("42")),/No pude confirmar/);
+ assert.equal(calls.length,1);
+ notes.push({kind:"note",note:"serie de control = 3, 5"});
+ assert.match(await ask(savedSeriesRequest,null),/única nota/);assert.equal(calls.length,1);
+});
