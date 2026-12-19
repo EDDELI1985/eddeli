@@ -10,7 +10,8 @@ globalThis.fetch=async (input,init)=>{
  const choice=result.choices?.[0], msg=choice?.message;
  const tools=msg?.executed_tools||[];
  const count=name=>Number(response.headers.get("x-ratelimit-remaining-"+name)??-1);
- const event={http:response.status,model:["openai/gpt-oss-20b","openai/gpt-oss-120b"].includes(result.model)?result.model:null,
+ const sent=JSON.parse(init.body);
+ const event={privateQuery:sent.tools?.[0]?.type==="browser_search"&&/serie|guardada|control|13,27,41/i.test(JSON.stringify(sent.messages)),http:response.status,model:["openai/gpt-oss-20b","openai/gpt-oss-120b"].includes(result.model)?result.model:null,
   tokens:Number(result.usage?.total_tokens)||0,remaining:count("tokens"),requests:count("requests"),
   stop:choice?.finish_reason==="stop",length:choice?.finish_reason==="length",
   python:tools.some(t=>t.name==="python"||t.type==="code_interpreter"),
@@ -21,3 +22,8 @@ globalThis.fetch=async (input,init)=>{
  return response;
 };
 await import("../functions/whatseli-chat/index.ts");
+// Final outage check only. Withdraw actual network permission, never supply a response.
+Deno.addSignalListener("SIGUSR2",async()=>{
+ const state=await Deno.permissions.revoke({name:"net",host:"api.groq.com:443"});
+ if(state.state!=="granted")console.log("QA_OFFLINE");
+});

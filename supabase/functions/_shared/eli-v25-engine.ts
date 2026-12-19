@@ -475,6 +475,27 @@ async function recordBrainQuota(res,rpc){
 
 async function brainTool(identity,msg,topic,history,rpc,secret){
  if(identity!=="owner")return null;
+ // Split the private calculation before constructing any public search query.
+ if(topic&&/\bserie\b/i.test(topic)&&/\bpython\b/i.test(topic)&&/\bguardada\b/i.test(topic)){
+  const parts=topic.match(/^(.+?)\s+y\s+calcula\s+con\s+python\s+(?:(?:la|el)\s+)?([\p{L}]+)\s+de\s+(?:la\s+)?(serie(?:\s+[\p{L}]{1,24}){0,5})\s+guardada[.?!]?$/iu);
+  if(!parts||!safeTopic(parts[1])||!researchTerms(parts[1])||/\b(?:serie|guardada)\b/i.test(parts[1]))
+   return "Separa el tema público del cálculo e indica el nombre de la serie guardada.";
+  const [,subject,operation,label]=parts;
+  const rows=await memoryManage(rpc,"match",null,label).catch(()=>[]);
+  const [row]=rows;
+  const note=row?.kind==="note"&&row.note?.match(/^([^=:]+)\s*[=:]\s*([+\-\d.,;\s]+)$/u);
+  if(rows.length!==1||!note||note[1].trim().toLowerCase()!==label.toLowerCase())
+   return "Necesito una única nota numérica con ese nombre de serie para comprobar el cálculo.";
+  const question="Calcula con Python "+operation+": "+note[2];
+  const input=dataset(question);
+  if(!input)return "No pude validar la operación o los valores de la serie guardada.";
+  const calculation=await brainTool(identity,question,null,history,rpc,secret);
+  if(!calculation?.startsWith("Python ·"))return calculation||mathMiss;
+  const evidence=await brainTool(identity,subject,subject,history,rpc,secret)??await publicResearch(subject,null);
+  const reasoning=input.ops[0]==="median"
+   ?(input.values.length%2?"Mediana del conjunto ordenado · valor central.":"Mediana del conjunto ordenado · media de los dos valores centrales."):"";
+  return [evidence.slice(0,2180),"Cálculo sobre la serie guardada",calculation,reasoning].filter(Boolean).join("\n");
+ }
  const data=topic?null:dataset(msg);
  if(!data&&!topic)return null;
  if(topic&&(!safeTopic(topic)||!researchTerms(topic)))return "Indica solo un tema público, sin nombres privados, enlaces ni datos de contacto.";

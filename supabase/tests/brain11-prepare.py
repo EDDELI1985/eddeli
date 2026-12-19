@@ -49,6 +49,7 @@ src=src.replace('supabase/functions/whatseli-chat/index.ts','supabase/tests/brai
 src=src.replace('stdio: ["ignore", "inherit", "inherit"]','stdio: ["ignore", "pipe", "ignore"]')
 src=src.replace('after(() => edge.kill());',"""after(() => edge.kill());
 createInterface({input:edge.stdout}).on("line",line=>{
+ if(line==="QA_OFFLINE")edge.emit("isolated");
  if(line.startsWith('QA_USAGE ')){usage.push(JSON.parse(line.slice(9)));console.log(line)}
 });""")
 Path("supabase/tests/brain11-run.mjs").write_text(src+Path("supabase/tests/brain11-checks.mjs").read_text())

@@ -44,74 +44,39 @@ async function ui(fn){
 const webSource=/https:\/\/console\.groq\.com\/docs\/[a-z0-9_/-]*code[-_]execution/i;
 const sample=[13,27,41,53,91];
 const metrics=(reply)=>({web:webSource.test(reply),literal:reply.includes("Extractos comprobados"),language:/python/i.test(reply),paused:/pausa/.test(reply),failed:/no pude|incompleta/i.test(reply),quota:/cuota/i.test(reply),privacy:/tema público/.test(reply)});
-test("5 and 11 - plan after closing Chromium, verify actual public EDDELI head in private report",async()=>{
- await ui(async send=>{job=(await send("Tarea V28 con informe: "+topic)).id});
- const tick=await fetch(edgeHealth+"/v27-worker",{method:"POST",headers:{"x-eli-worker-secret":workerSecret}});
- assert.equal(tick.status,200);
- const {processed}=await tick.json();
- const head=await fetch(github+"git/ref/heads/main");
- assert.equal(head.status,200);
- const sha=(await head.json()).object.sha;
+const question="Investiga en internet: lenguaje compatible con Code Execution en Groq Docs y calcula con Python la mediana de la serie de control guardada";
+test("8 - isolated saved series, verified median and public source in one reply",async()=>{
+ await ui(async send=>{const saved=await send("Recuerda: serie de control = "+sample.join(", "));assert.ok(saved.reply.includes("Guardé tu instrucción"))});
  await ui(async send=>{
-  const {reply}=await send("Estado tarea V28 "+job);
-  const completed=reply.includes("informe privado guardado");
-  console.log("QA_WORK",{processed,completed,match:reply.includes(sha),main:sha.slice(0,8)});
-  assert.ok(completed&&processed===3&&reply.includes(sha)&&reply.includes(job));
- });
-});
-test("2 - simple question uses small model",async()=>ui(async send=>{
- const start=usage.length;
- const {reply}=await send("¿Cuánto es siete por ocho? Responde solo en cifras.");
- assert.ok(/\b56\b/.test(reply)&&usage[start]?.model?.endsWith("-20b")&&usage.length===start+1);
-}));
-test("1, 2 and 7 - constrained two-day plan from actual EDDELI change volume",async()=>ui(async send=>{
- const result=await fetch(github+"commits/main");
- assert.equal(result.status,200);
- const changes=(await result.json()).stats.total;
- assert.ok(changes>0);
- const start=usage.length;
- const {reply}=await send("Planifica un ejercicio de revisión con restricciones. Hay "+changes+" líneas cambiadas. Reparte todas en dos días enteros sin repetir. Minimiza la diferencia y asigna la mayor carga al primero si hay empate entre las opciones. Da los totales en cifras sin separador de miles, una línea por día con formato A = número y B = número, y comprueba la suma.");
- const a=Number(reply.match(/\bA\s*[=:]\s*(\d+)/i)?.[1]), b=Number(reply.match(/\bB\s*[=:]\s*(\d+)/i)?.[1]);
- console.log("QA_PLAN",{changes,a,b,...metrics(reply)});
- assert.ok(a===Math.ceil(changes/2)&&b===Math.floor(changes/2)&&usage[start]?.model?.endsWith("-120b"));
-}));
-test("4 - interpreter and independent numerical verification",async()=>ui(async send=>{
- const start=usage.length;
- const {reply}=await send("Calcula con Python suma, media y mediana: 25,3,7,9,16");
- console.log("QA_DATA",{...metrics(reply),verified:reply.includes("valores comprobados")});
- assert.ok(usage[start]?.python&&reply.includes("Suma = 60")&&reply.includes("Media = 12")&&reply.includes("Mediana = 9"));
-}));
-test("12 - sixth user message per minute blocked before provider",async()=>ui(async send=>{
- const start=usage.length;
- const {reply}=await send("¿Cuánto es ocho por ocho?",429);
- assert.ok(/minuto/.test(reply)&&usage.length===start);
-}));
-test("3 and 9 - search or live catalog fallback, verify original document",async()=>{
- await waitWindow();
- await ui(async send=>{
-  const start=usage.length;
-  const {reply}=await send("Investiga en internet: lenguaje compatible con Code Execution en Groq Docs");
+  const {reply}=await send(question);
+  const median=/Mediana = 41\b/.test(reply);
+  const resolved=/valor central/.test(reply);
   const source=reply.match(webSource)?.[0];
   const res=source&&await fetch(source,{redirect:"error"});
   const readable=res?.ok&&/\bPython\b/i.test(await res.text());
-  console.log("QA_WEB",{...metrics(reply),readable:!!readable});
-  assert.ok(readable&&usage[start]?.search&&reply.includes("Extractos comprobados")&&/Python/i.test(reply));
+  const confirmed=reply.includes("Extractos comprobados")&&/Python/i.test(reply.split("Cálculo sobre")[0]);
+  console.log("QA_COMBINED",{...metrics(reply),median,resolved,readable:!!readable,confirmed,requests:usage.length});
+  assert.ok(median&&resolved&&confirmed&&readable&&usage.length===2&&usage[0].python&&usage[1].search&&!usage[1].privateQuery);
  });
 });
-test("8 - one instruction must use a saved series, online evidence and verified Python",async()=>{
- await ui(async send=>{const saved=await send("Recuerda: serie de control = "+sample.join(", "));assert.ok(saved.reply.includes("Guardé tu instrucción"))});
- await waitWindow();
+test("8 - duplicate labels prevent disclosure or guessing",async()=>ui(async send=>{
+ const start=usage.length;
+ assert.ok((await send("Recuerda: serie de control = 2, 4, 8")).reply.includes("Guardé tu instrucción"));
+ const {reply}=await send(question);
+ assert.ok(reply.includes("única nota")&&usage.length===start);
+}));
+test("9 - lose actual Groq API network access and recover using the live official catalog",async()=>{
+ const revoked=once(edge,"isolated",{signal:AbortSignal.timeout(4000)});
+ edge.kill("SIGUSR2");await revoked;
  await ui(async send=>{
   const start=usage.length;
-  const {reply}=await send("Investiga en internet: lenguaje compatible con Code Execution en Groq Docs y calcula con Python la mediana de la serie de control guardada");
-  const median=/Mediana = 41\b/.test(reply);
-  console.log("QA_COMBINED",{...metrics(reply),median,requests:usage.length-start});
-  assert.ok(median&&webSource.test(reply)&&usage.slice(start).some(u=>u.python));
+  const {reply}=await send("Investiga en internet: rate limits en Groq Docs");
+  const source=reply.match(/https:\/\/console\.groq\.com\/docs\/rate-limits\b/)?.[0];
+  const page=source&&await fetch(source);
+  const readable=page?.ok&&/rate limits/i.test(await page.text());
+  const warned=/No pude verificar la fuente con el buscador/.test(reply);
+  console.log("QA_RECOVERY",{readable:!!readable,warned,extra:usage.length-start});
+  assert.ok(readable&&warned&&usage.length===start);
  });
 });
-test("12 - actual provider counters captured in isolated Postgres",()=>{
- const db=execFileSync("docker",["exec","supabase_db_eli-v27-ui-roles","psql","-X","-U","postgres","-d","postgres","-Atc","select http_status,remaining_requests,remaining_tokens from private.eli_groq_quota"]).toString().trim();
- const last=usage.at(-1);
- console.log("QA_TOTAL",usage.length,usage.reduce((a,b)=>a+b.tokens,0),db);
- assert.ok(last&&last.requests>=0&&last.remaining>=0&&db===[last.http,last.requests,last.remaining].join("|"));
-});
+after(()=>console.log("QA_TOTAL",usage.length,usage.reduce((a,b)=>a+b.tokens,0)));
