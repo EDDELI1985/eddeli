@@ -25,6 +25,14 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 #v28-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem;margin:.9rem 0}
 #v28-stats div{padding:.75rem;border-radius:.75rem;background:#edf6f5}
 #v28-stats dd{margin:0;color:#09564f;font-size:1.55rem;font-weight:700}
+#v30{border-top:4px solid #124977}
+#v30 input,#v30 select{display:block;max-width:100%;width:100%;padding:.55rem;border:1px solid #8394a3;border-radius:.5rem;font:inherit;background:white;color:var(--ink);min-height:44px}
+#v30 label{flex:1 1 9rem;min-width:0}
+#v30 form{align-items:flex-end}
+#v30 li button{margin:.35rem 0 .35rem .45rem;font-size:.92rem;background:#edf6f5;color:#09564f}
+#v30 li{padding:.35rem 0}
+#v30 summary{cursor:pointer;font-weight:650}
+#v30-job{overflow-wrap:anywhere}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -45,6 +53,24 @@ ul{padding-left:1.25rem;margin-bottom:0}li{margin:.45rem 0;overflow-wrap:anywher
 <p id="v25-result" role="status" style="white-space:pre-wrap"></p>
 </details>
 <div class="actions"><button id="refresh" type="button">Actualizar panel</button><span id="measured" class="muted"></span></div>
+<section id="v30" class="panel" hidden aria-labelledby="v30-title">
+<h2 id="v30-title">Objetivos y plan de trabajo · V30</h2>
+<p id="v30-status" aria-live="polite"></p>
+<form id="v30-form" class="actions">
+<label>Periodo actual<select name="horizon"><option value="day">Hoy</option><option value="week">Esta semana</option><option value="month">Este mes</option></select></label>
+<label>Objetivo<select name="metric"><option value="reserved">Reservas</option><option value="completed">Citas realizadas</option></select></label>
+<label>Cantidad<input name="target" type="number" min="1" max="10000" required inputmode="numeric"></label>
+<button>Guardar meta</button>
+</form>
+<p class="muted">Guardar actualiza la meta de ese periodo e indicador. Las metas se solapan y se evalúan por separado. Horarios de Cuba, de martes a domingo.</p>
+<ul id="v30-goals"></ul>
+<h3>Plan privado de hoy</h3>
+<p id="v30-basis"></p><ol id="v30-tasks"></ol>
+<p class="muted">Las propuestas requieren tu revisión. Marcar una tarea como hecha registra tu decisión. El cumplimiento se verifica con los cierres de agenda.</p>
+<button type="button" id="v30-report">Solicitar informe privado de agenda</button>
+<p id="v30-job" class="muted"></p>
+<details><summary>Resultados recientes</summary><ul id="v30-results"></ul></details>
+</section>
 <section class="panel" id="v28" hidden aria-labelledby="v28-title">
 <h2 id="v28-title">Supervisión de ELI · V28</h2>
 <p id="v28-state" role="status"></p><dl id="v28-stats"></dl>
@@ -169,7 +195,78 @@ document.addEventListener("DOMContentLoaded", () => {
   const chatFrame=get("eli-control-chat");
   const chatSource="../eli-asistente.html?privado=1&v=1";
   let chatOwner, loadRevision=0;
+  let goalsRequest=0, board=null;
+  const periodLabels={day:"Diaria",week:"Semanal",month:"Mensual"};
+  function goalLine(g){
+    const p=g.progress, observed=p?.observed;
+    return [periodLabels[g.horizon],g.metric==="completed"?"Citas realizadas":"Reservas",
+      (observed??"Sin medición")+" / "+g.target,"Hasta "+g.ends,
+      p?.missing?p.missing+" cierres sin verificar":p?.provisional?"Dato provisional":"",
+      p?.gap!=null&&g.state==="active"?"Faltan "+p.gap:"",
+      p?.as_of?"Medición del "+p.as_of:""].filter(Boolean).join(" · ");
+  }
+  function decisionButton(row,label,act,args){
+    const b=document.createElement("button");
+    b.type="button"; b.textContent=label;
+    b.addEventListener("click",()=>{
+      if(act!=="cancel"||confirm("¿Cancelar esta meta y conservar su historial?")) refreshGoals(act,args);
+    });
+    row.append(b);
+  }
+  function showGoals(data){
+    board=data;
+    get("v30-status").textContent=data.day+" · Hora de Cuba. El monitor actualiza el plan de 09:00 a 17:00.";
+    putList("v30-goals",data.goals.map(goalLine),"Todavía no hay metas activas.");
+    data.goals.forEach((g,i)=>decisionButton(get("v30-goals").children[i],"Cancelar meta","cancel",{id:g.id}));
+    const plan=data.plan,rows=get("v30-tasks");
+    rows.replaceChildren();
+    get("v30-basis").textContent=plan?.stale?"Plan anterior. Espera una medición vigente antes de actuar.":
+      plan?[plan.time,plan.basis,plan.goal].filter(Boolean).join(" · "):"Sin propuestas registradas hoy.";
+    if(plan&&!plan.stale)for(const task of plan.tasks){
+      const row=document.createElement("li"), act=data.actions[task.key];
+      row.textContent=["","Urgente","Importante","Secundaria"][task.rank]+" · "+task.text;
+      if(act) row.append(act==="done"?" · Marcada como hecha":" · Descartada hoy");
+      else for(const [code,label] of [["done","Hecha"],["skip","Descartar hoy"]])
+        decisionButton(row,label,code,{key:task.key,version:plan.time});
+      rows.append(row);
+    }
+    const job=data.report;
+    get("v30-report").hidden=!!job;
+    get("v30-job").textContent=job?[
+      ({queued:"En cola",working:"En curso",approval:"Requiere autorización",completed:"Completado",failed:"Fallido",cancelled:"Cancelado"})[job.state],
+      job.stages+" de "+job.total,job.delivered?"Informe privado registrado":"",job.id].filter(Boolean).join(" · "):
+      "Opcional. Usa el ejecutor de ELI una vez al día y puede consumir recursos del modelo.";
+    putList("v30-results",data.results.map(g=>({met:"Cumplida",missed:"No cumplida",unknown:"Datos incompletos",cancelled:"Cancelada"})[g.state]+" · "+goalLine(g)),"Aún no hay resultados.");
+    get("v30").hidden=false;
+  }
+  async function refreshGoals(action="read",args={}){
+    const seq=++goalsRequest, owner=chatOwner, panel=get("v30");
+    const lock=value=>panel.querySelectorAll("button,input,select").forEach(b=>b.disabled=value);
+    lock(true);
+    try{
+      const {data,error}=await db.rpc("eli_v30_board",{p_action:action,p_args:{...args,day:board?.day}});
+      if(seq!==goalsRequest||chatOwner!==owner)return;
+      if(error||!data?.day)throw error||new Error();
+      showGoals(data);
+    }catch(error){
+      if(seq!==goalsRequest||chatOwner!==owner)return;
+      if(action==="read"||error?.code==="42501"){board=null;panel.hidden=true;return;}
+      get("v30-status").textContent="No se pudo confirmar la acción. Actualiza el panel para comprobar el periodo, la agenda y las tareas activas.";
+    }finally{if(seq===goalsRequest)lock(false);}
+  }
+  get("v30-form").addEventListener("submit",event=>{
+    event.preventDefault();
+    refreshGoals("set",Object.fromEntries(new FormData(event.currentTarget)));
+  });
+  get("v30-report").addEventListener("click",()=>{
+    if(confirm("¿Autorizar una lectura de agenda y un informe privado mediante el ejecutor existente?"))refreshGoals("report");
+  });
   function clearChat(){
+    goalsRequest++;
+    board=null;
+    get("v30").hidden=true;
+    for(const id of ["v30-goals","v30-basis","v30-tasks","v30-results","v30-job","v30-status"])get(id).replaceChildren();
+    get("v30-form").reset();
     chatOwner=undefined;
     chatFrame.removeAttribute("src");
     get("dashboard").hidden=true;
@@ -202,6 +299,7 @@ document.addEventListener("DOMContentLoaded", () => {
         chatOwner=session.session.user.id;
         chatFrame.src=chatSource;
       }
+      void refreshGoals();
       if(location.hash==="#probar-eli-v25"){
         get("probar-eli-v25").hidden=false;
         get("probar-eli-v25").open=true;
