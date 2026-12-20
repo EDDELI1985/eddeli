@@ -1,0 +1,25 @@
+name: ELI isolated service acceptance
+on:
+  push:
+    branches: [eli-consolidacion-20261220-aislada]
+    paths: ['.github/workflows/eli-real.yml']
+permissions:
+  contents: read
+jobs:
+  credential:
+    if: github.event.before == '90f49015a8c55378be0ef063c1d8b733e30b76ed' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Validate QA access without inference
+        env:
+          QA: ${{ secrets.ELI_QA_GROQ_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          if (!process.env.QA) { console.log('QA_MISSING'); process.exit(0) }
+          const res = await fetch('https://api.groq.com/openai/v1/models', {
+            headers:{Authorization:'Bearer '+process.env.QA},redirect:'error',signal:AbortSignal.timeout(10000)
+          });
+          const models = res.ok ? (await res.json()).data : [];
+          console.log('QA_CATALOG',res.status,...['20b','120b'].map(s=>models.some(m=>m.id==='openai/gpt-oss-'+s && m.active!==false)));
+          JS
