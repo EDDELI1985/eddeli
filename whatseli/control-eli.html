@@ -235,7 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
     get("v30-job").textContent=job?[
       ({queued:"En cola",working:"En curso",approval:"Requiere autorización",completed:"Completado",failed:"Fallido",cancelled:"Cancelado"})[job.state],
       job.stages+" de "+job.total,job.delivered?"Informe privado registrado":"",job.id].filter(Boolean).join(" · "):
-      "Opcional. Usa el ejecutor de ELI una vez al día y puede consumir recursos del modelo.";
+      "Consulta privada de agenda una vez al día. El plan fijo no requiere Groq.";
     putList("v30-results",data.results.map(g=>({met:"Cumplida",missed:"No cumplida",unknown:"Datos incompletos",cancelled:"Cancelada"})[g.state]+" · "+goalLine(g)),"Aún no hay resultados.");
     get("v30").hidden=false;
   }

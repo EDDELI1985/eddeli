@@ -110,6 +110,10 @@ class TaskError extends Error {
 }
 
 async function taskPlan(job: Job, key: string | undefined, transport: typeof fetch): Promise<Tool[]> {
+  // The board already defines this exact read-only plan. Never send its text
+  // to a model or stall the private report when inference is unavailable.
+  if (job.objective === "Revisa la agenda de EDDELI y Club ELI de hoy y entrega un informe privado de reservas.")
+    return ["agenda"];
   if (!key) throw new TaskError("configuration", true);
   const response = await transport("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",

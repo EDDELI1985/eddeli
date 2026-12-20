@@ -144,8 +144,8 @@ const work = (action, job, data) => serviceRpc("eli_v27_worker", {
 const record = async task => (await db.query("select * from private.eli_v27_tasks where id=$1", [task])).rows[0];
 const ready = task => db.query("update private.eli_v27_tasks set ready_at=now() where id=$1", [task]);
 const notices = async task => Number((await db.query(
-  "select count(*) from public.whatseli_messages where user_id=$1 and body like $2",
-  [owner, "Informe privado ELI V27 · " + task + "%"])).rows[0].count);
+  "select count(*) from public.whatseli_messages m join private.eli_v27_tasks t on m.request_id=t.report_id and m.user_id=t.actor where m.user_id=$1 and t.id=$2 and m.sender='eli' and strpos(m.body,t.id::text)>0",
+  [owner, task])).rows[0].count);
 
 test("el acceso de los tres perfiles y la autenticación del trabajador pasan por el chat", async () => {
   assert.equal((await command("Tarea V27: academia", rep)).status, 403);
@@ -216,7 +216,7 @@ test("la tarea retoma los pasos y entrega el informe solicitado sin aprobación 
   assert.equal((await command("Aprueba tarea V27 " + task, rep)).status, 403);
   assert.equal(await notices(task), 1);
   const before = await (await command("Estado tarea V27 " + task)).json();
-  assert.match(before.reply, /Informe privado guardado y verificado/);
+  assert.match(before.reply, /Completada · informe privado guardado/);
   await command("Aprueba tarea V27 " + task);
   await command("Aprueba tarea V27 " + task);
   await tick();
@@ -344,13 +344,13 @@ test("el aviso y su comprobación son atómicos cuando el destino no está dispo
   const job = await work("claim");
   await db.exec(`create function private.reject_notice() returns trigger language plpgsql as $$
     begin
-      if new.body like 'Informe privado ELI V27%' then return null; end if;
+      if new.body like 'Completada · Informe privado ELI V28%' then return null; end if;
       return new;
     end $$;
     create trigger reject_notice before insert on public.whatseli_messages
     for each row execute function private.reject_notice();`);
   try {
-    await assert.rejects(work("report", job, "Informe privado ELI V27 · " + task), /could not be verified/);
+    await assert.rejects(work("report", job, "Completada · Informe privado ELI V28 · " + task), /could not be verified/);
     assert.equal((await record(task)).status, "working");
     assert.equal(await notices(task), 0);
   } finally {

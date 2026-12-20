@@ -1,6 +1,8 @@
+import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
+import { handleScheduledRecovery } from "../_shared/eli-scheduled-recovery.ts";
 import { brainTool, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
-import { v28Gate, v28Summary } from "../_shared/eli-v28-policy.ts";
+import { v28Gate, v28Summary, planSummary } from "../_shared/eli-v28-policy.ts";
 import { v27Command, v27Rpc, v27TaskReply, v27Tick, v27WorkerAuthorized } from "../_shared/eli-v27-tasks.ts";
 import { answerPublic } from "./publico.ts";
 
@@ -21,6 +23,16 @@ Deno.serve(async req=>{
   if(!allowed)return Response.json({error:"Acceso denegado"},{status:403});
   try{return Response.json({processed:await v27Tick(taskRpc,Deno.env.get("WHATSELI_GROQ_API_KEY"))});}
   catch{return Response.json({error:"Cola no disponible"},{status:503});}
+ }
+ if(req.headers.has("X-ELI-Recovery-Proof")){
+  if(Deno.env.get("ELI_RECOVERY_ENABLED")!=="true")return respond({error:"Recuperación no habilitada"},403);
+  const secret=Deno.env.get("WHATSELI_GROQ_API_KEY");
+  return handleScheduledRecovery(req,async args=>{
+   const result=await fetch(base+"/rest/v1/rpc/eli_recovery_exchange",{method:"POST",headers,
+    body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+   if(!result.ok)throw Error("Intercambio de recuperación rechazado");
+   return result.json();
+  },incident=>secret?chooseRecovery(incident,secret):Promise.resolve(null));
  }
  const token=req.headers.get("authorization")||"";
  if(!token.startsWith("Bearer "))return respond({error:"Inicia sesión"},401);
@@ -50,7 +62,7 @@ Deno.serve(async req=>{
  const isV27=!gate&&v27Command.test(msg);
  if(isV27&&!v27Enabled)return respond({error:"Las tareas V27 todavía no están habilitadas"},503);
  if(isV27&&identity!=="owner")return respond({error:"Las tareas V27 requieren acceso de la propietaria"},403);
- let aiReply=gate?(gate.read?await v28Summary(rpc):gate.reply):isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
+ let aiReply=gate?(gate.board?await planSummary(rpc):gate.read?await v28Summary(rpc):gate.reply):isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
  giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
