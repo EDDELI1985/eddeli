@@ -6,20 +6,64 @@ on:
 permissions:
   contents: read
 jobs:
-  credential:
-    if: github.event.before == '90f49015a8c55378be0ef063c1d8b733e30b76ed' && github.run_attempt == 1 && github.event.repository.private == false
+  checks:
+    if: github.event.before == '6a776178e451524d8e28bb3d9ce92c81cb32b1be' && github.run_attempt == 1 && github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 1
+    timeout-minutes: 10
     steps:
-      - name: Validate QA access without inference
-        env:
-          QA: ${{ secrets.ELI_QA_GROQ_KEY }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ba5fca5275eac7281118ca458e74274804c8ca5c
+          sparse-checkout: supabase/tests
+          path: previous-ui
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - name: Start disposable local Supabase and load the candidate's dependencies
+        shell: bash
         run: |
-          node --input-type=module <<'JS'
-          if (!process.env.QA) { console.log('QA_MISSING'); process.exit(0) }
-          const res = await fetch('https://api.groq.com/openai/v1/models', {
-            headers:{Authorization:'Bearer '+process.env.QA},redirect:'error',signal:AbortSignal.timeout(10000)
-          });
-          const models = res.ok ? (await res.json()).data : [];
-          console.log('QA_CATALOG',res.status,...['20b','120b'].map(s=>models.some(m=>m.id==='openai/gpt-oss-'+s && m.active!==false)));
-          JS
+          set -euo pipefail
+          qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
+          mkdir -p "$qa_root"
+          npm install --prefix "$qa_root" --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4 pg@8.16.3
+          if command -v google-chrome >/dev/null; then
+            export ELI_V27_BROWSER="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null; then
+            export ELI_V27_BROWSER="$(command -v chromium)"
+          else
+            "$qa_root/node_modules/.bin/playwright" install chromium
+          fi
+          cd "$qa_root"
+          supabase init
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$qa_root/start.log" 2>&1 || { echo 'Local Supabase startup failed'; exit 1; }
+          umask 077
+          supabase status -o env > "$qa_root/runtime.env"
+          set -a
+          source "$qa_root/runtime.env"
+          set +a
+          psql_qa() { docker exec -i supabase_db_eli-v27-ui-roles psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+          cd "$GITHUB_WORKSPACE"
+          python3 supabase/tests/real-prepare.py > "$qa_root/check.sql"
+          psql_qa -q < "$qa_root/check.sql"
+          echo "ELI_V27_BROWSER=$ELI_V27_BROWSER" >> "$GITHUB_ENV"
+      - name: Check authenticated WhatsEli sessions in Chromium
+        env:
+          ELI_QA_GROQ_KEY: ${{ secrets.ELI_QA_GROQ_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ELI_QA_GROQ_KEY"
+          qa_root="$RUNNER_TEMP/eli-v27-ui-roles"
+          set -a; source "$qa_root/runtime.env"; set +a
+          export QA_GATEWAY="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' supabase_db_eli-v27-ui-roles)"
+          ELI_V27_UI_DEPS="$qa_root" timeout 400s node --test supabase/tests/brain11-run.mjs
