@@ -212,10 +212,12 @@ grant execute on function public.eli_recovery_exchange(text,uuid,uuid,bigint,tex
 -- never affects the V28 heartbeat, V29 scanner or V30 goals.
 do $attach$
 declare f text:=pg_get_functiondef('private.eli_run_diagnostic_tasks()'::regprocedure);
- anchor constant text:='  perform private.eli_dispatch_daily_report();';
+ anchor constant text:=E' begin\n  perform private.eli_dispatch_daily_report();';
 begin
  if cardinality(string_to_array(f,anchor))<>2 or strpos(f,'eli_dispatch_recovery_selection(')>0
     or strpos(f,'eli_v28_observe(')=0 then raise exception 'Expected V28 diagnostic runner'; end if;
+ -- Separate exception blocks: a daily report error must not roll back
+ -- the authorized pg_net dispatch or its audit entry.
  execute replace(f,anchor,$extra$
   begin
    perform private.eli_dispatch_recovery_selection();

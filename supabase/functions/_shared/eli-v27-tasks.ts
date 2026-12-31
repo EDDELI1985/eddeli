@@ -114,6 +114,10 @@ async function taskPlan(job: Job, key: string | undefined, transport: typeof fet
   // to a model or stall the private report when inference is unavailable.
   if (job.objective === "Revisa la agenda de EDDELI y Club ELI de hoy y entrega un informe privado de reservas.")
     return ["agenda"];
+  // Only an unambiguous single-source main lookup can bypass inference.
+  // Additional verbs, branches, dates or sources still require validation.
+  if (/^(?:consulta(?:r)?|revisa(?:r)?|ver|dime) el [úu]ltimo commit de (?:GitHub de EDDELI|EDDELI en GitHub)(?: en main)?[.]?$/iu.test(job.objective))
+    return ["github"];
   if (!key) throw new TaskError("configuration", true);
   const response = await transport("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",

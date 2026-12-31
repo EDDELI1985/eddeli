@@ -30,8 +30,18 @@ print("notify pgrst,'reload schema';")
 transport=(base/"tests/brain11-transport.mjs").read_text().replace("++calls>2","++calls>6")
 transport=transport.replace("13,27,41","13,27,41|26,21,47")
 transport=transport.replace('if(url.origin!==', '''if(!["127.0.0.1","localhost","api.github.com","api.groq.com","console.groq.com"].includes(url.hostname))throw Error("QA origin");
+ if(url.origin==="https://api.github.com"){
+   if(url.pathname!=="/repos/EDDELI1985/eddeli/git/ref/heads/main")throw Error("QA endpoint");
+   const headers=new Headers(init?.headers);
+   headers.set("Authorization","Bearer "+Deno.env.get("GH_QA_READ"));
+   const result=await send(input,{...init,headers,redirect:"error"});
+   console.log("QA_HEAD "+result.status);
+   return result;
+ }
  if(url.origin!==''')
 (base/"tests/real-transport.mjs").write_text(transport)
 run=base/"tests/brain11-run.mjs"
 src=run.read_text().split('const sample=')[0].replace('brain11-transport.mjs','real-transport.mjs').replace('ELI_BRAIN_ENABLED: "true",','ELI_BRAIN_ENABLED: "true", ELI_RECOVERY_ENABLED: "true",')
+src=src.replace('PATH: process.env.PATH,','PATH: process.env.PATH, GH_QA_READ: process.env.GH_QA_READ,')
+src=src.replace('if(line==="QA_OFFLINE")','if(/^QA_HEAD [0-9]{3}$/.test(line)) console.log(line); if(line==="QA_OFFLINE")')
 run.write_text(src+(base/"tests/real-checks.mjs").read_text())

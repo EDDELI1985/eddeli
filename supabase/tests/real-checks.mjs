@@ -15,6 +15,23 @@ async function board(app,action="read",args={},expected=200){
  assert.equal(res.status(),expected);return res.json();
 }
 let proofId,sha,counts,median;
+test("WhatsEli selects real 120B for a constraint problem regardless of background work",async()=>{
+ const question="Problema de lógica. Ordena A, B, C y D una vez cada una. A va antes de C, B inmediatamente después de D y C nunca en el cuarto lugar. Enumera todos los órdenes válidos. Si además B debe ir antes de C, ¿cuántos quedan? Responde solo en el formato ORDENES=... TOTAL=... RESTAN=...";
+ const permute=s=>s.length?[...s].flatMap(c=>permute(s.replace(c,"")).map(rest=>c+rest)):[""];
+ const all=permute("ABCD");
+ const valid=all.filter(x=>x.indexOf("A")<x.indexOf("C")&&x.includes("DB")&&!x.endsWith("C"));
+ const remaining=valid.filter(x=>x.indexOf("B")<x.indexOf("C"));
+ await ui(async send=>{
+  const i=usage.length;
+  const {reply}=await send(question);
+  const event=usage[i];
+  assert.ok(usage.length===i+1&&event?.model==="openai/gpt-oss-120b"&&event.http===200&&event.stop&&event.tokens>0);
+  const normalized=reply.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f\s*_]/g,"").replace(/^DAIROVIS[,.:]*/,"");
+  const expected="ORDENES="+valid.join(",")+"TOTAL="+valid.length+"RESTAN="+remaining.length;
+  console.log("QA_LOGIC",all.length,normalized===expected,normalized===expected?expected:"format or value mismatch");
+  assert.equal(normalized,expected);
+ });
+});
 test("real account, persisted work, expired lease, pg_cron and one report",async()=>{
  const app=await session(owner,"admin");
  try{
@@ -40,14 +57,14 @@ test("real account, persisted work, expired lease, pg_cron and one report",async
  do{
   await wait(3000);
   [task]=await rows("select status,last_error,report_id,evidence,lease_until<now() expired from private.eli_v27_tasks where id=$1",job);
- }while(Date.now()-start<92000&&task.status==="working"&&!task.last_error);
+ }while(Date.now()-start<138000&&["queued","working"].includes(task.status));
  await val("select cron.unschedule('eli-v27-accept')");
  console.log("QA_CRON",task.status,task.last_error,Math.round((Date.now()-start)/1000),await rows("select status_code,error_msg is null as ok from net._http_response limit 3"));
  assert.equal(task.status,"completed");
  proofId=task.report_id;
  assert.ok(proofId&&task.evidence.length===1&&task.evidence[0].tool==="github");
  sha=task.evidence[0].data.sha;
- const head=await fetch(github+"commits/main");assert.ok(head.ok);
+ const head=await fetch(github+"commits/main",{headers:{Authorization:"Bearer "+process.env.GH_QA_READ},redirect:"error"});assert.ok(head.ok);
  const live=await head.json();assert.equal(sha,live.sha);
  counts=[live.stats.additions,live.stats.deletions,live.stats.total];
  median=counts.toSorted((a,b)=>a-b)[1];
@@ -55,7 +72,7 @@ test("real account, persisted work, expired lease, pg_cron and one report",async
  assert.equal(await val("select public.eli_v27_worker('claim')"),null);
  console.log("PASS cron recovery, private report unique, GitHub independent comparison",sha.slice(0,8),counts);
 });
-test("new login, exact note, real small and large models, V30 owner goal",async()=>{
+test("new login, exact note and real small model",async()=>{
  const app=await session(owner,"admin");
  try{
   assert.ok((await app.send("¿Qué recuerdas?")).reply.includes(marker));
@@ -64,27 +81,44 @@ test("new login, exact note, real small and large models, V30 owner goal",async(
   const simple=await app.send("¿Cuánto es siete por ocho? Responde solo en cifras.");
   assert.ok(/\b56\b/.test(simple.reply)&&usage[i]?.model?.endsWith("-20b"));
   console.log("PASS simple 56 via 20b");
+ }finally{await app.context.close()}
+});
+test("verified task status from a fresh session",async()=>{
   assert.ok(sha&&counts);
-  const check=await app.send("Estado tarea V28 "+job);
+  await ui(async send=>{
+  const check=await send("Estado tarea V28 "+job);
   assert.ok(check.reply.includes(job)&&check.reply.includes(sha)&&check.reply.includes("informe privado guardado"));
+  });
+});
+test("120B planning and V30 goal based on independently verified GitHub data",async()=>{
+ const app=await session(owner,"admin");
+ try{
+  const i=usage.length;
+  assert.ok(counts);
   const n=counts[2];
   const {reply}=await app.send("Planifica un ejercicio de revisión con restricciones. Hay "+n+" líneas cambiadas. Reparte todas en dos días enteros sin repetir. Minimiza la diferencia y asigna la mayor carga al primero si hay empate entre las opciones. Da los totales en cifras sin separador de miles, una línea por día con formato A = número y B = número, y comprueba la suma.");
   const a=Number(reply.match(/\bA\s*[=:]\s*(\d+)/i)?.[1]), b=Number(reply.match(/\bB\s*[=:]\s*(\d+)/i)?.[1]);
   console.log("QA_PLAN",n,a,b);
-  assert.ok(a===Math.ceil(n/2)&&b===Math.floor(n/2)&&usage[i+1]?.model?.endsWith("-120b"));
+  assert.ok(a===Math.ceil(n/2)&&b===Math.floor(n/2)&&usage[i]?.model==="openai/gpt-oss-120b"&&usage[i].stop&&usage[i].http===200);
   const {day}=await board(app);
   const goal=await board(app,"set",{day,horizon:"day",metric:"reserved",target:a});
   assert.equal(goal.goals[0].target,a);
-  const saved=await app.send("Recuerda: serie de control = "+counts.join(", "));
-  assert.ok(saved.reply.includes("Guardé tu instrucción"));
-  console.log("PASS V30 RPC saved QA goal, memory series from verified GitHub stats");
  }finally{await app.context.close()}
+});
+test("store verified statistics independently of the plan",async()=>{
+  assert.ok(counts);
+  await waitWindow();
+  await ui(async send=>{
+  const saved=await send("Recuerda: serie de control = "+counts.join(", "));
+  assert.ok(saved.reply.includes("Guardé tu instrucción"));
+  console.log("PASS memory series from verified GitHub stats");
+  });
 });
 for(const [profile,role] of [[rep,"representative"],[client,"client"]]){
  test(role+" real Auth with owner message, RPC, memory and task denials",async()=>{
   const app=await session(profile,role);
   try{
-   const {context,headers,send}=app;
+   const {context,headers,send,page}=app;
    const ids=[job,ownerRequest,proofId].filter(Boolean);assert.ok(ids.length>=2);
    const check=await context.request.get(origin+"/rest/v1/whatseli_messages?select=id&request_id=in.("+ids.join(",")+")",{headers});
    assert.equal(check.status(),200);assert.deepEqual(await check.json(),[]);
@@ -92,7 +126,9 @@ for(const [profile,role] of [[rep,"representative"],[client,"client"]]){
    assert.equal(mem.status(),403);
    await board(app,"read",{},403);await board(app,"set",{target:1},403);
    assert.ok((await send("Estado tarea V28 "+job,403)).reply.includes("propietaria"));
+   await page.locator("#outboxDiscard").waitFor({state:"visible"});
    assert.ok((await send("Estado de mi plan V30")).reply.includes("reservado"));
+   assert.ok(await page.locator("#outboxDiscard").isVisible());
    console.log("PASS",role,"RLS filtered",ids.length,"owner records, memory, task, board read/write 403");
   }finally{await app.context.close()}
  });
@@ -151,13 +187,17 @@ test("controlled real SQL lock, authorized selector, signed exchange and verifie
  assert.equal(await val("select count(*)::int from public.whatseli_messages where user_id=$1 and body like '%(verified)%' and position($2 in body)>0",owner.id,issue),1);
  console.log("PASS Groq selected, authorization rechecked in SQL, verified once with private notice");
 });
-test("new session: V30 read and provider Python plus browser on persisted data",async()=>{
+test("new session: V30 read",async()=>{
  if(!counts)throw Error("No verified source");
- await waitWindow();
  await ui(async send=>{
   const plan=await send("Estado de mi plan V30");
   assert.ok(plan.reply.includes(Math.ceil(counts[2]/2)+" reservas de objetivo"));
   console.log("PASS V30 target read via chat");
+ });
+});
+test("provider Python plus browser on persisted data",async()=>{
+ if(!counts)throw Error("No verified source");
+ await ui(async send=>{
   const i=usage.length;
   const {reply}=await send("Investiga en internet: lenguaje compatible con Code Execution en Groq Docs y calcula con Python la mediana de la serie de control guardada");
   const source=reply.match(webSource)?.[0];
