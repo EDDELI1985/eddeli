@@ -460,6 +460,9 @@ async function transmitQueuedMessage(client, row, signal) {
 function nextOutboxMessage(rows, now) {
   const visited = new Set();
   return rows.find(row => {
+    // An explicitly denied ELI request stays visible for retry/discard,
+    // but must not prevent the next independent chat message from sending.
+    if (row.thread === "eli" && row.forbidden && row.failure) return false;
     if (visited.has(row.thread)) return false;
     visited.add(row.thread);
     return !row.failure && row.nextAt <= now;
@@ -485,6 +488,7 @@ async function flushOutbox() {
       } catch (issue) {
         if (!localStorage.getItem(key)) continue;
         row.attempts++;
+        row.forbidden = row.thread === "eli" && issue.status === 403;
         const limited = issue.status === 429 || /espera un minuto/i.test(issue.message);
         const temporary = !issue.status || issue.status >= 500 || limited;
         if (temporary && row.attempts < 6) {
@@ -512,7 +516,7 @@ function changeFailedOutboxMessage(discard) {
     const row = queuedMessages(owner).find(item => item.thread === draftKey() && item.failure);
     if (!row) return;
     if (discard) localStorage.removeItem(outboxKey(owner, row.id));
-    else saveQueuedMessage(owner, {...row, failure:null, nextAt:0, attempts:0});
+    else saveQueuedMessage(owner, {...row, failure:null, forbidden:false, nextAt:0, attempts:0});
     paintOutbox();
     void flushOutbox();
   } catch { notice("No se pudo actualizar el mensaje pendiente en este dispositivo."); }

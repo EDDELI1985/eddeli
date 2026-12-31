@@ -1,6 +1,8 @@
-import { personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
+import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
+import { handleScheduledRecovery } from "../_shared/eli-scheduled-recovery.ts";
+import { brainTool, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
 
-import { v28Gate, v28Summary } from "../_shared/eli-v28-policy.ts";
+import { v28Gate, v28Summary, planSummary } from "../_shared/eli-v28-policy.ts";
 import { v27Command, v27Rpc, v27TaskReply, v27Tick, v27WorkerAuthorized } from "../_shared/eli-v27-tasks.ts";
 import { answerPublic } from "./publico.ts";
 
@@ -21,6 +23,16 @@ Deno.serve(async req=>{
   if(!allowed)return Response.json({error:"Acceso denegado"},{status:403});
   try{return Response.json({processed:await v27Tick(taskRpc,Deno.env.get("WHATSELI_GROQ_API_KEY"))});}
   catch{return Response.json({error:"Cola no disponible"},{status:503});}
+ }
+ if(req.headers.has("X-ELI-Recovery-Proof")){
+  if(Deno.env.get("ELI_RECOVERY_ENABLED")!=="true")return respond({error:"Recuperación no habilitada"},403);
+  const secret=Deno.env.get("WHATSELI_GROQ_API_KEY");
+  return handleScheduledRecovery(req,async args=>{
+   const result=await fetch(base+"/rest/v1/rpc/eli_recovery_exchange",{method:"POST",headers,
+    body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+   if(!result.ok)throw Error("Intercambio de recuperación rechazado");
+   return result.json();
+  },incident=>secret?chooseRecovery(incident,secret):Promise.resolve(null));
  }
  const token=req.headers.get("authorization")||"";
  if(!token.startsWith("Bearer "))return respond({error:"Inicia sesión"},401);
@@ -50,7 +62,7 @@ Deno.serve(async req=>{
  const isV27=!gate&&v27Command.test(msg);
  if(isV27&&!v27Enabled)return respond({error:"Las tareas V27 todavía no están habilitadas"},503);
  if(isV27&&identity!=="owner")return respond({error:"Las tareas V27 requieren acceso de la propietaria"},403);
- let aiReply=gate?(gate.read?await v28Summary(rpc):gate.reply):isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
+ let aiReply=gate?(gate.board?await planSummary(rpc):gate.read?await v28Summary(rpc):gate.reply):isV27?await v27TaskReply(msg,rid,(name,args)=>taskRpc(name,{...args,p_actor:user.id})):
  giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
@@ -60,7 +72,18 @@ Deno.serve(async req=>{
   aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
  }
  const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
- if(!aiReply&&publicTopic)aiReply=await publicResearch(publicTopic,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ const brain=identity==="owner"&&Deno.env.get("ELI_BRAIN_ENABLED")==="true";
+ const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
+ let recentCache;
+ const readOwnerHistory=async()=>{
+  if(recentCache)return recentCache;
+  const result=await fetch(root+filter+"&select=sender,body,created_at&order=id.desc&limit=8",{headers,signal:AbortSignal.timeout(2000)});
+  return recentCache=result.ok?(await result.json()).reverse():[];
+ };
+ if(!aiReply&&brain&&publicTopic){
+  aiReply=await brainTool(identity,msg,publicTopic,await readOwnerHistory().catch(()=>[]),rpc,groqKey);
+ }
+ if(!aiReply&&publicTopic)aiReply=await publicResearch(publicTopic,brain?null:groqKey);
  if(!aiReply&&identity==="owner"&&operationsPattern.test(msg))aiReply=await operationalReview(rpc);
  const correction=identity==="owner"?msg.match(ownerCorrection):null;
  if(!aiReply&&correction)aiReply=await ownerWork("Corrige la decisión "+correction[1].trim()+": "+correction[2].trim(),rid,rpc).catch(()=>memoryOutput+" No pude verificar el guardado.");
@@ -93,13 +116,11 @@ Deno.serve(async req=>{
    aiReply=memoryOutput+(entries.length?"\n"+entries.map(entry=>"• "+entry).join("\n"):" No encontré coincidencias. Indica el proyecto o tema que quieres recuperar.");
   }catch{aiReply=memoryOutput+" No pude verificar el historial en este momento.";audit="memoria:error";}
  }
- const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
  if(!aiReply&&identity==="owner"){
    try{
     let recent=[];
     if(msg.toUpperCase()!==confirmRestore){
-     const result=await fetch(root+filter+"&select=sender,body&order=id.desc&limit=8",{headers,signal:AbortSignal.timeout(2000)});
-     if(result.ok)recent=(await result.json()).reverse();
+     recent=await readOwnerHistory();
     }
     if(msg.toUpperCase()!==confirmRestore){
      try {
@@ -110,11 +131,12 @@ Deno.serve(async req=>{
     const temporary=msg.match(temporaryPattern)?.[1]?.trim();
     if(!relevant.length&&memoryKeywords(msg).length)relevant=await relevantMemory(rpc,msg).catch(()=>[]);
     let evidenceStatus="respondida";
-    aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,outcomes=>{
+    if(brain&&!temporary)aiReply=await brainTool(identity,msg,null,recent,rpc,groqKey);
+    if(!aiReply)aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,outcomes=>{
      const verified=outcomes.filter(entry=>entry.status==="verified").length;
      evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
      console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
-    });
+    },brain);
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+evidenceStatus;
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
