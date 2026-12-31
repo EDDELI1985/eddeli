@@ -6,6 +6,13 @@ import { v28Gate, v28Summary, planSummary } from "../_shared/eli-v28-policy.ts";
 import { v27Command, v27Rpc, v27TaskReply, v27Tick, v27WorkerAuthorized } from "../_shared/eli-v27-tasks.ts";
 import { answerPublic } from "./publico.ts";
 
+// Enable the accepted paths only on the EDDELI deployment. An explicit
+// project setting (including "false") always takes precedence.
+function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED", base: string) {
+ const flag=Deno.env.get(name);
+ return flag===undefined ? base==="https://ywkqfmxtceyktovyzhbt.supabase.co" : flag==="true";
+}
+
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  if(req.method!=="POST")return respond({error:"Método no permitido"},405);
@@ -25,7 +32,7 @@ Deno.serve(async req=>{
   catch{return Response.json({error:"Cola no disponible"},{status:503});}
  }
  if(req.headers.has("X-ELI-Recovery-Proof")){
-  if(Deno.env.get("ELI_RECOVERY_ENABLED")!=="true")return respond({error:"Recuperación no habilitada"},403);
+  if(!eliReleaseEnabled("ELI_RECOVERY_ENABLED",base))return respond({error:"Recuperación no habilitada"},403);
   const secret=Deno.env.get("WHATSELI_GROQ_API_KEY");
   return handleScheduledRecovery(req,async args=>{
    const result=await fetch(base+"/rest/v1/rpc/eli_recovery_exchange",{method:"POST",headers,
@@ -72,7 +79,7 @@ Deno.serve(async req=>{
   aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
  }
  const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
- const brain=identity==="owner"&&Deno.env.get("ELI_BRAIN_ENABLED")==="true";
+ const brain=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
  let recentCache;
  const readOwnerHistory=async()=>{
