@@ -215,3 +215,37 @@ test("provider Python plus browser on persisted data",async()=>{
   assert.ok(usage.slice(i).every(u=>u.model==="openai/gpt-oss-120b"&&u.http===200&&u.stop));
  });
 });
+
+test("shared outbox: two live Chromium tabs, one authenticated POST per message",async()=>{
+ const app=await session(owner,"admin");
+ const {context,page,send}=app;
+ try{
+  const second=await context.newPage();
+  second.setDefaultTimeout(15000);
+  await second.goto(origin+"/whatseli/",{waitUntil:"domcontentloaded"});
+  await second.locator("#inbox").waitFor({state:"visible"});
+  await second.locator("#openChat").click();
+  await second.locator("#message").waitFor({state:"visible"});
+  for(const tab of [page,second]){
+   assert.ok(await tab.evaluate(()=>!!navigator.locks?.request && !document.hidden));
+  }
+  const ids=[];
+  // Hold the first real request in flight for one polling interval.
+  // Both tabs can observe the pending item. No responses are mocked.
+  await context.route("**/functions/v1/whatseli-chat",async route=>{
+   if(route.request().method()==="POST"){
+    ids.push(route.request().postDataJSON().request_id);
+    if(ids.length===1)await wait(3600);
+   }
+   await route.continue();
+  });
+  const first=await send("Estado de mi plan V30");
+  assert.ok(first.reply.includes("Plan privado"));
+  assert.deepEqual(ids,[first.id]);
+  const next=await send("Estado de mi plan V30");
+  assert.notEqual(first.id,next.id);
+  assert.deepEqual(ids,[first.id,next.id]);
+  assert.equal(await val("select count(*)::int from public.whatseli_messages where user_id=$1 and sender='eli' and request_id=any($2::uuid[])",owner.id,ids),2);
+  console.log("PASS two tabs, two distinct messages, two real POSTs, two private replies");
+ }finally{await context.close()}
+});
