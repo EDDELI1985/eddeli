@@ -472,6 +472,21 @@ async function flushOutbox() {
   if (flushingOutbox || !user || !contact || navigator.onLine === false || document.hidden) return;
   const owner = user.id;
   const client = db;
+  // The main chat and the control panel share one localStorage outbox.
+  // Read its current contents only after acquiring the per-account lock.
+  if (!navigator.locks?.request) return drainOutbox();
+  try {
+    await navigator.locks.request(outboxPrefix + owner, {ifAvailable:true}, lock => {
+      if (lock && user?.id === owner && db === client) return drainOutbox();
+    });
+  } catch (issue) {
+    if (issue.name === "SecurityError" && user?.id === owner && db === client) return drainOutbox();
+  }
+}
+async function drainOutbox() {
+  if (flushingOutbox || !user || !contact || navigator.onLine === false || document.hidden) return;
+  const owner = user.id;
+  const client = db;
   flushingOutbox = true;
   let sent = false;
   try {
