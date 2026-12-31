@@ -44,4 +44,8 @@ run=base/"tests/brain11-run.mjs"
 src=run.read_text().split('const sample=')[0].replace('brain11-transport.mjs','real-transport.mjs').replace('ELI_BRAIN_ENABLED: "true",','ELI_BRAIN_ENABLED: "true", ELI_RECOVERY_ENABLED: "true",')
 src=src.replace('PATH: process.env.PATH,','PATH: process.env.PATH, GH_QA_READ: process.env.GH_QA_READ,')
 src=src.replace('if(line==="QA_OFFLINE")','if(/^QA_HEAD [0-9]{3}$/.test(line)) console.log(line); if(line==="QA_OFFLINE")')
+if __import__('os').environ.get('ELI_QA_OFFLINE')=='1':
+    src=src.replace('assert.ok(qaKey);','assert.ok(!qaKey);').replace('WHATSELI_GROQ_API_KEY: qaKey,','')
+    local=base/"tests/real-transport.mjs"
+    local.write_text(transport.replace('if(++calls>6)', 'if(url.hostname==="api.groq.com")'))
 run.write_text(src+(base/"tests/real-checks.mjs").read_text())

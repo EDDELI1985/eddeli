@@ -72,11 +72,16 @@ test("real account, persisted work, expired lease, pg_cron and one report",async
  assert.equal(await val("select public.eli_v27_worker('claim')"),null);
  console.log("PASS cron recovery, private report unique, GitHub independent comparison",sha.slice(0,8),counts);
 });
-test("new login, exact note and real small model",async()=>{
+test("authenticated memory on a new login",async()=>{
  const app=await session(owner,"admin");
  try{
   assert.ok((await app.send("¿Qué recuerdas?")).reply.includes(marker));
   console.log("PASS Auth re-login memory");
+ }finally{await app.context.close()}
+});
+test("real 20B on simple arithmetic",async()=>{
+ const app=await session(owner,"admin");
+ try{
   const i=usage.length;
   const simple=await app.send("¿Cuánto es siete por ocho? Responde solo en cifras.");
   assert.ok(/\b56\b/.test(simple.reply)&&usage[i]?.model?.endsWith("-20b"));
