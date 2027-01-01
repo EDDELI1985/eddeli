@@ -1,3 +1,4 @@
+import { complexRequest, reasoningGuide } from "./eli-depth.ts";
 import { generalPrompt, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
 import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
@@ -1101,7 +1102,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false,depth=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1175,8 +1176,11 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  }
  if(businessCase)messages[0].content+=" Compara alternativas según el objetivo expreso. Descarta opciones que superen un límite obligatorio. Distingue dinero disponible, anticipo, ganancia después de costos y riesgo. Señala la opción preferible, el motivo, un supuesto que cambiaría la elección y una prueba pequeña. Si falta un dato decisivo, pide solo ese dato. No inventes cifras ni trates las previsiones como ventas reales. No ejecutes ninguna decisión.";
  const active=brain&&!isolatedProbe;
- const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal||businessCase?{effort:"medium",tokens:1400}:reasoningBudget(msg);
+ const multi=depth&&(free||puzzle||businessCase)&&complexRequest(msg);
+ if(multi)messages[0].content+=reasoningGuide;
+ const base=isolatedProbe?{effort:"low",tokens:160}:multi||revise||splitTotal||businessCase?{effort:"medium",tokens:1400}:reasoningBudget(msg);
  const budget=active?brainBudget(msg,base,history):{model:small,...base};
+ if(multi)budget.tokens=Math.max(budget.tokens,2450);
  if(active&&free)messages[0].content+=" Respeta primero el formato y el nivel de detalle pedidos. Si hay varias partes, resuélvelas todas. No muestres razonamiento interno.";
  else if(active)messages[0].content+=" Antes de concluir comprueba cada restricción y contrasta los cálculos. Da solo la solución y una comprobación breve. Si faltan datos dilo. Nunca presentes una operación como ejecutada sin evidencia.";
 
@@ -1252,3 +1256,24 @@ const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":
 const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 
 export { brainTool, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, memoryManage, proposeEvidenceFollowup, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool, taskToolNames, requestTaskPattern, chooseOperationPlan, naturalOperationGoal, scrubGroq, callGroq, reasoningMemory, reasoningMemoryRule, origin };
+
+
+export function depthChat(secret,rpc){
+ const deadline=Date.now()+15500;
+ return async(purpose,system,question,search=false)=>{
+  if(!secret)return null;
+  const remaining=Math.min(deadline-Date.now(),search?11000:8500);
+  if(remaining<900)return null;
+  const signal=AbortSignal.timeout(remaining);
+  try{
+   const body={model:purpose==="synthesis"?small:large,reasoning_effort:"low",temperature:0,max_completion_tokens:search?1350:1000,
+    ...(search?{tools:[{type:"browser_search"}]}:{}),messages:[{role:"system",content:system},{role:"user",content:question}]};
+   const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body)},signal,{remaining:0});
+   await recordBrainQuota(res,(n,p)=>rpc(n,p,800));
+   if(!res.ok)return null;
+   const obj=await res.json(),choice=obj.choices?.[0];
+   console.info(JSON.stringify({event:"eli_depth",purpose,model:obj.model,tokens:obj.usage?.total_tokens,complete:choice?.finish_reason==="stop",searched:!!choice?.message?.executed_tools?.some(t=>t.name==="browser.search"||t.type==="browser_search")}));
+   return choice?.message?.tool_calls?.length?null:choice;
+  }catch{return null}
+ };
+}

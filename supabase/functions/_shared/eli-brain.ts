@@ -5,7 +5,7 @@ export const incomplete = "La respuesta quedó incompleta. Puedo dividir el prob
 export const webMiss = "No pude verificar la fuente con el buscador.";
 export const mathMiss = "No pude confirmar el cálculo con Python.";
 type History = {sender:string; body:string; created_at?:string}[];
-type Tool = {name?:string; type?:string; output?:string; code_results?:{text?:string}[];search_results?:{results?:{url?:string;content?:string;snippet?:string}[]}};
+type Tool = {name?:string; type?:string; output?:string; code_results?:{text?:string}[];search_results?:{results?:{url?:string;content?:string;snippet?:string;text?:string}[]}};
 type Choice = {finish_reason?:string; message?:{content?:string; executed_tools?:Tool[]; tool_calls?:unknown[]}};
 const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const privateData=/[@#]|https?:|www\.|(?:\d[ ().-]*){7,}|gsk_|sk-|sb_secret_|eyJ[\w.-]+|\b(?:clave|password|contrase[nñ]a|credencial\w*|token|secreto|bearer|tel[eé]fono|correo|direcci[oó]n|client[ae]s?|pacientes?|reserva[s]?|agenda|privad[ao]s?|mi|mis|nuestro|nuestra|whatseli|eddeli|elianne|dairovis|siboriad)\b/i;
@@ -94,23 +94,29 @@ function sourceUrl(value:unknown){
  }catch{return null;}
 }
 const flat=(x:string)=>x.replace(/L\d+:/g," ").replace(/\s+/g," ").trim();
-export function checkedWeb(choice:Choice){
+export function observedSources(choice:Choice){
  const tools=choice.message?.executed_tools;
  if(choice.finish_reason!=="stop"||!Array.isArray(tools)||choice.message?.tool_calls?.length||
    !tools.some(t=>t?.name==="browser.search"||t?.type==="browser_search"))return null;
  const sources=new Map<string,string>();
  for(const t of tools.slice(0,24)){
   if(typeof t?.output==="string"&&t.name==="browser.open"){
-   const u=sourceUrl(t.output.match(/^(?:L0:\s*)?(?:L1:\s*)?URL:\s*(https:\/\/\S+)/)?.[1]);
-   if(u)sources.set(u,flat(t.output.slice(0,80000).replace(/^.*?URL:\s*https:\/\/\S+/,"")));
+   const body=t.output.replace(/URL:\s*\nL\d+:\s*/,"URL: ");
+   const u=sourceUrl(body.match(/^(?:L0:\s*)?(?:L1:\s*)?URL:\s*(https:\/\/\S+)/)?.[1]);
+   if(u)sources.set(u,flat(body.slice(0,80000).replace(/^.*?URL:\s*https:\/\/\S+/,"")));
   }
   if(t?.name==="browser.search"&&Array.isArray(t.search_results?.results)){
    for(const hit of t.search_results.results.slice(0,12)){
-    const u=sourceUrl(hit?.url), excerpt=hit?.content||hit?.snippet;
+    const u=sourceUrl(hit?.url), excerpt=hit?.content||hit?.snippet||hit?.text;
     if(u&&typeof excerpt==="string"&&!sources.has(u))sources.set(u,flat(excerpt.slice(0,4000)));
    }
   }
  }
+ return sources;
+}
+export function checkedWeb(choice:Choice){
+ const sources=observedSources(choice);
+ if(!sources)return null;
  // Groq may append reference labels to the text or the URL. Only use
  // a literal extract that occurs under that same URL in the execution trace.
  const content=choice.message?.content;

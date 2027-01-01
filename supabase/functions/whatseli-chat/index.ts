@@ -1,3 +1,5 @@
+import { historyTopic, jointGoal, jointReply, researchQuery, research, recover } from "../_shared/eli-depth.ts";
+import { depthChat, scrubGroq } from "../_shared/eli-v25-engine.ts";
 import { weeklyRequest, goalFollow, readyText, needsStrategy, creativePlan, secretText, wordLimit } from "../_shared/eli-general.ts";
 import { ownerAnalysis, ownerIntent, selector } from "../_shared/eli-owner-analysis.ts";
 import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
@@ -12,7 +14,7 @@ import { answerPublic } from "./publico.ts";
 
 // Enable the accepted paths only on the EDDELI deployment. An explicit
 // project setting (including "false") always takes precedence.
-function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED" | "ELI_DIALOGUE_ENABLED" | "ELI_CONTINUITY_ENABLED" | "ELI_ANALYSIS_ENABLED" | "ELI_GENERAL_ENABLED", base: string) {
+function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED" | "ELI_DIALOGUE_ENABLED" | "ELI_CONTINUITY_ENABLED" | "ELI_ANALYSIS_ENABLED" | "ELI_GENERAL_ENABLED" | "ELI_DEPTH_ENABLED", base: string) {
  const flag=Deno.env.get(name);
  return flag===undefined ? base==="https://ywkqfmxtceyktovyzhbt.supabase.co" : flag==="true";
 }
@@ -79,16 +81,21 @@ Deno.serve(async req=>{
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  const analysisOn=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base)&&eliReleaseEnabled("ELI_ANALYSIS_ENABLED",base);
  const general=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base)&&eliReleaseEnabled("ELI_DIALOGUE_ENABLED",base)&&eliReleaseEnabled("ELI_GENERAL_ENABLED",base);
+ const depth=general&&eliReleaseEnabled("ELI_DEPTH_ENABLED",base);
+ const topic=depth&&!aiReply&&eliReleaseEnabled("ELI_CONTINUITY_ENABLED",base)?historyTopic(msg):null;
+ const joint=depth&&!aiReply&&analysisOn?jointGoal(msg):null;
+ const external=depth&&!aiReply?researchQuery(msg):null;
+ const composed=!!topic||!!joint||external!==null;
  const naturalGoal=general&&analysisOn&&!aiReply?weeklyRequest(msg):null;
  const strategy=general&&analysisOn&&!aiReply&&needsStrategy(msg);
- if(!aiReply&&!naturalGoal&&!strategy&&!(general&&creativePlan(msg))&&!(analysisOn&&ownerIntent(msg)))aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ if(!aiReply&&!composed&&!naturalGoal&&!strategy&&!(general&&creativePlan(msg))&&!(analysisOn&&ownerIntent(msg)))aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="representative"&&personalMemoryQuestion.test(msg)){
   aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
  }
  const continuityOn=identity==="owner"&&eliReleaseEnabled("ELI_CONTINUITY_ENABLED",base)&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
  const scoped=continuityOn?{apikey:publicKey,Authorization:token}:headers;
- const publicTopic=identity==="owner"&&!(continuityOn&&continuityMessage(msg))?naturalPublicTopic(msg):null;
+ const publicTopic=!composed&&identity==="owner"&&!(continuityOn&&continuityMessage(msg))?naturalPublicTopic(msg):null;
  const brain=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
  let recentCache;
@@ -109,6 +116,20 @@ Deno.serve(async req=>{
  const dialogue=brain&&eliReleaseEnabled("ELI_DIALOGUE_ENABLED",base);
  let answeredLocally=false;
  const pick=analysisOn?selector(groqKey):undefined;
+ if(!aiReply&&composed){
+  const ask=depthChat(groqKey,rpc);
+  try{
+   if(external!==null)aiReply=await research(external,ask);
+   else if(joint&&pick)aiReply=await jointReply(joint,rpc,pick);
+   else if(topic){
+    const res=await fetch(root+filter+"&sender=eq.user&select=sender,body,created_at&order=id.desc&limit=250",
+     {headers:scoped,signal:AbortSignal.timeout(3500)});
+    if(!res.ok)throw Error("history");
+    aiReply=await recover(msg,topic,await res.json(),ask,scrubGroq);
+   }
+  }catch{aiReply="No pude comprobar los antecedentes necesarios. Inténtalo más tarde."}
+  if(aiReply){answeredLocally=true;audit="razonamiento:"+(aiReply.startsWith("No ")?"sin_evidencia":"parcial");}
+ }
  if(!aiReply&&pick){
   const goal=naturalGoal??(general&&goalFollow(msg)?weeklyRequest(msg,await readOwnerHistory().catch(()=>[])):null);
   const query=goal?"Plan para conseguir "+goal+" reservas en 7 días":strategy?"Qué aprendiste de mis reservas":msg;
@@ -191,7 +212,7 @@ Deno.serve(async req=>{
      const verified=outcomes.filter(entry=>entry.status==="verified").length;
      evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
      console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
-    },brain,dialogue,continuityOn,general);
+    },brain,dialogue,continuityOn,general,depth);
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+evidenceStatus;
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");

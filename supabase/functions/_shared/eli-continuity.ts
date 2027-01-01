@@ -14,7 +14,7 @@ const ask=/^(?:qu[eé] (?:funcion[oó]|aprendimos)|qu[eé] fall[oó]|recuerda la
 const resume=/^(?:retoma|retomemos|contin[uú]a|sigamos)(?: (?:lo de|el tema de|la conversaci[oó]n (?:sobre|de)|con|sobre) (.{3,60})| donde (?:lo dejamos|quedamos))$/i;
 const business=/^compara (?:opciones |alternativas )?(?:para |de )([\p{L} ]{3,42}):\s*((?:opci[oó]n )?[AB]\b[\s\S]+)$/iu;
 const lesson=/^Experiencia \[([a-z ]{3,42})\] (fall[oó]|funcion[oó]): (.{3,440})$/i;
-const privateStart=/^(?:Dairovis, )?(?:según tu historial|según tu experiencia|guardé el resultado|con los datos que diste|no encontré una conversación|no pude consultar el historial|no encontré resultados guardados)/i;
+const privateStart=/^(?:Dairovis, )?(?:En tus mensajes sobre |Fuentes públicas · |No pude contrastar |Balance de reservas\n|según tu historial|según tu experiencia|guardé el resultado|con los datos que diste|no encontré una conversación|no pude consultar el historial|no encontré resultados guardados)/i;
 const stress=/^(?:y )?si (?:vendo|vendemos) (?:un )?(\d{1,2})\s*% menos$/i;
 const tools=(s:string)=>save.test(s)||ask.test(s)||resume.test(s)||business.test(s)||stress.test(s);
 export const continuityMessage=(s:string)=>localReport(s)||privateStart.test(s)||tools(tidy(s))||lesson.test(s);
@@ -108,7 +108,7 @@ async function decision(match:RegExpMatchArray,rpc:Rpc,drop=0){
   return guided(answer+(context?"\n"+context+" "+advice:""),"razonamiento:verificada");
  }catch{return guided(answer+"\nNo pude consultar tus experiencias previas.","razonamiento:parcial")}
 }
-function eligible(row:Row,now:number){
+export function eligible(row:Row,now:number){
  const stamp=Date.parse(row.created_at),body=row.body;
  return row.sender==="user"&&stamp<=now+1000&&now-stamp<=90*86400000&&typeof body==="string"&&
  body.length>=8&&!sensitive.test(body)&&!/[<>]/.test(body)&&
