@@ -201,7 +201,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     if(direct){
       const info=document.createElement("p");
       info.className="eli-chat-info";
-      info.textContent="Con WhatsEli guardas tu solicitud y hablas con ELI sin crear una cuenta. Dairovis puede leer y responder. El chat dura 24 horas en esta pestaña. El salón confirmará tu cita.";
+      info.textContent="Con WhatsEli guardas tu solicitud y hablas con ELI sin crear una cuenta. Un operador real puede leer y responder. El chat dura 24 horas en esta pestaña. El salón confirmará tu cita.";
       chatSubmit=document.createElement("button");
       chatSubmit.type="submit";chatSubmit.textContent="Registrar y hablar con ELI";
       chatSubmit.className="eli-whatseli";

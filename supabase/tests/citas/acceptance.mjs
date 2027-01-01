@@ -44,7 +44,7 @@ const club=read("club-de-fans-eli.js");
 const component=club.slice(club.indexOf("function resetPublicBooking(){"),club.indexOf("publicAccess.hidden=true;member.hidden=false;updatePublicClub();",club.indexOf("function resetPublicBooking(){")));
 assert.ok(component.includes("eli_chat_ticket"));
 const ui=read("whatseli/index.html");
-assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=identidad1"')&&ui.includes("crChatLogo"));
+assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=dialogo2"')&&ui.includes("crChatLogo"));
 const page=`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="mount"></div>
 <script src="/whatseli/abrir-cita.js"></script><script src="/club-reservas-plantilla.js"></script><script>
  const publicBooking=document.querySelector('#mount'),bookingProofs=new Map(),card=null,token=null;
@@ -71,11 +71,11 @@ const inbox=`<!doctype html><link rel="stylesheet" href="/whatseli/cita.css"><se
 const server=createServer(async(req,res)=>{
  try{
  const path=req.url.split("?")[0];
- if(path.startsWith("/rest/v1/rpc/")||path==="/functions/v1/eli-booking-entry"){
+ if(path.startsWith("/rest/v1/rpc/")||path==="/functions/v1/eli-booking-entry"||path==="/functions/v1/eli-citas-dialogo"){
   const parts=[];for await(const b of req)parts.push(b);
   const headers={"Content-Type":"application/json",apikey:key,origin};
   if(req.headers.authorization)headers.Authorization=req.headers.authorization;
-  const r=await fetch(path.startsWith("/rest")?api+path:"http://127.0.0.1:8000",{method:"POST",headers,body:Buffer.concat(parts)});
+  const r=await fetch(path.startsWith("/rest")?api+path:path.endsWith("/eli-citas-dialogo")?"http://127.0.0.1:8001":"http://127.0.0.1:8000",{method:"POST",headers,body:Buffer.concat(parts)});
   res.writeHead(r.status,{"Content-Type":"application/json"});res.end(await r.text());return;
  }
  if(path==="/"||path==="/owner"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(path==="/"?page:inbox);return}
@@ -163,8 +163,9 @@ try{
  const color=p=>p.evaluate(c=>Array.from(c.getContext("2d").getImageData(32,32,1,1).data));
  assert.deepEqual(await color(a.locator(".crIdentity canvas")),[21,50,126,255]);
  console.log("PASS full name, initials, ELI logo, preview, cancel, save, reload, pixels, isolation and denied foreign access");
+ assert.equal(await a.locator('.crConsent input').isChecked(),false);
  await post(a,"¿Cuánto cuesta?");await wait(a,"332.50 CUP.");
- await click(a,"Hablar con Dairovis");await wait(a,"pendiente para Dairovis");
+ await click(a,"Hablar con un operador real");await wait(a,"pendiente para el operador real");
  const o=await mobile();await o.goto(origin+"/owner");await o.evaluate(t=>connect(t),owner.access);
  await wait(o,"Bela");
  const item=o.locator("#citaList button").filter({hasText:"Alba García"});
@@ -172,12 +173,12 @@ try{
  assert.equal(await o.locator("#citaList button").filter({hasText:"Bela"}).locator("canvas").count(),0);
  assert.match(await item.locator(".crRef").innerText(),/^Cita [A-F0-9]{8}$/);
  await o.locator("#citaList button").filter({hasText:"Alba García"}).click();
- await wait(o,"Quiero hablar con Dairovis.");await click(o,"Intervenir");
- await wait(o,"Dairovis atiende");await post(o,"Hola Alba, te atiendo personalmente.");
+ await wait(o,"Quiero hablar con un operador real.");await click(o,"Intervenir");
+ await wait(o,"Operador real en línea");await post(o,"Hola Alba, te atiendo personalmente.");
  await wait(a,"Hola Alba, te atiendo personalmente.");
  await o.locator("dialog .crIdentity canvas").waitFor();
  await o.locator(".crLog .crFace-guest canvas").first().waitFor();
- await wait(a,"Dairovis · Salón");assert.equal(await a.locator(".crFace-owner img").count(),0);
+ await wait(a,"Operador real · Salón");assert.equal(await a.locator(".crFace-owner img").count(),0);
  assert.ok(await a.locator(".crLog .crLogo").count()>=2);
  a.once("dialog",d=>d.accept());await click(a,"Quitar foto");await wait(a,"Foto eliminada");
  assert.equal((await photo(sa)).pixels,null);
@@ -192,6 +193,7 @@ try{
  await post(a,"¿Cuándo es mi cita?");await wait(a,"Tengo anotado");
  await click(o,"Volver");
  await o.evaluate(()=>window.eliBookingInbox.clear());assert.equal(await o.locator("#citaList button").count(),0);
+ assert.ok(!/dairovis/i.test(await a.locator("body").innerText()));
  console.log("PASS owner inbox, handoff, live reply, silent assistant, resume, inbox clear");
  await deny(other.db,"eli_cita_owner",{action:"send",room_id:ra.id,message:"no",nonce:randomUUID()});
  await deny(anon,"eli_cita_guest",{secret:sa,room_id:rb.id});
@@ -235,4 +237,33 @@ try{
  assert.equal(sql("select count(*) from club.public_booking_requests"),"3");
  assert.equal((await list()).length,3);
  console.log("PASS transient entry failure, receipt preserved, retry reaches chat without duplicate booking");
+ const sc=await secret(fail),cc=()=>fail.locator('.crConsent input');
+ let calls=0;fail.on("request",r=>{if(r.url().endsWith("/eli-citas-dialogo"))calls++});
+ await post(fail,"¿Cuánto cuesta el lifting y abren los lunes?");await wait(fail,"Lifting 2800 CUP");await wait(fail,"lunes cerramos");
+ await post(fail,"¿Y las uñas cortas?");await wait(fail,"Semipermanente uñas cortas 350 CUP");
+ await post(fail,"¿Y las largas?");await wait(fail,"Semipermanente uñas largas 500 CUP");
+ await post(fail,"¿Qué color combina con azul marino para una boda?");await wait(fail,"más de detalle");
+ assert.equal((await msg(sc)).mode,"eli");assert.equal(calls,0);
+ await cc().check();await post(fail,"¿Cómo elijo un estilo para un evento al aire libre?");
+ await fail.waitForFunction(()=>!document.querySelector(".crSend[type=submit]").disabled);
+ assert.equal(calls,1);assert.equal((await msg(sc)).messages.at(-1).sender,"eli");
+ await click(fail,"Hablar con un operador real");await wait(fail,"pendiente para el operador real");
+ await click(fail,"Volver a ELI");await wait(fail,"Aquí estoy de nuevo");assert.equal(await cc().isChecked(),false);
+ assert.ok(!/dairovis/i.test(await fail.locator("body").innerText()));
+ console.log("PASS catalogue + hours, follow-up, unrecognized question stays open, consent off, outage fallback, operator and return");
+ const ai={secret:sc,message:"¿Qué esmalte combina con un vestido de fiesta?",nonce:randomUUID(),after_n:0,stage:"begin"};
+ await deny(anon,"eli_cita_dialogo",ai);await deny(other.db,"eli_cita_dialogo",ai);
+ const viaService=x=>ok(client(service),"eli_cita_dialogo",{...ai,...x});
+ assert.equal((await viaService({message:"Mi nombre es Carla",nonce:randomUUID()})).allowed,false);
+ assert.equal((await viaService({message:"Quiero cambiar mi cita",nonce:randomUUID()})).allowed,false);
+ assert.equal((await viaService({})).allowed,true);assert.equal((await viaService({})).allowed,false);
+ const answer="Podrías probar un tono ciruela.";
+ assert.equal((await viaService({stage:"finish",reply:answer})).messages.at(-1).body,answer);
+ await viaService({stage:"finish",reply:answer});assert.equal((await msg(sc)).messages.filter(x=>x.body===answer).length,1);
+ const idc=(await list()).find(x=>x.name==="Carla Prueba").id,nonce2=randomUUID();
+ assert.equal((await viaService({nonce:nonce2})).allowed,true);
+ await ok(owner.db,"eli_cita_owner",{action:"take",room_id:idc});
+ assert.equal((await viaService({stage:"finish",nonce:nonce2,reply:"no debe salir"})).messages.at(-1).sender,"guest");
+ assert.equal((await msg(sc,{message:"Quiero volver a ELI.",nonce:randomUUID()})).mode,"owner");
+ console.log("PASS assistant service only, identity filter, nonce retry, human takes priority while generating");
 }finally{await browser.close();server.closeAllConnections();server.close()}

@@ -44,6 +44,7 @@ jobs:
             cat supabase/patches/citas_controladas_club.sql supabase/patches/citas_controladas_whatseli.sql
             cat supabase/patches/eli_booking_identity_club.sql supabase/patches/eli_booking_identity.sql
             cat supabase/patches/eli_booking_open_club_main.sql supabase/patches/eli_booking_open_club.sql
+            cat supabase/patches/eli_citas_dialogo.sql
             echo "grant execute on function public.club_public_booking_with_card(uuid,text,text,text,date,time,text,text),public.club_available_booking_times(date) to anon; notify pgrst,'reload schema';"
           } | docker exec -i supabase_db_citas-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
           export SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" ELI_CITA_CLUB="$API_URL" ELI_CITA_CLUB_ANON="$ANON_KEY"
@@ -51,5 +52,7 @@ jobs:
           export TEST_MODULES="$root" BROWSER="$(command -v google-chrome)"
           deno run --no-check --allow-env --allow-net=127.0.0.1,localhost,0.0.0.0 supabase/functions/eli-booking-entry/index.ts &
           pid=$!
-          trap 'kill "$pid" || true' EXIT
+          deno run --no-check --allow-env --allow-net=127.0.0.1,localhost,0.0.0.0 supabase/functions/eli-citas-dialogo/index.ts &
+          dialog=$!
+          trap 'kill "$pid" "$dialog" || true' EXIT
           node supabase/tests/citas/acceptance.mjs

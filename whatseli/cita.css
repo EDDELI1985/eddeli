@@ -47,3 +47,8 @@ dialog.citaRoom:not([open]){display:none}
 #citaList .crDetail{color:#365b56;font:500 13px/1.35 system-ui}
 #citaList .crRef{color:#486461;font:600 11px/1.35 system-ui;letter-spacing:.04em}
 #messages .bubble .crChatLogo{float:left;display:block;width:28px;height:28px;margin:0 8px 4px 0;border-radius:7px}
+
+.citaRoom .crConsent{display:flex;align-items:center;gap:8px;font:500 12px/1.35 system-ui;color:#254d46;padding:4px 14px;cursor:pointer}
+.citaRoom .crConsent input{flex:0 0 19px;width:19px;height:19px;padding:0;margin:0;accent-color:#10584e}
+.citaRoom .crStatus:not(:empty){padding:4px 14px}
+@media(max-height:610px){.citaRoom .crFoot{display:none}.citaRoom .crIdentity{padding:3px 12px}.citaRoom .crBar{padding:3px 8px}.citaRoom .crDesc{max-height:12vh}}
