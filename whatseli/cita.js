@@ -97,7 +97,8 @@
   function syncPhoto(data){
    if(!name){
     name=safeName(data.name);nameEl.textContent=name;identity.hidden=false;
-    if(device?.id)title.textContent="¡Hola, "+name.split(/\s+/)[0]+"! · Tu cita en WhatsELI";paint(badge,name);
+    if(device?.id)title.textContent="¡Hola, "+name.split(/\s+/)[0]+"! · Tu cita en WhatsELI";
+    paint(badge,name);
    }
    const v=data.avatar_rev||0;
    if(busy)return;
@@ -248,8 +249,8 @@
   async function end(){
    stop?.();
    if(current?.id)try{await local.forgetLocal(current.id)}catch{}
-   try{sessionStorage.removeItem(storage)}catch{}
    if(leaving)return;
+   try{if(current?.secret&&sessionStorage.getItem(storage)===current.secret)sessionStorage.removeItem(storage)}catch{}
    const a=node("a","","Volver a EDDELI");a.href="../";
    const linked=node("a","crSend","Abrir mis chats en WhatsELI");linked.href="./?guardar=cita";
    guest.replaceChildren(node("div","crTop","Eli Beauty Studio · WhatsEli"),node("div","crDesc","El acceso a este chat ha terminado o no está disponible en esta pestaña. Tu solicitud no cambia. Si ya guardaste tu chat o tienes un código, abre WhatsELI."),linked,a);
@@ -258,7 +259,11 @@
   async function start(){
    guest.replaceChildren(node("div","crTop","Eli Beauty Studio · WhatsELI"),node("div","crDesc","Abriendo tu chat…"));
    try{
-    current=await local.open(change);
+    if(!local){
+     const key=sessionStorage.getItem(storage);
+     if(!key)throw Error("retry");
+     current={secret:key};
+    }else current=await local.open(change);
    }catch(e){
     if(e.message==="denied")return end();
     const account=node("a","","Abrir WhatsELI");account.href="./?inicio=1";
@@ -268,8 +273,19 @@
    }
    if(leaving)return;
    if(!current)return end();
+   try{
+    const channel=new BroadcastChannel("eli-citas-olvidadas");
+    channel.onmessage=event=>{
+     if(current?.id&&event.data===current.id){stop?.();location.replace("./?inicio=1")}
+    };
+    addEventListener("pagehide",()=>channel.close(),{once:true});
+   }catch{}
    const device={id:current.id,async rotate(remove){
-    current=remove?await local.forget(current,change):await local.save(current.secret,change);
+    if(!local)throw Error("storage");
+    if(remove){
+     current=await local.forget(current,change);
+     stop?.();location.replace("./?inicio=1");
+    }else current=await local.save(current.secret,change);
     return current;
    }};
    const {rpc,sendTurn}=transport(()=>current.secret);guestRpc=rpc;

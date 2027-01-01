@@ -2,9 +2,16 @@
 <html lang="es"><head><meta charset="utf-8"><script>
 // Keep sign-in links, shared accounts, the operator and embedded views on their own route.
 try{
- if(self===top&&!location.search&&!location.hash&&localStorage.getItem("eli-citas-guardadas")==="1"
-    &&!localStorage.getItem("sb-ywkqfmxtceyktovyzhbt-auth-token")){
-   location.replace("./cita.html");
+ if(self===top&&(!location.search||/^\?v=\d+$/.test(location.search))&&!location.hash){
+   const marker=localStorage.getItem("eli-citas-guardadas");
+   const uid=JSON.parse(localStorage.getItem("sb-ywkqfmxtceyktovyzhbt-auth-token")||"null")?.user?.id;
+   if(!uid&&marker==="1")location.replace("./cita.html");
+   if(uid&&marker&&marker!=="1"){
+    crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)).then(hash=>{
+     const tag=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+     if(marker===tag)location.replace("./cita.html");
+    }).catch(()=>{});
+   }
  }
 }catch{}
 </script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#075e54"><title>WhatsEli · EDDELI</title><link rel="manifest" href="./push-manifest.webmanifest"><style>
@@ -94,7 +101,7 @@ html[data-eli-embedded] #eliDictate{padding:9px;min-width:40px}
 <p id="messageSearchStatus" role="status"></p><ol id="messageSearchResults"></ol></section><button id="olderMessages" type="button" class="return-link" hidden>Cargar mensajes anteriores</button><div class="chat-stage"><div id="messages" role="log" aria-live="polite"></div></div><div id="outboxStatus" class="notice" hidden><span id="outboxText" role="status"></span> <button type="button" id="outboxRetry" hidden>Reintentar</button> <button type="button" id="outboxDiscard" hidden>Descartar pendiente</button></div><form id="send" class="compose"><div class="compose-field"><input id="message" maxlength="1000" placeholder="Escribe un mensaje…" aria-label="Mensaje" autocomplete="off" required></div><button id="sendButton" aria-label="Enviar mensaje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></section>
 </main><script>
 try{
- if(self===top&&localStorage.getItem("eli-citas-guardadas")==="1"){
+ if(self===top&&localStorage.getItem("eli-citas-guardadas")){
   for(const id of ["login","profile","chatView"]){
    const el=document.getElementById(id);if(!el)continue;
    const a=document.createElement("a");a.href="./cita.html";a.className="return-link";

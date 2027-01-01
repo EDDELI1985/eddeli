@@ -29,7 +29,7 @@
  const records=async()=> (await dbOp("readonly",t=>t.getAll())).sort((a,b)=>b.at-a.at);
  async function rememberFlag(){
   try{
-   if((await records()).length)localStorage.setItem(marker,"1");else localStorage.removeItem(marker);
+   if(!(await records()).length)localStorage.removeItem(marker);
   }catch{}
  }
  async function wrap(id,data){
@@ -72,7 +72,8 @@
    row=await get(id);
   }
   await read(row);
-  localStorage.setItem(marker,"1");
+  const uid=JSON.parse(localStorage.getItem("sb-ywkqfmxtceyktovyzhbt-auth-token")||"null")?.user?.id;
+  localStorage.setItem(marker,uid?await digest(uid):"1");
   return row;
  }
  async function resolve(row,change){
@@ -96,25 +97,32 @@
  async function open(change){
   const guest=sessionStorage.getItem(temp);
   if(valid(guest)){
-   if(!localStorage.getItem(marker))return {secret:guest};
-   const row=await get(await digest(guest));
+   let row;
+   try{if(localStorage.getItem(marker))row=await get(await digest(guest))}catch{return {secret:guest}}
    return row?resolve(row,change):{secret:guest};
   }
   const id=sessionStorage.getItem(selection);
+  if(!id&&!localStorage.getItem(marker))return null;
   const row=(valid(id)&&await get(id))||(await records())[0];
   if(!row){await rememberFlag();return null}
   return resolve(row,change);
  }
  async function save(secret,change){
   if(!valid(secret))fail("denied");
-  return resolve(await prepare(secret),change);
+  let row;
+  try{row=await prepare(secret)}catch{fail("storage")}
+  return resolve(row,change);
  }
  async function forget(current,change){
-  const next=random();
-  if(!await change(current.secret,next,true))fail("denied");
-  sessionStorage.setItem(temp,next);
+  // Erase the local credential even without service. Never persist its replacement.
   await forgetLocal(current.id);
-  return {secret:next};
+  sessionStorage.removeItem(temp);
+  try{
+   const channel=new BroadcastChannel("eli-citas-olvidadas");
+   channel.postMessage(current.id);channel.close();
+  }catch{}
+  try{await change(current.secret,random(),true)}catch{}
+  return {};
  }
  async function choices(){
   const rows=await records();

@@ -1,5 +1,9 @@
 // Only on the disposable local stack from acceptance.mjs.
 import assert from "node:assert/strict";
+import {mkdtempSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createRequire} from "node:module";
 import {randomBytes,randomUUID} from "node:crypto";
 export async function checkDevice({mobile,book,click,wait,post,msg,secret,sql,ok,deny,login,owner,other,anon,origin}){
  const url=origin+"/whatseli/",guest=url+"cita.html",rand=()=>randomBytes(32).toString("hex");
@@ -50,12 +54,12 @@ export async function checkDevice({mobile,book,click,wait,post,msg,secret,sql,ok
  await click(q,"Guardar mi chat");await wait(q,"No pudimos comprobar");
  await deny(anon,"eli_cita_guest",{secret:f.s});
  await q.close();
- const recovered=await later(ctx);await recovered.goto(url,{waitUntil:"commit"});
+ const recovered=await later(ctx);await recovered.goto(url+"?v=9",{waitUntil:"commit"});
  await wait(recovered,"¡Hola, Flor! · Tu cita");await click(recovered,"Opciones");
  await recovered.getByRole("button",{name:/Otra cita guardada/}).click();await wait(recovered,"Mi mensaje de la cita original");
  await click(recovered,"Opciones");recovered.once("dialog",d=>d.accept());
- await click(recovered,"Olvidar en este dispositivo");await wait(recovered,"Acceso quitado.");
- assert.ok(await secret(recovered));
+ await click(recovered,"Olvidar en este dispositivo");await recovered.waitForURL(url+"?inicio=1");
+ assert.equal(await secret(recovered),null);
  await recovered.close();
  const last=await later(ctx);await last.goto(url,{waitUntil:"commit"});await wait(last,"¡Hola, Flor! · Tu cita");
  assert.equal(await last.getByText("Mi mensaje de la cita original").count(),0);
@@ -86,4 +90,39 @@ export async function checkDevice({mobile,book,click,wait,post,msg,secret,sql,ok
  const after=await msg(winner,{message:"¿Me reconoces?",nonce:randomUUID()});
  assert.equal(after.mode,"owner");assert.equal(after.messages.at(-1).sender,"guest");
  console.log("PASS expiry, denial, concurrent taps, old ticket revoked, operator priority");
+ const {chromium}=createRequire(process.env.TEST_MODULES+"/package.json")("playwright");
+ const folder=mkdtempSync(join(tmpdir(),"eli-toque-"));
+ const restart=async()=>{
+  const context=await chromium.launchPersistentContext(folder,{headless:true,executablePath:process.env.BROWSER,
+   viewport:{width:360,height:720},isMobile:true,hasTouch:true});
+  await context.route("**/*",route=>route.request().url().startsWith(origin+"/")?route.continue():route.abort());
+  const tab=context.pages()[0];tab.setDefaultTimeout(11000);return tab;
+ };
+ const cold=await create("Nora Prueba");
+ let page=await restart();
+ try{
+  await guestAt(page,cold);
+  await post(page,"Antes de cerrar todo el navegador.");
+  await page.route("**/rpc/eli_cita_recordar",route=>route.abort(),{times:1});
+  await click(page,"Guardar mi chat");await wait(page,"No pudimos comprobar");
+  assert.equal((await msg(cold.s)).name,"Nora Prueba");
+  await click(page,"Guardar mi chat");await wait(page,"Chat guardado.");
+  await page.context().close();
+  page=await restart();
+  await page.goto(url+"?v=9",{waitUntil:"commit"});
+  await wait(page,"Antes de cerrar todo el navegador.");
+  await wait(page,"¡Hola, Nora! · Tu cita");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await page.locator("#saveEmail, #savePassword, .crCode:visible").count(),0);
+  await page.goto(url+"?guardar=cita");await page.locator("#loginForm").waitFor();
+  assert.ok(page.url().endsWith("?guardar=cita"));
+  console.log("PASS full browser restart with disk profile, blocked then retried save, EDDELI ?v=9, 360px, transfer route preserved");
+ }finally{await page.context().close()}
+ const noDisk=await mobile(),noDiskRoom=await create("Mara QA");
+ await noDisk.addInitScript(()=>Object.defineProperty(window,"indexedDB",{get(){throw Error("Unavailable")}}));
+ await guestAt(noDisk,noDiskRoom);await click(noDisk,"Guardar mi chat");
+ await wait(noDisk,"No se pudo guardar en este navegador");
+ assert.equal(await secret(noDisk),noDiskRoom.s);
+ await post(noDisk,"¿Cuál es mi nombre?");await wait(noDisk,"Estamos en el chat de tu cita");
+ console.log("PASS storage unavailable: live guest preserved, no false success");
 }

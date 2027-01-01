@@ -92,7 +92,7 @@
    }catch{}
   });
   const other=node("div"),clear=button("Olvidar en este dispositivo",()=>{
-   if(confirm("Se quitará el acceso guardado de este navegador. La cita no se cancela. ¿Continuar?")){
+   if(confirm("Se cerrará este chat y perderás el acceso guardado en este navegador. Tu cita seguirá en la agenda. ¿Continuar?")){
     options.close();void keep(true);
    }
   });
@@ -124,8 +124,9 @@
    feedback.textContent=remove?"Quitando el acceso…":"Guardando tu chat…";
    try{
     await device.change(remove);
+    if(remove)return;
     pass=null;paint();
-    feedback.textContent=remove?"Acceso quitado. Tu cita sigue igual.":"Chat guardado. Vuelve a WhatsELI desde este navegador.";
+    feedback.textContent="Chat guardado. Vuelve a WhatsELI desde este navegador.";
    }catch(e){
     feedback.textContent=e.message==="storage"?"No se pudo guardar en este navegador. Mantén la pestaña abierta o usa Opciones.":
      "No pudimos comprobar el cambio. Revisa tu conexión y vuelve a intentarlo.";
