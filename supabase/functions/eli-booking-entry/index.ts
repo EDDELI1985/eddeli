@@ -31,7 +31,9 @@ Deno.serve(async req=>{
   const p_ticket=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
   const doc=await rpc(club,key,"club_eli_chat_context",{p_ticket});
   if(!doc?.booking||!["club","carnet"].includes(doc.source))return deny();
-  const ok=await rpc(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,"eli_cita_bridge",{secret,doc});
+  const role=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default;
+  if(!role)return deny();
+  const ok=await rpc(Deno.env.get("SUPABASE_URL")!,role,"eli_cita_bridge",{secret,doc});
   if(ok===true)return Response.json(true,{headers});
  }catch{ /* no request details in logs */ }
  return deny();

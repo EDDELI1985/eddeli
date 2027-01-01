@@ -102,7 +102,9 @@ const post=async(p,m)=>{await p.getByLabel("Mensaje de cita").fill(m);await clic
 let day=new Date(Date.now()+4*86400000);if(day.getUTCDay()===1)day.setUTCDate(day.getUTCDate()+1);
 async function book(name,hour){
  const p=await mobile();await p.goto(origin);
- await click(p,"Reservar citas");
+ await p.getByRole("button",{name:"Reservar con WhatsEli",exact:true}).waitFor();
+ assert.equal(await p.getByRole("button",{name:"Reservar citas",exact:true}).count(),1);
+ await click(p,hour==="09:00"?"Reservar con WhatsEli":"Reservar citas");
  await p.locator('input[name=name]').fill(name);
  await p.locator('input[name=phone]').fill('5550000'+hour.slice(0,2));
  await p.locator('input[name=date]').fill(day.toISOString().slice(0,10));
@@ -213,13 +215,24 @@ try{
  const studio=randomUUID(),ss=rand();
  sql("insert into public.estudio_reservas(id,titular,nombre,servicio,fecha,hora,total) values('"+studio+"','"+other.uid+"','Luz López','Lifting',current_date+4,'15:00',200)");
  await deny(owner.db,"eli_cita_estudio",{booking_id:studio,secret:rand()});
- assert.equal(await ok(other.db,"eli_cita_estudio",{booking_id:studio,secret:ss}),true);
- assert.equal(await ok(other.db,"eli_cita_estudio",{booking_id:studio,secret:ss}),true);
- assert.equal((await msg(ss)).name,"Luz López");
+ await deny(other.db,"eli_cita_estudio",{booking_id:studio,secret:ss});
  const card=randomUUID(),ticket=rand();
  sql("insert into club.appointment_requests(id,member_id,service,preference,verification_snapshot) values('"+card+"',76,'unas|Gel','Tarde','{\"name\":\"Sol Pérez\",\"total\":300}')");
  const issue=t=>ok(anon,"club_eli_chat_ticket",{p_id:card,p_ticket:ticket,p_card:true,p_token:t});
- assert.equal(await issue("wrong"),false);assert.equal(await issue("fixture-member"),true);
- assert.equal((await ok(anon,"club_eli_chat_context",{p_ticket:ticket})).name,"Sol Pérez");
- console.log("PASS Studio authenticated owner and Club card credentials");
+ assert.equal(await issue("wrong"),false);assert.equal(await issue("fixture-member"),false);
+ assert.equal(await ok(anon,"club_eli_chat_context",{p_ticket:ticket}),null);
+ assert.equal(sql("select count(*) from private.eli_cita where source<>'club'"),"0");
+ console.log("PASS Club only, Estudio and separate card entry remain closed");
+ const fail=await mobile();await fail.goto(origin);await click(fail,"Reservar con WhatsEli");
+ await fail.locator('input[name=name]').fill("Carla Prueba");
+ await fail.locator('input[name=phone]').fill("55500003");
+ await fail.locator('input[name=date]').fill(day.toISOString().slice(0,10));
+ await fail.locator('select[name=hour]').selectOption("11:00");
+ await fail.route("**/functions/v1/eli-booking-entry",route=>route.fulfill({status:503,body:"unavailable"}),{times:1});
+ await click(fail,"Registrar y hablar con ELI");await wait(fail,"sigue guardada");
+ assert.equal(sql("select count(*) from club.public_booking_requests"),"3");
+ await click(fail,"Continuar mi cita con ELI");await wait(fail,"¡Hola, Carla");
+ assert.equal(sql("select count(*) from club.public_booking_requests"),"3");
+ assert.equal((await list()).length,3);
+ console.log("PASS transient entry failure, receipt preserved, retry reaches chat without duplicate booking");
 }finally{await browser.close();server.closeAllConnections();server.close()}

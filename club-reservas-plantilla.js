@@ -66,7 +66,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
   "brows": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgZz0q8W7BlWwmiGb_ItxH7oW2FEtFdc1FfzH7aFwC-sraFRHiMeaGQePSJJ_D11RCMgSkh7VGUWI79fs4wTBaAasKA0DxO8lAVxum26LPpixpGKCDpZiZh_6CSt7g1SKQ-p7FH7Im7Z7Q4m8Vg-yDLllX1Hcp4j8Cmu6M95m5ADdThEaO6QbtV8rI41u8/s1600/cejas-depilacion.jpg",
   "other": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhZ9Jw8UQtc4KHqGvSh4mJNHgsEEQ52aOCrc6rzPBf4-BFn3L5sHTjqpOqhP5xBdXFcQX-9O7fWVM9GworJgzwLqxX9qazs1OvJcdJx3yr0JtwAWl3uFcLwemnkjdQPwE4pDHy02ufkSFmOuki7FUlhBdchXaC5s9ZwX8L3nsM1AtfiOb2bg_z9U_Y1Vo4/s1600/otros.jpg"
 };
-  function insertGallery(root,form,choose,artwork,catalog,money) {
+  function insertGallery(root,form,choose,artwork,catalog,money,chatSubmit) {
   const d=root.ownerDocument||document;
   const make=(tag,cls,text)=>{const el=d.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
   const action=(cls,text,fn)=>{const el=make("button",cls,text);el.type="button";el.addEventListener("click",fn);return el;};
@@ -92,6 +92,10 @@ window.ELIClubBooking = (function createBookingTemplate() {
     .eli-gallery .eli-option-action{display:block;padding:0 5px 8px;color:#7f2341;font-size:.82em;font-weight:700}
     .eli-gallery button.eli-back,.eli-gallery button.eli-book{display:inline-block;width:auto;min-height:44px;padding:8px 14px;margin:8px 0;border:1px solid #ab7426;border-radius:999px;background:#85163f;color:#fff7ed;font:700 .95rem/1.25 system-ui,sans-serif;cursor:pointer;box-shadow:none}
     .eli-gallery button.eli-book{display:block;width:min(100%,580px);margin:14px auto 16px;font:700 clamp(1.05rem,3.8vw,1.32rem)/1.3 Georgia,serif}
+    .eli-gallery button.eli-whatseli,.eli-reservas form button.eli-whatseli{background:#11564c;color:white;border:1px solid #d6b669;min-height:48px;display:block;width:min(100%,580px);font:700 1.1rem/1.35 system-ui,sans-serif;padding:12px 15px;margin:12px auto;border-radius:26px;cursor:pointer}
+    .eli-gallery button.eli-whatseli:hover,.eli-reservas form button.eli-whatseli:hover{background:#0b433b}
+    .eli-reservas form .eli-chat-info,.eli-gallery .eli-chat-info{font:500 .92rem/1.4 system-ui,sans-serif;color:#28534c;text-align:center;margin:8px auto 10px;overflow-wrap:anywhere}
+    .eli-reservas form button.eli-whatseli:disabled{opacity:.6;cursor:wait}
     .eli-gallery button:focus-visible{outline:3px solid #821d42;outline-offset:-3px}
     .eli-gallery .eli-detail-header{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;text-align:left}
     .eli-gallery .eli-detail-header h2{margin:0;color:#67152c;font:700 clamp(1.4rem,5vw,2rem)/1.18 Georgia,serif}
@@ -141,6 +145,14 @@ window.ELIClubBooking = (function createBookingTemplate() {
   });
   const direct=action("eli-book","Reservar citas",()=>{activeCategory=null;openBooking(null,null,direct);});
   home.append(title,caption,hero,direct,make("h2","eli-gallery-title","Servicios"),familyGrid);
+  if(chatSubmit){
+    const chat=action("eli-whatseli","Reservar con WhatsEli",()=>{
+      activeCategory=null;openBooking(null,null,chat);
+    });
+    const hint=make("p","eli-chat-info","Completa tus datos y pulsa «Registrar y hablar con ELI» para abrir el chat del salón.");
+    caption.after(chat);
+    bookingNav.append(hint);
+  }
   main.append(home,detail,bookingNav);root.insertBefore(style,form);root.insertBefore(main,form);show("home");
   return {show,home,detail,bookingNav};
 }
@@ -188,10 +200,12 @@ window.ELIClubBooking = (function createBookingTemplate() {
     let chatSubmit;
     if(direct){
       const info=document.createElement("p");
-      info.textContent="WhatsEli es el chat privado del salón. Sin registro. ELI y Dairovis podrán leer tu consulta. Tendrás acceso por 24 horas desde esta pestaña.";
+      info.className="eli-chat-info";
+      info.textContent="Con WhatsEli guardas tu solicitud y hablas con ELI sin crear una cuenta. Dairovis puede leer y responder. El chat dura 24 horas en esta pestaña. El salón confirmará tu cita.";
       chatSubmit=document.createElement("button");
       chatSubmit.type="submit";chatSubmit.textContent="Registrar y hablar con ELI";
-      submit.before(info,chatSubmit);
+      chatSubmit.className="eli-whatseli";
+      submit.after(info,chatSubmit);
     }
     async function enterChat(){
       status.textContent="Tu solicitud está guardada. Abriendo WhatsEli…";
@@ -251,7 +265,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     services();
     const gallery=insertGallery(q(".eli-reservas"),form,(category,service)=>{
       fields.category.value=category;services();fields.service.value=service;refresh();
-    },artwork,catalog,money);
+    },artwork,catalog,money,chatSubmit);
     const button=(text,action)=>{
       const b=document.createElement("button");b.type="button";b.textContent=text;b.addEventListener("click",action);return b;
     };
