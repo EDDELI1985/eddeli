@@ -239,6 +239,9 @@
   const {rpc,sendTurn}=transport(key);
   return room(root,false,sendTurn,exit,args=>rpc("eli_cita_foto",args),true);
  };
+ if(document.getElementById("crDirect")){
+  window.eliGuardarDirecto?.(site,apikey,storage);return;
+ }
  const list=document.getElementById("citaList");if(!list)return;
  let current;
  function clear(){current?.destroy();current=null;list.replaceChildren();list.hidden=true}
