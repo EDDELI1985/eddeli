@@ -28,7 +28,7 @@ jobs:
           const ask=async(...args)=>{n++;const c=await chat(...args);console.log("QA_TRACE",c?.message?.content,evidence(c).map(h=>h.url));return c};
           const result=await research(researchQuery("¿Por qué hay años bisiestos? Explícamelo con fuentes fiables."),ask);
           console.log("QA_UI",JSON.stringify(result));
-          if(!result.startsWith("Fuentes públicas")||!/bisiest|año|calendar|febrero/i.test(result)||new Set([...result.matchAll(/https:\/\/([^/\s]+)/g)].map(m=>m[1])).size<2)throw Error("Faltan fuentes");
+          if(!result.startsWith("Fuentes públicas")||!/bisiest|año|calendar|febrero/i.test(result)||/cada cuatro años se acumula aproximadamente un cuarto|cada cuatro años se acumula un cuarto/i.test(result)||new Set([...result.matchAll(/https:\/\/([^/\s]+)/g)].map(m=>m[1])).size<2)throw Error("Faltan fuentes");
           const before=n;
           const privateReply=await research(researchQuery("¿Cómo van mis ventas? Dímelo con fuentes fiables."),ask);
           if(!privateReply.includes("separa el tema")||n!==before)throw Error("privacy");
