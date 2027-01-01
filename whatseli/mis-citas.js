@@ -8,13 +8,26 @@
   const b=node("button",cls,text);b.type="button";b.onclick=fn;return b;
  }
  let promptInstall,installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
- if(by("citaGuest")){
+ if(by("citaGuest")||by("crDirect")){
   window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();promptInstall=event});
   window.addEventListener("appinstalled",()=>{installed=true;promptInstall=null});
   if("serviceWorker" in navigator)navigator.serviceWorker.register("../sw.js",{scope:"../"}).catch(()=>{});
  }
  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
  const guide=ios?"En Safari, pulsa Compartir, Añadir a pantalla de inicio y Añadir. Abre EDDELI y toca WhatsELI.":"En Chrome, abre el menú ⋮ y elige Instalar aplicación o Añadir a pantalla de inicio. Después abre EDDELI y toca WhatsELI.";
+ function installation(){
+  const place=by("installHere");if(!place||installed)return;
+  place.hidden=false;
+  const help=node("p","",guide);help.hidden=true;
+  const change=button("Instalar EDDELI",async()=>{
+   if(!promptInstall){help.hidden=!help.hidden;return}
+   const event=promptInstall;promptInstall=null;
+   try{await event.prompt();const choice=await event.userChoice;if(choice.outcome==="accepted"){place.hidden=true;return}}catch{}
+   help.hidden=false;
+  },"secondary");
+  place.append(change,help);
+  addEventListener("appinstalled",()=>{place.hidden=true},{once:true});
+ }
  function invite(root,log,actions,portrait,issue){
   let pass=null,busy=false;
   const panel=node("dialog","crPass");panel.setAttribute("aria-label","Guardar mi conversación");
@@ -65,10 +78,14 @@
   const offer=node("div","crBubble crInvite"),label=node("small","crAuthor");
   label.append(portrait,node("span","","ELI · Asistente virtual"));
   offer.append(label,node("span","","Si sales sin guardar el chat, puedes perder el acceso directo al salón. Para continuar aquí otro día, instala EDDELI y guarda esta conversación en WhatsELI."));
-  if(!installed)offer.append(button("Descargar EDDELI y guardar mi chat",()=>void show(false),"crSend"));
-  offer.append(button(installed?"Guardar en WhatsELI":"Ya tengo EDDELI",()=>void show(true)));
+  function direct(){
+   location.assign("./guardar.html");
+  }
+  if(!installed)offer.append(button("Descargar EDDELI y guardar mi chat",direct,"crSend"));
+  offer.append(button(installed?"Guardar en WhatsELI":"Ya tengo EDDELI",direct));
+  offer.append(button("Usar otro dispositivo",()=>void show(true),"crTransfer"));
   log.append(offer);
-  actions.prepend(button("Guardar chat",()=>void show(installed),"crKeep"));
+  actions.prepend(button("Guardar chat",direct,"crKeep"));
  }
  let active;
  function clear(){
@@ -76,12 +93,12 @@
   if(!old)return;
   old.unsub?.unsubscribe();old.close?.();old.box.remove();
  }
- function view(id,db,user){
+ function view(id,db,user,opened){
   if(id==="login"){clear();return}
-  if(!db||!user||!["profile","inbox"].includes(id))return;
-  const host=by(id==="profile"?"profile":"chatView");
+  if(!db||!user||!["profile","inbox","direct"].includes(id))return;
+  const host=by(id==="direct"?"crDirect":id==="profile"?"profile":"chatView");
   if(!host)return;
-  const attach=box=>id==="profile"?host.prepend(box):by("citaList").before(box);
+  const attach=box=>id==="direct"?by("saveSuccess").after(box):id==="profile"?host.prepend(box):by("citaList").before(box);
   if(active?.uid===user.id&&active.db===db){attach(active.box);active.out.hidden=id!=="profile";return}
   clear();
   const box=node("section","crSaved");box.setAttribute("aria-label","Mis chats del salón");
@@ -98,7 +115,7 @@
   const confirm=node("button","crConfirm","Guardar mi chat en esta cuenta");confirm.type="submit";
   const out=button("Salir de esta cuenta",async()=>{
    clear();await db.auth.signOut({scope:"local"});location.reload();
-  });state.out=out;out.hidden=id!=="profile";
+  });state.out=out;out.hidden=id==="inbox";
   form.append(node("p","","Cuenta actual · "+owner),label,node("small","","Usa solo tu propio código. Tu conversación y su foto quedarán vinculadas a esta cuenta. Se cerrará el acceso temporal."),confirm);
   box.append(node("h3","","Mis chats del salón"),list,toggle,form,status,out);attach(box);
   if(id==="profile")box.append(node("small","","Puedes abrir tus citas sin completar el perfil de contactos."));
@@ -157,9 +174,10 @@
     if(valid()){status.textContent=e.message==="denied"?"Confirma tu correo y vuelve a entrar.":"Comprueba tu conexión y revisa tus chats antes de repetir.";await refresh()}
    }finally{confirm.disabled=false}
   };
+  if(id==="direct"&&opened){toggle.hidden=true;form.hidden=true;open(opened)}
   void refresh();
  }
- window.eliMisCitas={invite,view,clear};
+ window.eliMisCitas={invite,view,clear,installation};
  window.addEventListener("pagehide",clear);
  window.addEventListener("pageshow",e=>{if(e.persisted&&!by("citaGuest"))location.reload()});
 })();

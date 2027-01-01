@@ -71,6 +71,10 @@ const inbox=`<!doctype html><link rel="stylesheet" href="/whatseli/cita.css"><se
 const server=createServer(async(req,res)=>{
  try{
  const path=req.url.split("?")[0];
+ if(path==="/whatseli/guardar.html"){
+  res.setHeader("Content-Type","text/html; charset=utf-8");
+  res.end(read(path.slice(1)).replace("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","/sdk.js").replaceAll("https://ywkqfmxtceyktovyzhbt.supabase.co",origin));return;
+ }
  if(path==="/whatseli/"||path==="/whatseli/index.html"){
   res.setHeader("Content-Type","text/html; charset=utf-8");
   res.end(ui.replace("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","/sdk.js").replaceAll("https://ywkqfmxtceyktovyzhbt.supabase.co",origin).replace(/sb_publishable_[a-zA-Z0-9_-]+/g,key));return
@@ -95,7 +99,7 @@ const server=createServer(async(req,res)=>{
  if(path==="/"||path==="/owner"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(path==="/"?page:inbox);return}
  if(path==="/whatseli/eli-retrato.webp"){res.setHeader("Content-Type","image/webp");res.end(readFileSync(path.slice(1)));return}
  if(path==="/icon.svg"){res.setHeader("Content-Type","image/svg+xml");res.end(read("icon.svg"));return}
- if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/mis-citas.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
+ if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/mis-citas.js","/whatseli/guardar.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
  const mime=path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html";
  res.setHeader("Content-Type",mime+"; charset=utf-8");
  res.end(read(path.slice(1)).replaceAll("https://ywkqfmxtceyktovyzhbt.supabase.co",path.endsWith("html")?origin:origin).replace(/sb_publishable_[a-zA-Z0-9_-]+/g,key))
@@ -283,4 +287,6 @@ try{
  console.log("PASS assistant service only, identity filter, nonce retry, human takes priority while generating");
  const {checkSaved}=await import("./guardar.mjs");
  await checkSaved({mobile,book,click,wait,post,msg,secret,sql,ok,deny,login,owner,other,anon,origin,client,service});
+ const {checkDirect}=await import("./entrada-directa.mjs");
+ await checkDirect({mobile,click,wait,post,msg,secret,sql,ok,deny,login,owner,other,anon,origin,client,service});
 }finally{await browser.close();server.closeAllConnections();server.close()}

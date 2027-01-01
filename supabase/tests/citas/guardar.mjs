@@ -10,13 +10,13 @@ export async function checkSaved({mobile,book,click,wait,post,msg,secret,sql,ok,
  await post(g,"Me gustaría un acabado discreto.");
  await wait(g,"Si sales sin guardar");
  assert.equal(await g.locator('link[rel=manifest]').getAttribute("href"),"../manifest.webmanifest");
- await click(g,"Descargar EDDELI y guardar mi chat");await g.locator(".crCode").waitFor();
+ await click(g,"Usar otro dispositivo");await g.locator(".crCode").waitFor();
  const code=(await g.locator(".crCode").innerText()).trim();
  assert.match(code,/^[A-F0-9]{4}(-[A-F0-9]{4}){3}$/);
  assert.equal((await issue(old)).wait,true);
  const link=await g.locator(".crPass a").getAttribute("href");assert.equal(link,"./?guardar=cita");
  assert.equal(await g.evaluate(c=>JSON.stringify([localStorage,sessionStorage,location.href]).includes(c),code),false);
- await click(g,"Volver al chat");await click(g,"Ya tengo EDDELI");
+ await click(g,"Volver al chat");await click(g,"Usar otro dispositivo");
  assert.equal((await g.locator(".crCode").innerText()).trim(),code);
  await deny(anon,"eli_cita_mia",{op:"claim",pin:code});await deny(eve,"eli_cita_pase",{secret:old});
  console.log("PASS guest invitation, install guide, single code, no code in URL or browser storage, anonymous claim denied");
