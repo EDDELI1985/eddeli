@@ -52,3 +52,29 @@ dialog.citaRoom:not([open]){display:none}
 @media(max-height:610px){.citaRoom .crFoot{display:none}.citaRoom .crIdentity{padding:3px 12px}.citaRoom .crBar{padding:3px 8px}.citaRoom .crDesc{max-height:12vh}}
 
 .eli-orb .eliPortrait{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+
+.citaRoom .crInvite{background:#fffcf4;border-left:3px solid #ca9d50;max-width:98%;font-size:14px;white-space:normal}
+.crInvite button{display:block;width:100%;margin-top:7px;line-height:1.25}
+.citaRoom .crKeep{background:#fff7d9;border-color:#dbc389;color:#644818}
+.citaRoom .crPass{box-sizing:border-box;width:min(92vw,410px);max-height:88dvh;overflow:auto;background:white;color:#163936;border:0;border-radius:20px;padding:20px;font:15px/1.4 system-ui;box-shadow:0 10px 60px #123b3350}
+.crPass::backdrop{background:#0b262799}
+.crPass h2{margin:0 0 8px;font-size:21px}
+.crPass .crCode{display:block;color:#094d40;font:bold clamp(14px,4vw,19px) monospace;letter-spacing:1px;user-select:all;overflow-wrap:anywhere;padding:12px 4px;background:#eff8f5;text-align:center;border-radius:10px}
+.crPass small{display:block;font-size:13px;margin:6px 0}
+.crPass p{margin:10px 0}
+.crPass .crPassNote{font-size:13px;color:#764615}
+.citaRoom .crPass button,.citaRoom .crPass a{display:block;text-align:center;text-decoration:none;width:100%;margin:7px 0}
+.crSaved{margin:8px 12px 12px;border:1px solid #b5dacf;border-radius:16px;padding:12px 14px;overflow-wrap:anywhere;background:#f4fbf8;color:#164b44;text-align:left;font:15px/1.4 system-ui}
+#profile .crSaved{margin:0 0 22px}
+.crSaved [hidden],#codigoEntrada[hidden],#codigoAyuda[hidden],#signupName[hidden],label[for=signupName][hidden]{display:none!important}
+.crSaved h3{margin:0;font:700 16px system-ui}
+.crSaved button,#login .crEntry{color:#0a574c;background:white;border-radius:12px;border:1px solid #b5dacf;font:600 14px/1.4 system-ui;min-height:44px;text-align:center;padding:9px 10px;width:100%;white-space:normal;margin:6px 0 0}
+.crSaved .crSavedRow{text-align:left}
+.crSaved .crConfirm,.crSaved .crSavedRow{background:#0b665a;color:white}
+.crSaved form{margin-top:10px;display:grid;gap:6px}
+.crSaved p,.crEntryHelp{font-size:14px;margin:6px 0}
+.crSaved small{display:block;margin:6px 0 0;font-size:13px}
+.crSaved .crSavedStatus:empty{display:none}
+.crSaved label{font-size:14px;color:#124c44}
+.crSaved input{display:block;width:100%;box-sizing:border-box;margin:4px 0 0;border-radius:9px;background:#fff;color:#103a2d;font:16px monospace;padding:10px;min-height:44px}
+@media(max-height:540px){.citaRoom .crIdentity,.citaRoom .crTop{display:none}.citaRoom .crLog{padding-block:5px}}
