@@ -1,0 +1,29 @@
+name: ELI isolated dialogue comparison
+on:
+  push:
+    branches: [eli-qa-dialogo-20270101]
+    paths: ['supabase/tests/eli-dialogue-groq.mjs', '.github/workflows/eli-dialogo-qa.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 598c15a9a81878b48af6e0a71f29622c8120bd57
+          path: baseline
+          sparse-checkout: supabase/functions
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test supabase/tests/eli-dialogue.test.mjs
+      - name: Compare live replies with synthetic questions
+        env:
+          ELI_QA_GROQ_DIALOGO: ${{ secrets.ELI_QA_GROQ_DIALOGO }}
+        run: node supabase/tests/eli-dialogue-groq.mjs
