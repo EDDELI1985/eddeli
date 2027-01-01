@@ -23,7 +23,12 @@ export async function checkDirect({mobile,click,wait,post,msg,secret,sql,ok,deny
   await p.locator("#saveEmail").fill(c.email);await p.locator("#savePassword").fill(c.password);
  }
  async function linked(p,f,tag){
-  await p.locator("dialog.citaRoom .crLog").getByText(tag,{exact:true}).waitFor();
+  const bubble=p.locator("dialog.citaRoom .crLog .crBubble.crMine").filter({hasText:tag});
+  try{await bubble.waitFor()}catch(e){
+   console.log("Save state",await p.evaluate(()=>({status:document.querySelector("#saveFeedback")?.textContent?.slice(0,100),bubbles:document.querySelectorAll(".crBubble").length,open:!!document.querySelector("dialog[open]")})));
+   throw e;
+  }
+  assert.equal(await bubble.evaluate(el=>el.lastChild.textContent),tag);
   assert.equal(await p.locator("dialog .crName").innerText(),"Rosa QA");
   assert.equal(await p.locator(".crCode:visible, .crSaved input:visible, .crInvite:visible").count(),0);
   assert.equal(await secret(p),null);assert.equal(p.url(),origin+"/whatseli/");
