@@ -44,7 +44,7 @@ const club=read("club-de-fans-eli.js");
 const component=club.slice(club.indexOf("function resetPublicBooking(){"),club.indexOf("publicAccess.hidden=true;member.hidden=false;updatePublicClub();",club.indexOf("function resetPublicBooking(){")));
 assert.ok(component.includes("eli_chat_ticket"));
 const ui=read("whatseli/index.html");
-assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=dialogo2"')&&ui.includes("crChatLogo"));
+assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=natural3"')&&ui.includes("crChatLogo"));
 const page=`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="mount"></div>
 <script src="/whatseli/abrir-cita.js"></script><script src="/club-reservas-plantilla.js"></script><script>
  const publicBooking=document.querySelector('#mount'),bookingProofs=new Map(),card=null,token=null;
@@ -79,6 +79,7 @@ const server=createServer(async(req,res)=>{
   res.writeHead(r.status,{"Content-Type":"application/json"});res.end(await r.text());return;
  }
  if(path==="/"||path==="/owner"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(path==="/"?page:inbox);return}
+ if(path==="/whatseli/eli-retrato.webp"){res.setHeader("Content-Type","image/webp");res.end(readFileSync(path.slice(1)));return}
  if(path==="/icon.svg"){res.setHeader("Content-Type","image/svg+xml");res.end(read("icon.svg"));return}
  if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
  const mime=path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html";
@@ -114,7 +115,7 @@ async function book(name,hour){
  await p.waitForURL(origin+"/whatseli/cita.html");
  await wait(p,"¡Hola, "+name.split(" ")[0]);
  assert.equal(await p.locator(".crIdentity .crName").innerText(),name);
- await p.waitForFunction(()=>document.querySelector(".crAuthor .crLogo")?.naturalWidth>0);
+ await p.waitForFunction(()=>document.querySelector(".crAuthor .crLogo")?.naturalWidth===256);
  assert.ok((await p.locator(".crLog").innerText()).includes(hour));
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  return p;
@@ -163,7 +164,7 @@ try{
  const color=p=>p.evaluate(c=>Array.from(c.getContext("2d").getImageData(32,32,1,1).data));
  assert.deepEqual(await color(a.locator(".crIdentity canvas")),[21,50,126,255]);
  console.log("PASS full name, initials, ELI logo, preview, cancel, save, reload, pixels, isolation and denied foreign access");
- assert.equal(await a.locator('.crConsent input').isChecked(),false);
+ assert.equal(await a.locator('.crConsent, input[type=checkbox]').count(),0);
  await post(a,"¿Cuánto cuesta?");await wait(a,"332.50 CUP.");
  await click(a,"Hablar con un operador real");await wait(a,"pendiente para el operador real");
  const o=await mobile();await o.goto(origin+"/owner");await o.evaluate(t=>connect(t),owner.access);
@@ -242,15 +243,15 @@ try{
  await post(fail,"¿Cuánto cuesta el lifting y abren los lunes?");await wait(fail,"Lifting 2800 CUP");await wait(fail,"lunes cerramos");
  await post(fail,"¿Y las uñas cortas?");await wait(fail,"Semipermanente uñas cortas 350 CUP");
  await post(fail,"¿Y las largas?");await wait(fail,"Semipermanente uñas largas 500 CUP");
- await post(fail,"¿Qué color combina con azul marino para una boda?");await wait(fail,"más de detalle");
- assert.equal((await msg(sc)).mode,"eli");assert.equal(calls,0);
- await cc().check();await post(fail,"¿Cómo elijo un estilo para un evento al aire libre?");
+ await post(fail,"¿Qué color combina con azul marino para una boda?");await wait(fail,"Con azul marino");
+ assert.equal((await msg(sc)).mode,"eli");assert.equal(calls,4);
+ assert.equal(await cc().count(),0);await post(fail,"¿Cómo elijo un estilo para un evento al aire libre?");
  await fail.waitForFunction(()=>!document.querySelector(".crSend[type=submit]").disabled);
- assert.equal(calls,1);assert.equal((await msg(sc)).messages.at(-1).sender,"eli");
+ assert.equal(calls,5);assert.equal((await msg(sc)).messages.at(-1).sender,"eli");
  await click(fail,"Hablar con un operador real");await wait(fail,"pendiente para el operador real");
- await click(fail,"Volver a ELI");await wait(fail,"Aquí estoy de nuevo");assert.equal(await cc().isChecked(),false);
- assert.ok(!/dairovis/i.test(await fail.locator("body").innerText()));
- console.log("PASS catalogue + hours, follow-up, unrecognized question stays open, consent off, outage fallback, operator and return");
+ await click(fail,"Volver a ELI");await wait(fail,"Aquí estoy de nuevo");assert.equal(await cc().count(),0);
+ assert.ok(!/dairovis|groq|acepto|IA opcional/i.test(await fail.locator("body").innerText()));
+ console.log("PASS catalogue + hours, follow-up, automatic replies with 256px portrait, no checkbox, outage fallback, operator and return");
  const ai={secret:sc,message:"¿Qué esmalte combina con un vestido de fiesta?",nonce:randomUUID(),after_n:0,stage:"begin"};
  await deny(anon,"eli_cita_dialogo",ai);await deny(other.db,"eli_cita_dialogo",ai);
  const viaService=x=>ok(client(service),"eli_cita_dialogo",{...ai,...x});

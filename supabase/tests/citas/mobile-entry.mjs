@@ -17,7 +17,7 @@ const server=createServer(async(req,res)=>{
   res.writeHead(404).end();return
  }
  if(slow&&path==="index.html")await new Promise(r=>setTimeout(r,700));
- const type={".html":"text/html; charset=utf-8",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"}[extname(path)];
+ const type={".html":"text/html; charset=utf-8",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".webp":"image/webp",".png":"image/png",".webmanifest":"application/manifest+json"}[extname(path)];
  if(!type){res.writeHead(404).end();return}
  res.writeHead(200,{"Content-Type":type,"Cache-Control":"no-store"});res.end(readFileSync(path))
 });
@@ -58,7 +58,8 @@ try{
  assert.equal(p.url(),base);
  console.log("PASS Home > Reservar cita > Reservar con WhatsEli, no login, both actions visible, 375px");
  await p.evaluate(async()=>{await navigator.serviceWorker.ready;return true});
- const files=await p.evaluate(async()=>{const c=await caches.open("eddeli-shell-v51");return (await c.keys()).map(x=>x.url)});
+ const files=await p.evaluate(async()=>{const c=await caches.open("eddeli-shell-v52");return (await c.keys()).map(x=>x.url)});
+ assert.ok(files.some(x=>x.endsWith("whatseli/eli-retrato.webp")));
  assert.ok(files.some(x=>x.endsWith("reservas-estudio.js?v=movil1"))&&files.some(x=>x.includes("abrir-cita.js?v=dialogo2")));
  slow=true;
  await p.goto(base+"#citas-club-eli");await p.reload();
@@ -71,14 +72,14 @@ try{
  const cachePage=await mobile(390);
  await cachePage.goto(base+"icon.svg");
  await cachePage.evaluate(async base=>{
-  const c=await caches.open("eddeli-shell-v51");
+  const c=await caches.open("eddeli-shell-v52");
   await c.put(base,new Response("<p>Previous app</p>",{headers:{"Content-Type":"text/html"}}));
   await c.put(base+"offline-lesson",new Response("kept"));
  },base);
  await cachePage.goto(base+"?refresh=1");
  await cachePage.evaluate(async()=>{await navigator.serviceWorker.ready;return true});
  assert.deepEqual(await cachePage.evaluate(async base=>{
-   const c=await caches.open("eddeli-shell-v51");
+   const c=await caches.open("eddeli-shell-v52");
    return [(await (await c.match(base)).text()).includes('id="estudio-whatseli"'),await (await c.match(base+"offline-lesson")).text()];
  },base),[true,"kept"]);
  console.log("PASS old cached home refreshed, offline content preserved");
