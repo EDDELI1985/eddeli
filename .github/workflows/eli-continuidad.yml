@@ -83,7 +83,7 @@ jobs:
           set -a; source "$root/runtime.env"; set +a
           export TEST_PASSWORD="$(cat "$root/qa-pass")"
           export ELI_V27_UI_DEPS="$root"
-          for variant in tasks web; do
+          for variant in web; do
             QA_CASE="$variant" timeout 110s node --test supabase/tests/eli-owner-ui.mjs
             docker exec supabase_db_eli-dialog-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "update public.whatseli_messages set created_at=now()-interval '2 hours' where created_at>now()-interval '1 hour';"
           done

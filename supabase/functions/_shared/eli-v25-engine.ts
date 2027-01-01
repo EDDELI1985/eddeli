@@ -1259,14 +1259,17 @@ export { brainTool, personalMemoryQuestion, privateMemoryReasoning, clientMemory
 
 
 export function depthChat(secret,rpc){
+ const deadline=Date.now()+15500;
  return async(purpose,system,question,search=false)=>{
   if(!secret)return null;
-  const signal=AbortSignal.timeout(search?12500:9000);
+  const remaining=Math.min(deadline-Date.now(),search?11000:8500);
+  if(remaining<900)return null;
+  const signal=AbortSignal.timeout(remaining);
   try{
-   const body={model:large,reasoning_effort:"low",temperature:0,max_completion_tokens:search?1800:1250,
+   const body={model:purpose==="synthesis"?small:large,reasoning_effort:"low",temperature:0,max_completion_tokens:search?1350:1000,
     ...(search?{tools:[{type:"browser_search"}]}:{}),messages:[{role:"system",content:system},{role:"user",content:question}]};
    const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body)},signal,{remaining:0});
-   await recordBrainQuota(res,rpc);
+   await recordBrainQuota(res,(n,p)=>rpc(n,p,800));
    if(!res.ok)return null;
    const obj=await res.json(),choice=obj.choices?.[0];
    console.info(JSON.stringify({event:"eli_depth",purpose,model:obj.model,tokens:obj.usage?.total_tokens,complete:choice?.finish_reason==="stop",searched:!!choice?.message?.executed_tools?.some(t=>t.name==="browser.search"||t.type==="browser_search")}));

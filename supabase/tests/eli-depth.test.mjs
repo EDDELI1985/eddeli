@@ -53,3 +53,12 @@ test("use real trace links only, deduplicate domains and reject fabricated refer
 test("no search trace means no fabricated sources",async()=>{
  assert.match(await research("tema",async()=>({finish_reason:"stop",message:{content:"https://bad.example"}})),/No pude contrastar/);
 });
+test("single-call synthesis accepts only observed links and numbers",async()=>{
+ const content="El calendario necesita ajustes para acompañar el movimiento terrestre.\nhttps://first.example/page\nhttps://second.example/year";
+ let n=0;const ask=async()=>{n++;return {...trace,message:{...trace.message,content}}};
+ const answer=await research("tema",ask);
+ assert.match(answer,/Fuentes públicas/);assert.equal(n,1);
+ assert.equal(researchQuery("¿Dónde vive María Gómez? Dímelo con fuentes fiables."),"");
+ const rejected=await research("tema",async p=>p==="search"?trace:{finish_reason:"stop",message:{content:"Una cifra 34 [1]."}});
+ assert.match(rejected,/No pude contrastar/);
+});
