@@ -25,3 +25,9 @@ Para una reversión, conservar las llaves de las citas guardadas. Si hay que sus
 ## Evidencia
 
 [Pruebas de esta revisión](https://github.com/EDDELI1985/eddeli/actions/runs/53199662465) · [Código y pruebas aisladas](https://github.com/EDDELI1985/eddeli/tree/7dcdc20d5f4da7b0cac5f079927f3173e72a95bd). Se utilizó Chrome con vistas móviles y un perfil persistente, Supabase Auth, PostgreSQL y PostgREST aislados. No se usaron citas de clientas ni correos reales. La comprobación no incluye teléfonos físicos ni la red de Cuba.
+
+## Invitación de ELI dentro de la cita
+
+Tras guardar el chat en este navegador, ELI ofrece «Descargar EDDELI» y «Ahora no» en la conversación. La invitación se dibuja en el dispositivo y no crea mensajes en la base de datos. Se oculta al descartarla o al usar la vista instalada. Opciones mantiene la instalación a petición. Cuando el navegador no ofrece el diálogo de instalación, se muestran los pasos manuales. Esto no solicita permiso de notificaciones.
+
+[Pruebas de interfaz y acceso a citas](https://github.com/EDDELI1985/eddeli/actions/runs/53202333761) · [Código de las pruebas](https://github.com/EDDELI1985/eddeli/tree/4d6eba04a13f189344f20094d33752094636d1db). Chrome con tamaños móviles, conversación de prueba, simulación de la opción de instalación y de la vista instalada. No se instaló nada en teléfonos físicos.
