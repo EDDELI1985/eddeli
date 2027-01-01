@@ -184,6 +184,20 @@ window.ELIClubBooking = (function createBookingTemplate() {
       <div class="receipt" hidden role="group" aria-label="Carnet de reserva"></div><p class="eli-pie">Gracias por elegirnos · Eli Beauty Studio</p></section>`;
     target.append(host);
     const q=s=>shadow.querySelector(s), form=q("form"), fields=form.elements, receipt=q(".receipt"), status=q(".status"), submit=q("button");
+    const direct=typeof options.openChat==="function"&&!!window.EliCita;
+    let chatSubmit;
+    if(direct){
+      const info=document.createElement("p");
+      info.textContent="WhatsEli es el chat privado del salón. Sin registro. ELI y Dairovis podrán leer tu consulta. Tendrás acceso por 24 horas desde esta pestaña.";
+      chatSubmit=document.createElement("button");
+      chatSubmit.type="submit";chatSubmit.textContent="Registrar y hablar con ELI";
+      submit.before(info,chatSubmit);
+    }
+    async function enterChat(){
+      status.textContent="Tu solicitud está guardada. Abriendo WhatsEli…";
+      try{await options.openChat(saved)}
+      catch{status.textContent="Tu solicitud sigue guardada. Vuelve a abrir el chat o usa WhatsApp. No necesitas reservar otra vez."}
+    }
     let completed=false, pending=null, saved=null, checking=false, saving=false, availabilityRequest=0;
     const usesLiveAvailability=typeof options.getAvailability==="function";
     async function refreshAvailability(occupied=false){
@@ -330,6 +344,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
         host.remove();
         mount(parent,options);
       }));
+      if(direct)sendBooking.before(button("Continuar mi cita con ELI",enterChat));
       updateReceiptActions();
       receipt.hidden=false;
       gallery.bookingNav.hidden=true;
@@ -358,7 +373,9 @@ window.ELIClubBooking = (function createBookingTemplate() {
       // Open the tab on the submit gesture so the asynchronous registration can
       // hand off to WhatsApp without losing the confirmation in EDDELI.
       let whatsappTab;
-      try{
+      const toEli=direct&&e.submitter===chatSubmit;
+      if(direct)chatSubmit.disabled=true;
+      if(!toEli)try{
         whatsappTab=window.open("about:blank","_blank");
         if(whatsappTab)whatsappTab.opener=null;
       }catch{}
@@ -369,6 +386,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
         saved={...draft,code:result.code,requestId:pending.id,wantsClubGroup:fields.wantsClubGroup.checked};completed=true;
         if(typeof options.onRegistered==="function")options.onRegistered(saved);
         const whatsappUrl=renderReceipt(saved);
+        if(toEli)await enterChat();
         if(whatsappTab&&!whatsappTab.closed){
           try{
             whatsappTab.location.replace(whatsappUrl);
@@ -390,6 +408,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
           fields.hour.disabled=usesLiveAvailability&&!Array.from(fields.hour.options).some(option=>option.value);
         }
         submit.disabled=completed;
+        if(direct)chatSubmit.disabled=completed;
       }
     });
     return host;

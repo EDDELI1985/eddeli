@@ -276,6 +276,10 @@ submit('fan-request',async fields=>{
  downloadPostal.download=postalFile.name;
  share.href='https://wa.me/393509537237?text='+encodeURIComponent([...postalCard.lines,postalReference.textContent].join('\n'));
  preview.src=postalUrl;postal.hidden=false;
+ removeChat=window.EliCita?.attach(share,preparedId,ticket=>{
+  if(token!==requestCardToken||requestId!==preparedId)throw Error();
+  return rpc("eli_chat_ticket",{p_id:preparedId,p_token:token,p_card:true,p_ticket:ticket});
+ });
  say('');
 });
 let session='';
@@ -1488,6 +1492,10 @@ function resetPublicBooking(){
     p_proof:bookingProofs.get(row.requestId)
    });
   },
+  openChat:row=>window.EliCita.open(row.requestId,ticket=>rpc("eli_chat_ticket",{
+   p_id:row.requestId,p_proof:latestGuestBooking?.id===row.requestId?latestGuestBooking.proof:null,
+   p_token:token||null,p_ticket:ticket
+  })),
   onRegistered:row=>{
    if(!token)rememberGuestBooking({id:row.requestId,proof:bookingProofs.get(row.requestId),phone:row.phone});
    bookingProofs.delete(row.requestId);
@@ -1521,7 +1529,9 @@ share.after(postal);
 postal.append(preview,postalReference,share,copyReference,help,downloadPostal);
 let postalFile;
 let postalUrl;
+let removeChat;
 function clearPostal(){
+ removeChat?.();removeChat=null;
  if(postalUrl)URL.revokeObjectURL(postalUrl);
  postalUrl=undefined;postalFile=undefined;postal.hidden=true;preview.removeAttribute('src');
  share.removeAttribute('href');

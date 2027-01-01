@@ -20,7 +20,7 @@
   let attempt;
   let owner;
   let completed = false;
-  let receiptUrl;
+  let receiptUrl,removeChat;
 
   function option(text, value) {
     return new Option(text, value);
@@ -75,6 +75,7 @@
     receiptUrl = undefined;
     byId("estudio-imagen").removeAttribute("src");
     byId("estudio-descarga").removeAttribute("href");
+    removeChat?.();removeChat=null;
     byId("estudio-whatsapp").removeAttribute("href");
     receipt.hidden = true;
     status.textContent = "";
@@ -232,6 +233,10 @@
     completed = true;
     form.hidden = true;
     status.textContent = "Reserva guardada.";
+    removeChat=window.EliCita?.attach(receipt,saved.id,async secret=>{
+      const {data,error}=await supabaseClient.rpc("eli_cita_estudio",{booking_id:saved.id,secret});
+      return !error&&data===true;
+    },true);
     try {
       await drawCard(saved);
       byId("estudio-whatsapp").focus();
