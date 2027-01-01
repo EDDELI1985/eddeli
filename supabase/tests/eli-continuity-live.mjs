@@ -15,6 +15,8 @@ globalThis.fetch=async (url,options={})=>{
  if(mode!=="groq"||url!=="https://api.groq.com/openai/v1/chat/completions"||++calls>2)throw Error("QA network policy");
  const input=JSON.parse(options.body);
  if(input.model!=="openai/gpt-oss-120b"||/Experiencia \[|dos horarios|aviso privado|sorteo|ventas a 500/i.test(options.body))throw Error("unexpected model or context");
+ if(!input.messages[0].content.includes("Descarta opciones que superen un límite obligatorio"))throw Error("business rule missing");
+ console.log("QA_CASE verified business instruction", input.model);
  const response=await net(url,{...options,redirect:"error"});
  console.log("QA_HTTP",response.status);
  if(response.ok){
@@ -94,6 +96,9 @@ if(mode==="seed"){
  console.log("QA_CASE business",JSON.stringify(reply.replace(/gsk_\S+|\S+@\S+|https?:\S+/gi,"[redacted]").slice(0,600)));
  assert.equal(calls,1);assert.ok(tokens>0);assert.match(reply,/\bB\b/);assert.match(reply,/300/);assert.match(reply,/500/);
  assert.doesNotMatch(reply,/sorteo|dos horarios|aviso privado/i);
+ const second=await send(token,"Otro negocio. Elige entre dos proveedores con igual calidad. A cobra 8 por unidad y 40 fijos. B cobra 10 por unidad sin gastos fijos. Para 50 unidades, ¿cuál conviene por costo total? Di cuánto cuesta cada opción, el ahorro y a qué cantidad empatan. Responde en tres frases.");
+ console.log("QA_CASE business2",JSON.stringify(second.replace(/gsk_\S+|\S+@\S+|https?:\S+/gi,"[redacted]").slice(0,600)));
+ assert.equal(calls,2);assert.match(second,/\bA\b/);for(const n of ["440","500","60","20"])assert.match(second,new RegExp("\\b"+n+"\\b"));
  console.log("QA_TOTAL business PASS",calls,tokens);
  await request("/auth/v1/logout",{},token);
 }else throw Error("mode");
