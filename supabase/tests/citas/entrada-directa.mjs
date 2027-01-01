@@ -8,14 +8,14 @@ export async function checkDirect({mobile,click,wait,post,msg,secret,sql,ok,deny
  const credentials=()=>({email:randomUUID()+"@example.org",password:randomBytes(16).toString("hex")+"A!7"});
  const mine=db=>ok(db,"eli_cita_mia",{op:"list"});
  const guestURL=origin+"/whatseli/cita.html",saveURL=origin+"/whatseli/guardar.html";
- async function fixture(p,tag,entry="Guardar chat"){
+ async function fixture(p,tag){
   const s=randomBytes(32).toString("hex"),b=randomUUID();
   assert.equal(sql("select private.eli_cita_start(jsonb_build_object('source','club','booking','"+b+"','name','Rosa QA','service','Semipermanente uñas cortas','slot','QA','total',332.5),'"+s+"')"),"t");
   await msg(s,{nonce:randomUUID(),message:tag});
   const room=sql("select id from private.eli_cita where booking='"+b+"'");
   await p.goto(guestURL);
   await p.evaluate(v=>sessionStorage.setItem("eli-booking-chat",v),s);
-  await p.reload();await wait(p,tag);await click(p,entry);
+  await p.reload();await wait(p,tag);await click(p,"Opciones");await click(p,"Vincular a mi cuenta");
   await p.waitForURL(saveURL);
   return {s,room};
  }
@@ -39,7 +39,7 @@ export async function checkDirect({mobile,click,wait,post,msg,secret,sql,ok,deny
  }
  const p=await mobile(),account=credentials(),urls=[];
  p.on("request",r=>urls.push(r.url()));
- const a=await fixture(p,"Primera conversación de prueba","Descargar EDDELI y guardar mi chat");
+ const a=await fixture(p,"Primera conversación de prueba");
  const before=count();
  await p.locator("#quickSave").waitFor();
  assert.equal(await p.locator("input:visible").count(),2);
@@ -54,7 +54,7 @@ export async function checkDirect({mobile,click,wait,post,msg,secret,sql,ok,deny
  console.log("PASS direct sign-up from guest, two fields, no visible transfer, same history and follow-up, no new booking");
  const logged=client();assert.ok((await logged.auth.signInWithPassword(account)).data.session);
  assert.equal((await mine(logged))[0].id,a.room);
- const b=await fixture(p,"Cuenta ya iniciada","Ya tengo EDDELI");
+ const b=await fixture(p,"Cuenta ya iniciada");
  await wait(p,"Guardar en esta cuenta");assert.equal(await p.locator("#accountLabel").innerText(),account.email);
  assert.equal((await mine(logged)).length,1);assert.equal((await msg(b.s)).name,"Rosa QA");
  await click(p,"Guardar en esta cuenta");await linked(p,b,"Cuenta ya iniciada");

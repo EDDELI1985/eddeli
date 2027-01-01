@@ -24,7 +24,7 @@ begin
  values(p_id,p_name,p_phone,p_service,p_date,p_time,350,club.member_from_token(p_token));
  return jsonb_build_object('code','EBS-'||p_id,'price',350,'discount',17.5,'total',332.5,'registered',true);
 end $$;
-create function public.club_available_booking_times(p_date date) returns jsonb language sql as $$select '["09:00","10:00","11:00","12:00"]'::jsonb$$;
+create function public.club_available_booking_times(p_date date) returns jsonb language sql as $$select '["09:00","10:00","11:00","12:00","13:00"]'::jsonb$$;
 
 -- No completed social profile is required for a client to open their booking.
 create table public.whatseli_contacts(user_id uuid primary key,display_name text,phone text);

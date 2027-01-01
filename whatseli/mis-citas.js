@@ -28,7 +28,7 @@
   place.append(change,help);
   addEventListener("appinstalled",()=>{place.hidden=true},{once:true});
  }
- function invite(root,log,actions,portrait,issue){
+ function invite(root,log,actions,portrait,issue,device){
   let pass=null,busy=false;
   const panel=node("dialog","crPass");panel.setAttribute("aria-label","Guardar mi conversación");
   const hint=node("p","","Copia tu código antes de salir. No lo compartas con nadie, ni con el salón. Quien lo use primero podrá leer este chat.");
@@ -75,17 +75,63 @@
    }catch{note.textContent="No se pudo obtener el código. Comprueba tu conexión y vuelve a intentarlo.";refresh.hidden=false}
    finally{busy=false}
   }
-  const offer=node("div","crBubble crInvite"),label=node("small","crAuthor");
-  label.append(portrait,node("span","","ELI · Asistente virtual"));
-  offer.append(label,node("span","","Si sales sin guardar el chat, puedes perder el acceso directo al salón. Para continuar aquí otro día, instala EDDELI y guarda esta conversación en WhatsELI."));
-  function direct(){
-   location.assign("./guardar.html");
+  const options=node("dialog","crPass crOptions");
+  options.setAttribute("aria-label","Opciones de mi chat");
+  const more=button("Opciones",async()=>{
+   options.showModal();
+   other.replaceChildren();
+   try{
+    const rows=await window.eliDispositivo.choices();
+    for(const entry of rows){
+     if(entry.id===device.id)continue;
+     const when=new Date(entry.at).toLocaleString("es",{dateStyle:"short",timeStyle:"short"});
+     other.append(button("Otra cita guardada · "+when,()=>{
+      window.eliDispositivo.select(entry.id);location.replace("./cita.html");
+     }));
+    }
+   }catch{}
+  });
+  const other=node("div"),clear=button("Olvidar en este dispositivo",()=>{
+   if(confirm("Se quitará el acceso guardado de este navegador. La cita no se cancela. ¿Continuar?")){
+    options.close();void keep(true);
+   }
+  });
+  const account=button("Vincular a mi cuenta",()=>location.assign("./guardar.html"));
+  const transfer=button("Usar otro dispositivo",()=>{options.close();void show(true)});
+  const installHelp=node("p","",guide);installHelp.hidden=true;
+  const shortcut=button("Instalar EDDELI",async()=>{
+   if(!promptInstall){installHelp.hidden=!installHelp.hidden;return}
+   const event=promptInstall;promptInstall=null;
+   try{await event.prompt();await event.userChoice}catch{installHelp.hidden=false}
+  });
+  shortcut.hidden=installed;
+  options.append(node("h2","","Mi chat de la cita"),other,
+   node("p","","En un teléfono compartido, olvida el acceso al terminar. Para cambiar de navegador o recuperar el chat después de borrar datos, vincúlalo antes a tu cuenta."),
+   account,transfer,shortcut,installHelp,clear,button("Volver al chat",()=>options.close(),"crSend"));
+  root.append(options);
+  const primary=button("Guardar mi chat",()=>void keep(false),"crKeep crSend");
+  const foot=root.querySelector(".crFoot"),feedback=node("div","crDeviceNote");
+  feedback.setAttribute("role","status");actions.before(feedback);
+  function paint(){
+   const kept=!!device.id;
+   clear.hidden=!kept;primary.hidden=kept;
+   device.close.textContent=kept?"Volver":"Cerrar chat";
+   foot.textContent=kept?"Guardado en este navegador. En un teléfono compartido, usa Opciones para olvidarlo.":"Guárdalo solo en tu dispositivo. Cualquiera que use este navegador podrá abrirlo.";
   }
-  if(!installed)offer.append(button("Descargar EDDELI y guardar mi chat",direct,"crSend"));
-  offer.append(button(installed?"Guardar en WhatsELI":"Ya tengo EDDELI",direct));
-  offer.append(button("Usar otro dispositivo",()=>void show(true),"crTransfer"));
-  log.append(offer);
-  actions.prepend(button("Guardar chat",direct,"crKeep"));
+  async function keep(remove){
+   if(primary.disabled)return;
+   primary.disabled=more.disabled=device.close.disabled=true;
+   feedback.textContent=remove?"Quitando el acceso…":"Guardando tu chat…";
+   try{
+    await device.change(remove);
+    pass=null;paint();
+    feedback.textContent=remove?"Acceso quitado. Tu cita sigue igual.":"Chat guardado. Vuelve a WhatsELI desde este navegador.";
+   }catch(e){
+    feedback.textContent=e.message==="storage"?"No se pudo guardar en este navegador. Mantén la pestaña abierta o usa Opciones.":
+     "No pudimos comprobar el cambio. Revisa tu conexión y vuelve a intentarlo.";
+   }finally{primary.disabled=more.disabled=device.close.disabled=false}
+  }
+  actions.prepend(primary);actions.append(more);paint();
  }
  let active;
  function clear(){

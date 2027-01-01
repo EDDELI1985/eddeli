@@ -102,3 +102,13 @@ dialog.citaRoom:not([open]){display:none}
 #crDirect #installHere{margin:6px 0}
 #crDirect .crSaved{margin:16px 0}
 .citaRoom .crInvite button.crTransfer{min-height:40px;padding:4px;background:none;border:0;text-decoration:underline}
+
+.citaRoom .crKeep.crSend{color:#fff;background:#10584e;border-color:#10584e}
+.citaRoom .crDeviceNote:not(:empty){padding:6px 14px;color:#124c44;background:#e4f2e9;font-size:14px;line-height:1.35}
+.citaRoom .crTop{overflow-wrap:anywhere}
+.citaRoom .crOptions button{white-space:normal;height:auto}
+@media(max-width:450px){
+ .citaRoom .crBar{padding:5px 8px;gap:5px}
+ .citaRoom .crBar button{padding:7px 9px;font-size:14px}
+ .citaRoom .crKeep{flex:1}
+}

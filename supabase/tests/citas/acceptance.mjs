@@ -44,7 +44,7 @@ const club=read("club-de-fans-eli.js");
 const component=club.slice(club.indexOf("function resetPublicBooking(){"),club.indexOf("publicAccess.hidden=true;member.hidden=false;updatePublicClub();",club.indexOf("function resetPublicBooking(){")));
 assert.ok(component.includes("eli_chat_ticket"));
 const ui=read("whatseli/index.html");
-assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=guardar1"')&&ui.includes("crChatLogo"));
+assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=toque1"')&&ui.includes("crChatLogo"));
 const page=`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="mount"></div>
 <script src="/whatseli/abrir-cita.js"></script><script src="/club-reservas-plantilla.js"></script><script>
  const publicBooking=document.querySelector('#mount'),bookingProofs=new Map(),card=null,token=null;
@@ -99,7 +99,7 @@ const server=createServer(async(req,res)=>{
  if(path==="/"||path==="/owner"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(path==="/"?page:inbox);return}
  if(path==="/whatseli/eli-retrato.webp"){res.setHeader("Content-Type","image/webp");res.end(readFileSync(path.slice(1)));return}
  if(path==="/icon.svg"){res.setHeader("Content-Type","image/svg+xml");res.end(read("icon.svg"));return}
- if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/mis-citas.js","/whatseli/guardar.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
+ if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/mis-citas.js","/whatseli/guardar.js","/whatseli/dispositivo.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
  const mime=path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html";
  res.setHeader("Content-Type",mime+"; charset=utf-8");
  res.end(read(path.slice(1)).replaceAll("https://ywkqfmxtceyktovyzhbt.supabase.co",path.endsWith("html")?origin:origin).replace(/sb_publishable_[a-zA-Z0-9_-]+/g,key))
@@ -286,6 +286,8 @@ try{
  assert.equal((await viaService({stage:"finish",nonce:nonce2,reply:"no debe salir"})).messages.at(-1).sender,"guest");
  assert.equal((await msg(sc,{message:"Quiero volver a ELI.",nonce:randomUUID()})).mode,"owner");
  console.log("PASS assistant service only, identity filter, nonce retry, human takes priority while generating");
+ const {checkDevice}=await import("./dispositivo.mjs");
+ await checkDevice({mobile,book,click,wait,post,msg,secret,sql,ok,deny,login,owner,other,anon,origin,client,service});
  const {checkSaved}=await import("./guardar.mjs");
  await checkSaved({mobile,book,click,wait,post,msg,secret,sql,ok,deny,login,owner,other,anon,origin,client,service});
  const {checkDirect}=await import("./entrada-directa.mjs");

@@ -41,7 +41,7 @@
    return btoa(raw);
   }finally{im.close()}
  }
- function room(root,owner,request,exit,photo,saved=false){
+ function room(root,owner,request,exit,photo,saved=false,device=null){
   const badge=face("guest","?"),nameEl=node("bdi","crName"),identity=node("div","crIdentity");
   const editor=node("div","crEdit"),notice=node("div","crNotice");notice.setAttribute("role","status");
   const file=node("input");file.type="file";file.accept="image/jpeg,image/png,image/webp";file.hidden=true;
@@ -96,7 +96,8 @@
   }
   function syncPhoto(data){
    if(!name){
-    name=safeName(data.name);nameEl.textContent=name;identity.hidden=false;paint(badge,name);
+    name=safeName(data.name);nameEl.textContent=name;identity.hidden=false;
+    if(device?.id)title.textContent="¡Hola, "+name.split(/\s+/)[0]+"! · Tu cita en WhatsELI";paint(badge,name);
    }
    const v=data.avatar_rev||0;
    if(busy)return;
@@ -117,6 +118,7 @@
   const send=node("button","crSend","Enviar");send.type="submit";
   const close=button(owner||saved?"Volver":"Cerrar chat",()=>{
    if(owner||saved)return exit();
+   if(device?.id){location.assign("./?inicio=1");return}
    if(confirm("Se cerrará tu acceso al chat. Tu solicitud de cita seguirá guardada."))void act({finish:true});
   });
   const control=button(owner?"Intervenir":"Hablar con un operador real",()=>void act(owner?{action:"take"}:{handoff:true,nonce:crypto.randomUUID()}));
@@ -127,6 +129,19 @@
   root.replaceChildren(title,identity,editor,notice,desc,log,status,actions,form,node("div","crFoot",owner?
    "Al responder, ELI queda en pausa hasta que le devuelvas el chat.":saved?"Chat guardado en tu cuenta. Solo tú y el salón podéis leerlo.":"Solo tú y el salón. Acceso temporal en esta pestaña. Cierra el chat en un equipo compartido."));
   let automatic=false,active=true,last=0,tail=Promise.resolve(),pending,timer,locked=false;
+  if(device){
+   device.close=close;
+   device.change=remove=>{
+    // Serialize a rotation with reads and sends, including the first sync.
+    const action=tail.then(async()=>{
+     if(!active)throw Error("denied");
+     const result=await device.rotate(remove);
+     device.id=result.id;
+    });
+    tail=action.catch(()=>{});
+    return action;
+   };
+  }
   function stop(){active=false;clearTimeout(timer);root.replaceChildren()}
   async function step(args){
    if(!active)return;
@@ -155,8 +170,8 @@
       p.append(author,document.createTextNode(body));
       log.append(p);last=m.n;
      }
-     if(!owner&&!saved&&last&&!root.querySelector('.crInvite')&&data.source==="club"&&!data.expired&&window.eliMisCitas){
-      window.eliMisCitas.invite(root,log,actions,face("eli"),()=>guestRpc("eli_cita_pase",{}));
+     if(!owner&&!saved&&last&&!root.querySelector('.crKeep')&&device&&data.source==="club"&&!data.expired&&window.eliMisCitas){
+      window.eliMisCitas.invite(root,log,actions,face("eli"),()=>guestRpc("eli_cita_pase",{}),device);
      }
      if(bottom||args.message)log.scrollTop=log.scrollHeight;
      args={};
@@ -219,19 +234,49 @@
   return {rpc,sendTurn};
  }
  if(guest){
-  let secret,stop;
-  function end(){
-   stop?.();secret=null;
+  let current,stop,leaving=false;
+  const local=window.eliDispositivo;
+  async function change(secret,nueva,olvidar){
+   const res=await fetch(site+"/rest/v1/rpc/eli_cita_recordar",{method:"POST",cache:"no-store",redirect:"error",
+    signal:AbortSignal.timeout(20000),headers:{apikey,"Content-Type":"application/json"},
+    body:JSON.stringify({secret,nueva,olvidar})});
+   if(!res.ok)throw Error("retry");
+   const value=await res.json();
+   if(typeof value!=="boolean")throw Error("retry");
+   return value;
+  }
+  async function end(){
+   stop?.();
+   if(current?.id)try{await local.forgetLocal(current.id)}catch{}
    try{sessionStorage.removeItem(storage)}catch{}
+   if(leaving)return;
    const a=node("a","","Volver a EDDELI");a.href="../";
    const linked=node("a","crSend","Abrir mis chats en WhatsELI");linked.href="./?guardar=cita";
    guest.replaceChildren(node("div","crTop","Eli Beauty Studio · WhatsEli"),node("div","crDesc","El acceso a este chat ha terminado o no está disponible en esta pestaña. Tu solicitud no cambia. Si ya guardaste tu chat o tienes un código, abre WhatsELI."),linked,a);
+   try{if((await local.choices()).length)guest.append(button("Abrir otra cita guardada",()=>location.reload()))}catch{}
   }
-  try{secret=sessionStorage.getItem(storage)}catch{}
-  if(!secret)return end();
-  const {rpc,sendTurn}=transport(()=>secret);guestRpc=rpc;
-  stop=room(guest,false,sendTurn,end,args=>rpc("eli_cita_foto",args));
-  addEventListener("pagehide",()=>stop?.());
+  async function start(){
+   guest.replaceChildren(node("div","crTop","Eli Beauty Studio · WhatsELI"),node("div","crDesc","Abriendo tu chat…"));
+   try{
+    current=await local.open(change);
+   }catch(e){
+    if(e.message==="denied")return end();
+    const account=node("a","","Abrir WhatsELI");account.href="./?inicio=1";
+    guest.replaceChildren(node("div","crDesc","No pudimos abrir tu chat. Comprueba tu conexión y vuelve a intentarlo."),
+     button("Volver a intentar",()=>void start(),"crSend"),account);
+    return;
+   }
+   if(leaving)return;
+   if(!current)return end();
+   const device={id:current.id,async rotate(remove){
+    current=remove?await local.forget(current,change):await local.save(current.secret,change);
+    return current;
+   }};
+   const {rpc,sendTurn}=transport(()=>current.secret);guestRpc=rpc;
+   stop=room(guest,false,sendTurn,end,args=>rpc("eli_cita_foto",args),false,device);
+  }
+  void start();
+  addEventListener("pagehide",()=>{leaving=true;stop?.()});
   addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
   return;
  }

@@ -5,7 +5,11 @@
   const form=$("quickSave"),email=$("saveEmail"),password=$("savePassword"),sessionBox=$("saveSession");
   const intro=$("saveIntro"),notice=$("saveFeedback"),retry=$("saveRetry");
   const mail=value=>String(value||"").trim().toLowerCase();
-  const ticket=()=>{try{return sessionStorage.getItem(storage)}catch{return null}};
+  let local=null;
+  try{if(!sessionStorage.getItem(storage))local=await window.eliDispositivo?.selected()}catch{}
+  const ticket=()=>{try{
+   return sessionStorage.getItem(storage)||(local&&sessionStorage.getItem(window.eliDispositivo.selection)===local.id?local.secret:null);
+  }catch{return null}};
   const original=ticket();
   let db,displayed,waiting="",busy=false,done=false,alive=true,subscription;
   const report=t=>{notice.textContent=t};
@@ -94,6 +98,7 @@
    if(result.wait)throw Error("limit");
    if(!result.id)throw Error("expired");
    if(ticket()===original)sessionStorage.removeItem(storage);
+   if(local)try{await window.eliDispositivo.forgetLocal(local.id)}catch{}
    await same(expected);
    done=true;stop();$("saveCard").hidden=true;$("saveSuccess").hidden=false;
    history.replaceState(null,"","./");
