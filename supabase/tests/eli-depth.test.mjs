@@ -70,3 +70,12 @@ test("verify against opened documents beyond the page header and handle timeouts
  assert.match(await research("tema",async()=>c),/Fuentes públicas/);
  assert.match(await research("tema",async()=>null),/No pude contrastar/);
 });
+
+test("require exact HTTPS result before associating an HTTP page",()=>{
+ const search={name:"browser.search",search_results:{results:[{url:"https://first.example/page",content:""}]}};
+ const page={name:"browser.open",output:"L0: \nL1: URL: http://first.example/page\nL2: Un texto extenso sobre los calendarios del mundo."};
+ const c={finish_reason:"stop",message:{executed_tools:[search,page]}};
+ assert.equal(evidence(c).length,1);
+ page.output=page.output.replace("/page","/other");
+ assert.equal(evidence(c).length,0);
+});
