@@ -1,3 +1,4 @@
+import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
 import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
@@ -791,7 +792,7 @@ const memoryOutput="Memoria administrativa privada.";
 const decisionPattern=/^(?:guarda|actualiza|corrige) (?:la )?decisi[oó]n\s+([^:\n]{3,70})\s*:\s*([\s\S]+)$/i;
 const temporaryPattern=/^(?:solo|s[oó]lo) para (?:esta consulta|este mensaje)\s*:\s*([\s\S]+)$/i;
 function isMemoryMessage(row){
- return decisionPattern.test(row.body)||temporaryPattern.test(row.body)||notePattern.test(row.body)||recallPattern.test(row.body)||row.body.startsWith("Dairovis, "+memoryOutput);
+ return continuityMessage(row.body)||decisionPattern.test(row.body)||temporaryPattern.test(row.body)||notePattern.test(row.body)||recallPattern.test(row.body)||row.body.startsWith("Dairovis, "+memoryOutput);
 }
 async function ownerMemory(msg,rid,rpc){
  const note=msg.match(notePattern)?.[1]?.trim();
@@ -1067,11 +1068,12 @@ const reasoningMemoryRule="Usa solo recuerdos pertinentes como antecedentes hist
 async function relevantMemory(rpc, message) {
  const words = memoryKeywords(message);
  if (!words.length) return [];
- const exact = await memoryManage(rpc,"match",null,words.join(" "));
+ const shareable=row=>!/^Experiencia \[/.test(row?.note||"");
+ const exact = (await memoryManage(rpc,"match",null,words.join(" "))).filter(shareable);
  if (exact.length || words.length === 1) return exact;
  const results = await Promise.all(words.slice(0,3).map(word => memoryManage(rpc,"match",null,word)));
  const counts = new Map();
- for (const row of results.flat()) {
+ for (const row of results.flat().filter(shareable)) {
   const match = counts.get(row.id);
   counts.set(row.id,{ row, count:(match?.count ?? 0)+1 });
  }
@@ -1098,7 +1100,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1106,7 +1108,12 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const puzzle=brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&isConstraintProblem(msg);
+ const businessCase=continuityOn&&!isolatedProbe&&/\b(?:compar\w*|elige|elegir|decidir|conviene|recomiend\w*|alternativas?)\b/i.test(msg)&&/\b(?:negocio|empresa|taller|ventas|costos|costes|margen|presupuesto|estrategia|promoci[oó]n|proveedor\w*|rentabilidad|campa[ñn]a)\b/i.test(msg);
+ // Supplier quotes stated by the user are not payments received by the salon.
+ // Keep operational and mixed questions on their existing authenticated path.
+ const quotes=businessCase&&/\bproveedor(?:es)?\b/i.test(msg)&&/\d/.test(msg)&&
+  !/\b(?:agenda|sal[oó]n|club|eddeli|whatseli|hoy|ayer|ma[nñ]ana|mis?|nuestr[oa]s?|client[ae]s?|cobros?|cobrad[oa]s?|ingresos|registros?|facturas?|caja|cobramos|consulta|revisa|busca)\b/i.test(msg);
+ const puzzle=brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&(isConstraintProblem(msg)||quotes);
  const conversational=dialogue&&brain&&!puzzle&&!isolatedProbe;
  let preference;
  const getStyle=()=>preference??=savedStyle(rpc);
@@ -1152,8 +1159,9 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   messages.splice(1,messages.length-2);
   messages[0].content="Resuelve el problema autónomo en español sin consultar datos reales ni ejecutar acciones. "+reasoningMemoryRule;
  }
+ if(businessCase)messages[0].content+=" Compara alternativas según el objetivo expreso. Descarta opciones que superen un límite obligatorio. Distingue dinero disponible, anticipo, ganancia después de costos y riesgo. Señala la opción preferible, el motivo, un supuesto que cambiaría la elección y una prueba pequeña. Si falta un dato decisivo, pide solo ese dato. No inventes cifras ni trates las previsiones como ventas reales. No ejecutes ninguna decisión.";
  const active=brain&&!isolatedProbe;
- const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal?{effort:"medium",tokens:1400}:reasoningBudget(msg);
+ const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal||businessCase?{effort:"medium",tokens:1400}:reasoningBudget(msg);
  const budget=active?brainBudget(msg,base,history):{model:small,...base};
  if(active)messages[0].content+=" Antes de concluir comprueba cada restricción y contrasta los cálculos. Da solo la solución y una comprobación breve. Si faltan datos dilo. Nunca presentes una operación como ejecutada sin evidencia.";
 
@@ -1205,7 +1213,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";
   }
-  return content;
+  return businessCase?groundedAmounts(msg,content):content;
  }
 }
 
