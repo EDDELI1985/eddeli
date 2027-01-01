@@ -31,7 +31,7 @@
  function attach(anchor,id,issue,studio=false){
   const button=document.createElement("button"), note=document.createElement("p");
   button.type="button";button.className="primary";button.textContent="Continuar mi cita con ELI";
-  note.setAttribute("role","status");note.textContent="Chat privado con ELI y Dairovis, sin crear una cuenta. Acceso por 24 horas desde esta pestaña.";
+  note.setAttribute("role","status");note.textContent="Chat privado con ELI y un operador real, sin crear una cuenta. Acceso por 24 horas desde esta pestaña.";
   anchor.before(button,note);
   button.onclick=async()=>{
    button.disabled=true;note.textContent="Abriendo tu chat privado…";

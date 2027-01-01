@@ -2,7 +2,7 @@
  "use strict";
  const node=(type,cls="",label="")=>{const el=document.createElement(type);el.className=cls;el.textContent=label;return el};
  function button(label,fn,cls=""){const b=node("button",cls,label);b.type="button";b.onclick=fn;return b}
- const state={eli:"ELI atiende",waiting:"Pendiente de Dairovis",owner:"Dairovis atiende"};
+ const state={eli:"ELI atiende",waiting:"En espera de un operador real",owner:"Operador real en línea"};
  const site="https://ywkqfmxtceyktovyzhbt.supabase.co", apikey="sb_publishable_2ZgoXcKwdlpE7RsAj98zbw_7eVCNVCf";
  const storage="eli-booking-chat";
  const safeName=name=>String(name||"Clienta").replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f]/g,"").trim()||"Clienta";
@@ -24,7 +24,7 @@
   const el=node("span","crFace crFace-"+sender);el.setAttribute("aria-hidden","true");
   if(sender==="eli"){
    const img=node("img","crLogo");img.alt="";img.src="../icon.svg";el.append(img);
-  }else if(sender==="owner")el.textContent="D";
+  }else if(sender==="owner")el.textContent="O";
   else paint(el,name,pixels);
   return el;
  }
@@ -56,7 +56,7 @@
    const editButton=button("",()=>file.click(),"crPhotoButton");
    editButton.setAttribute("aria-label","Elegir foto de perfil");editButton.append(badge,node("span","crCamera"));
    identity.prepend(editButton);identity.append(file,choose,remove);
-   editor.append(preview,node("span","","Solo tú y Dairovis verán esta foto en el chat de tu cita."),save,cancel);
+   editor.append(preview,node("span","","Solo tú y el operador real verán tu foto en este chat."),save,cancel);
    remove.onclick=()=>{if(confirm("¿Quitar tu foto de este chat?"))void update("remove")};
    save.onclick=()=>void update("save");
    cancel.onclick=resetPhoto;
@@ -119,12 +119,16 @@
    if(owner)return exit();
    if(confirm("Se cerrará tu acceso al chat. Tu solicitud de cita seguirá guardada."))void act({finish:true});
   });
-  const control=button(owner?"Intervenir":"Hablar con Dairovis",()=>void act(owner?{action:"take"}:{handoff:true,nonce:crypto.randomUUID()}));
+  const control=button(owner?"Intervenir":"Hablar con un operador real",()=>void act(owner?{action:"take"}:{handoff:true,nonce:crypto.randomUUID()}));
   const resume=button("Devolver a ELI",()=>void act({action:"resume"}));
+  const back=button("Volver a ELI",()=>void act({message:"Quiero volver a ELI.",nonce:crypto.randomUUID()}));back.hidden=true;
+  const consent=node("label","crConsent"),opt=node("input");opt.type="checkbox";opt.checked=false;opt.autocomplete="off";
+  consent.hidden=true;
+  if(!owner)consent.append(opt,node("span","","Acepto usar Groq para preguntas abiertas. Se envía mi pregunta filtrada, sin ficha ni historial. Evita datos personales."));
   const retry=button("Volver a intentar",()=>void act());retry.hidden=true;
-  control.hidden=resume.hidden=form.hidden=true;actions.append(control,resume,close,retry);form.append(input,send);
-  root.replaceChildren(title,identity,editor,notice,desc,log,status,actions,form,node("div","crFoot",owner?
-   "Al responder, ELI queda en pausa hasta que le devuelvas el chat.":"Solo tú y el salón. Dairovis puede leer y responder. Acceso temporal en esta pestaña. Cierra el chat en un equipo compartido."));
+  control.hidden=resume.hidden=form.hidden=true;actions.append(control,back,resume,close,retry);form.append(input,send);
+  root.replaceChildren(title,identity,editor,notice,desc,log,status,actions,consent,form,node("div","crFoot",owner?
+   "Al responder, ELI queda en pausa hasta que le devuelvas el chat.":"Solo tú y el salón. Un operador real puede leer y responder. Acceso temporal en esta pestaña. Cierra el chat en un equipo compartido."));
   let active=true,last=0,tail=Promise.resolve(),pending,timer,locked=false;
   function stop(){active=false;clearTimeout(timer);root.replaceChildren()}
   async function step(args){
@@ -133,7 +137,9 @@
    try{
     let data;
     do{
-     data=await request({...args,after_n:last});
+     const ai=!owner&&!consent.hidden&&opt.checked&&!!args.message;
+     if(ai)status.textContent="ELI está escribiendo…";
+     data=await request({...args,after_n:last},ai);
      if(!active)return;
      if(data.closed)return exit();
      syncPhoto(data);
@@ -144,7 +150,7 @@
       const p=node("div","crBubble"+(mine?" crMine":""));
       const time=new Date(m.sent).toLocaleTimeString("es",{hour:"2-digit",minute:"2-digit"});
       const author=node("small","crAuthor");
-      const label={guest:name+(owner?" · Clienta":" · Tú"),owner:"Dairovis · Salón",eli:"ELI · Asistente virtual"}[m.sender];
+      const label={guest:name+(owner?" · Clienta":" · Tú"),owner:"Operador real · Salón",eli:"ELI · Asistente virtual"}[m.sender];
       author.append(face(m.sender,name,pixels),node("bdi","",label+" · "+time));
       p.append(author,document.createTextNode(m.body));
       log.append(p);last=m.n;
@@ -155,6 +161,9 @@
     desc.textContent=[data.service,data.slot,Number(data.total).toFixed(2)+" CUP",data.expired?"Chat cerrado":state[data.mode],owner?data.source+" · Cita "+data.booking.slice(0,8).toUpperCase():""].filter(Boolean).join(" · ");
     form.hidden=data.expired;
     control.hidden=data.expired||(owner?data.mode==="owner":data.mode!=="eli");
+    back.hidden=owner||data.expired||data.mode!=="waiting";
+    consent.hidden=owner||data.expired||data.mode!=="eli";
+    if(consent.hidden)opt.checked=false;
     resume.hidden=!owner||data.expired||data.mode==="eli";
     status.textContent="";retry.hidden=true;
     if(!data.expired)timer=setTimeout(()=>{if(!document.hidden)void act()},owner?4800:6500);
@@ -201,7 +210,17 @@
    if(!res.ok)throw Error(data.message==="Acceso no disponible"?"denied":data.message==="Espera un minuto"?"limit":data.message==="Límite de fotos"?"quota":"retry");
    return data;
   }
-  stop=room(guest,false,args=>rpc("eli_cita_guest",args),end,args=>rpc("eli_cita_foto",args));
+  async function sendTurn(args,ai){
+   if(ai){
+    try{
+     const res=await fetch(site+"/functions/v1/eli-citas-dialogo",{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(13000),
+      headers:{apikey,"Content-Type":"application/json"},body:JSON.stringify({secret,...args,consent:true})});
+     if(res.ok){const result=await res.json();if(result.data?.messages)return result.data}
+    }catch{}
+   }
+   return rpc("eli_cita_guest",args);
+  }
+  stop=room(guest,false,sendTurn,end,args=>rpc("eli_cita_foto",args));
   addEventListener("pagehide",()=>stop?.());
   addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
   return;

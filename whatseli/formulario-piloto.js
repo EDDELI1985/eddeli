@@ -188,7 +188,7 @@ window.ELIClubBooking = (function createBookingTemplate() {
     let chatSubmit;
     if(direct){
       const info=document.createElement("p");
-      info.textContent="WhatsEli es el chat privado del salón. Sin registro. ELI y Dairovis podrán leer tu consulta. Tendrás acceso por 24 horas desde esta pestaña.";
+      info.textContent="WhatsEli es el chat privado del salón. Sin registro. ELI y un operador real podrán leer tu consulta. Tendrás acceso por 24 horas desde esta pestaña.";
       chatSubmit=document.createElement("button");
       chatSubmit.type="submit";chatSubmit.textContent="Registrar y hablar con ELI";
       submit.before(info,chatSubmit);
