@@ -62,3 +62,11 @@ test("single-call synthesis accepts only observed links and numbers",async()=>{
  const rejected=await research("tema",async p=>p==="search"?trace:{finish_reason:"stop",message:{content:"Una cifra 34 [1]."}});
  assert.match(rejected,/No pude contrastar/);
 });
+
+test("verify against opened documents beyond the page header and handle timeouts",async()=>{
+ const opened=(url)=>({name:"browser.open",output:"L0: \nL1: URL:\nL2: "+url+"\nL3: "+"Página de referencia. ".repeat(60)+"Hay 365 días en un año común."});
+ const a="https://first.example/page", b="https://second.example/year";
+ const c={finish_reason:"stop",message:{executed_tools:[{name:"browser.search"},opened(a),opened(b)],content:"El año común del calendario consta de 365 días.\n"+a+"\n"+b}};
+ assert.match(await research("tema",async()=>c),/Fuentes públicas/);
+ assert.match(await research("tema",async()=>null),/No pude contrastar/);
+});
