@@ -1,0 +1,44 @@
+name: WhatsELI · comprobación de la entrega pública
+on:
+  push:
+    branches: [whatseli-elegir-eddeli-20270101-verificacion]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify live invitation in appointment chat
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+          import json, re, time, sys
+          base = 'https://eddeli1985.github.io/eddeli/whatseli/'
+          assert 'mis-citas.js?v=instalar1' in Path('whatseli/cita.html').read_text()
+          files = ['cita.html','mis-citas.js']
+          for name in files:
+              code = Path('whatseli',name).read_text()
+              for attempt in range(10):
+                  try:
+                      url = base + (('?v=9' if attempt==0 else '') if name=='index.html' else name)
+                      if attempt: url += '?revision=' + str(time.time_ns())
+                      elif name.endswith(('.js','.css')): url += '?v=instalar1'
+                      with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=10) as r:
+                          data = r.read().decode().replace('\r\n','\n')
+                          if r.status == 200 and data.strip()==code.strip():
+                              print('PASS publicado',name,flush=True)
+                              break
+                  except Exception as e:
+                      print('reintento',name,type(e).__name__,flush=True)
+                  time.sleep(8)
+              else:
+                  sys.exit('Revisar publicación de '+name)
+          assert 'Descargar EDDELI' in data and 'Ahora no' in data and 'log.append(invitation)' in data
+          print("PASS invitación publicada dentro de la conversación de la cita")
+          PY
