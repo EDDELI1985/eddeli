@@ -21,3 +21,29 @@ dialog.citaRoom:not([open]){display:none}
 #citaList button{display:block;text-align:left;width:100%;margin:4px 0;overflow-wrap:anywhere}
 #citaList .crPending{border-left:5px solid #ae5a10;background:#fff6e8}
 #citaList strong{display:block;font:600 14px system-ui;padding:4px}
+
+.citaRoom .crIdentity,#citaList .crItem,.citaRoom .crAuthor,.citaRoom .crEdit{display:flex;align-items:center;gap:10px}
+.citaRoom .crIdentity{padding:9px 15px;flex-wrap:wrap;background:#fff;overflow:auto;max-height:24vh}
+.crIdentity .crName,#citaList .crName{display:block;min-width:0;flex:1 1 98px;font:700 16px/1.3 system-ui;color:#123e39;overflow-wrap:anywhere;white-space:normal}
+.citaRoom .crFace,#citaList .crFace{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;color:#0b5047;background:#d9ede5;font:700 16px/1 system-ui;box-shadow:inset 0 0 0 1px #164f4921}
+.citaRoom .crFace-owner{color:#fff;background:#16645b}
+.citaRoom .crFace-eli{background:#101827;border-radius:26%}
+.citaRoom .crAuthor{gap:7px;line-height:1.28;margin-bottom:6px;white-space:normal}
+.citaRoom .crAuthor .crFace{width:30px;height:30px;font-size:12px}
+.citaRoom .crFace img,.citaRoom .crFace canvas,#citaList .crFace canvas{display:block;width:100%;height:100%;object-fit:cover}
+.citaRoom .crPhotoButton{position:relative;padding:0;border:0;border-radius:50%;background:none}
+.citaRoom .crCamera{position:absolute;bottom:-2px;right:-4px;width:21px;height:21px;border-radius:50%;background:#10584e;border:2px solid white}
+.citaRoom .crCamera:before,.citaRoom .crCamera:after{content:"";position:absolute}
+.citaRoom .crCamera:before{left:3px;top:5px;width:11px;height:8px;border-radius:2px;background:#fff}
+.citaRoom .crCamera:after{left:6px;top:6px;width:5px;height:5px;background:#10584e;border-radius:50%;box-shadow:0 -4px 0 -1px #fff}
+.citaRoom .crIdentity button:not(.crPhotoButton){font-size:13px;border:0;text-decoration:underline;padding:4px 7px}
+.citaRoom .crEdit{flex-wrap:wrap;padding:6px 12px;font-size:13px;background:#fff;max-height:30vh;overflow:auto}
+.citaRoom .crEdit span:nth-child(2){flex:1 1 150px}
+.citaRoom .crEdit .crFace{width:58px;height:58px}
+.citaRoom .crNotice:not(:empty){font-size:13px;padding:4px 14px;color:#234d48;background:#fff}
+#citaList .crItem{padding:10px 12px;white-space:normal}
+#citaList .crItem:hover,#citaList .crItem:focus-visible{background:#e5f4ed}
+#citaList .crSummary{min-width:0;display:grid;gap:3px;text-align:left}
+#citaList .crDetail{color:#365b56;font:500 13px/1.35 system-ui}
+#citaList .crRef{color:#486461;font:600 11px/1.35 system-ui;letter-spacing:.04em}
+#messages .bubble .crChatLogo{float:left;display:block;width:28px;height:28px;margin:0 8px 4px 0;border-radius:7px}
