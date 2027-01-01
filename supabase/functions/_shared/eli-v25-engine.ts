@@ -1,3 +1,4 @@
+import { generalPrompt, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
 import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
@@ -1100,7 +1101,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1121,6 +1122,8 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  const run=choice=>executeOperationalTool(choice,rpc,undefined,plainStatus&&choice.name==="diagnostico"&&choice.args.area==="general");
  const previousRequests=history.filter(row=>row.sender==="user");
  const alternatives=isolatedProbe||puzzle?[]:fallbackOperationalTools(msg,previousRequests);
+ const free=general&&conversational&&openReasoning(msg,!!alternatives.length||isOperationalQuestion(msg));
+ if(free)alternatives.length=0;
  const execute=async selected=>{
   const unique=[...new Map(selected.map(choice=>[operationalToolKey(choice),choice])).values()].slice(0,3);
   const primary=await Promise.all(unique.map(run));
@@ -1139,6 +1142,17 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  };
  if(!secret&&!isolatedProbe)return await execute([])||"No pude consultar el motor de ELI en este momento.";
  const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Elige la herramienta y los parámetros aunque la pregunta esté escrita con errores, abreviada o continúe la última pregunta. Por defecto usa hoy en Cuba si falta la fecha. Distingue el día de creación de una reserva, el día de la cita y el día del cobro. Para preguntas de varias áreas usa hasta tres herramientas. Si la usuaria dice «mañana» o «ayer» usa la fecha de Cuba y conserva la intención de la pregunta anterior. Si el seguimiento cambia la fecha, cambia ambas fechas de la consulta. En agenda, «para» una fecha se refiere al día programado; conserva un filtro previo de personas o pendientes si sigue siendo pertinente. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isDialogueReply(row.body)&&!isPrivateToolMessage(row.body)&&!/^Dairovis, (?:Extractos comprobados|No pude verificar la fuente con el buscador)/.test(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!row.body.includes("🔔 NUEVA RESERVA")&&!row.body.includes(privateEvidencePrefix)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
+ if(general&&conversational){
+  const keep=messages.slice(1,-1).filter(t=>!secretText(t.content)&&!/(?:Antes de gastar dinero, averiguaría|ELI · (?:Alta|Media)|Respuesta del Club ausente|Evidencia ·|Aviso privado de |Diagnóstico registrado)/i.test(t.content));
+  // A new learning or writing request need not inherit a preceding private report.
+  const independent=free&&!/\b(?:anterior|eso|ello|este|esta|estas|estos|esas|esa|esos|ese|mismo|misma|segundo|segunda|primero|primera|lo que|dijiste|acabas)\b/i.test(msg)&&!isEdit(msg)&&!numericRevision(msg)&&/^(?:[¿¡ ]*(?:eli[, ]+)?)?(?:cu[aá]les son (?:los|las)|(?:hazme|crea|prepara|diseña|organiza) (?:un |una )?(?:curso|plan de estudio)|expl[ií]came (?:qu[eé]|c[oó]mo|por qu[eé])|qu[eé] (?:son|es|beneficios)|quiero aprender|ens[eé]ñame a|cambiando de tema|otra cosa|nuevo tema)\b/i.test(msg);
+  messages.splice(1,messages.length-2,...(independent?[]:keep));
+  if(free){
+   messages[0].content=generalPrompt+" "+reasoningMemoryRule+" "+preferences.join(" ");
+   // Only the existing style preferences and current sanitized question are needed.
+   messages[messages.length-1].content=scrubGroq(msg);
+  }
+ }
  const revise=conversational&&numericRevision(msg);
  const splitTotal=conversational&&!isOperationalQuestion(msg)&&/\d/.test(msg)&&/\b(?:cu[aá]nt[ao]s|total)\b/i.test(msg)&&/\b(?:ultim[oa]|resto|sobran|sobrante|restan)\b/i.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
  if(conversational){
@@ -1163,13 +1177,16 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  const active=brain&&!isolatedProbe;
  const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal||businessCase?{effort:"medium",tokens:1400}:reasoningBudget(msg);
  const budget=active?brainBudget(msg,base,history):{model:small,...base};
- if(active)messages[0].content+=" Antes de concluir comprueba cada restricción y contrasta los cálculos. Da solo la solución y una comprobación breve. Si faltan datos dilo. Nunca presentes una operación como ejecutada sin evidencia.";
+ if(active&&free)messages[0].content+=" Respeta primero el formato y el nivel de detalle pedidos. Si hay varias partes, resuélvelas todas. No muestres razonamiento interno.";
+ else if(active)messages[0].content+=" Antes de concluir comprueba cada restricción y contrasta los cálculos. Da solo la solución y una comprobación breve. Si faltan datos dilo. Nunca presentes una operación como ejecutada sin evidencia.";
 
  if(revise||splitTotal)messages[0].content+=" Para repartos, expresa primero la cantidad total solicitada con su unidad, sin dejar que se deduzca de las partes. Si preguntan por el último grupo, indica cuántas unidades contiene incluso si queda completo. Escribe las cantidades con cifras y usa singular para 1. Comprueba con una igualdad breve. Esto tiene prioridad sobre la preferencia de longitud.";
  const retryBudget={remaining:isolatedProbe||active?0:1};
+ const cap=free?wordLimit(msg):0;
+ if(cap)messages[0].content+=" Límite obligatorio de "+cap+" palabras. Para no excederte, apunta a "+Math.max(1,Math.floor(cap*0.68))+" palabras. Devuelve únicamente el texto, sin títulos, etiquetas ni saludo.";
  const signal=AbortSignal.timeout(10500);
  {
-  const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages,...(isolatedProbe||puzzle?{}:{tools:modelTools,tool_choice:"auto"}),reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget).catch(()=>null);
+  const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages,...(isolatedProbe||puzzle||free?{}:{tools:modelTools,tool_choice:"auto"}),reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget).catch(()=>null);
   if(!res){
    if(!isolatedProbe&&alternatives.length)return execute([]);
    throw Error("Provider unavailable");
@@ -1190,7 +1207,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
     return (alternatives.length&&await execute([]))||incomplete;
    }
   }
-  if(puzzle&&reply?.tool_calls?.length)return incomplete;
+  if((puzzle||free)&&reply?.tool_calls?.length)return incomplete;
   if(active&&reply?.tool_calls!=null&&!Array.isArray(reply.tool_calls))return incomplete;
   const selected=(Array.isArray(reply?.tool_calls)?reply.tool_calls:[]).slice(0,3).flatMap(call=>{
    try{
@@ -1201,7 +1218,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(active&&reply?.tool_calls?.length&&!selected.length&&!alternatives.length)return incomplete;
   const evidence=await execute(selected);
   if(evidence)return evidence;
-  if(isOperationalQuestion(msg)||selected.length){
+  if((!free&&isOperationalQuestion(msg))||selected.length){
    onEvidence([{status:"unverified"}]);
    return "No pude identificar una consulta que verificara ese dato. Indícame el período o el área que deseas revisar.";
   }
@@ -1209,7 +1226,20 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
    return memoryOutput+"\n"+memory.filter(row=>row.kind==="note"&&typeof row.note==="string").slice(0,2).map(row=>"• "+row.note).join("\n");
   }
   if(!reply?.content?.trim())throw Error("Empty response");
-  const content=reply.content.trim().slice(0,2400);
+  let content=reply.content.trim().slice(0,2400);
+  if(cap&&!fitsWords(content,cap)){
+   // Only the already sanitized conversation is reused. No recursive call or tools.
+   const rewrite=[...messages,{role:"user",content:"Reformula la respuesta solicitada en un máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras. Conserva el tema. Solo el texto final."}];
+   const attempt=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages:rewrite,temperature:0,reasoning_effort:"low",max_completion_tokens:650})},signal,{remaining:0}).catch(()=>null);
+   if(attempt)await recordBrainQuota(attempt,rpc);
+   const second=attempt?.ok?await attempt.json().catch(()=>null):null;
+   const choice=second?.choices?.[0],short=choice?.message?.content;
+   if(second)console.info(JSON.stringify({event:"eli_brain_rewrite",model:budget.model,tokens:second.usage?.total_tokens,complete:choice?.finish_reason==="stop"}));
+   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fitsWords(short,cap))return "No pude ajustar el texto al límite solicitado.";
+   content=short.trim();
+  }
+  if(free&&!/markdown|asteriscos|formato de c[oó]digo/i.test(msg)&&!content.includes("\x60"))content=content.replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/<br\s*\/?>/gi,"\n");
+  if(general&&/\b(?:he (?:publicado|enviado|reservado|cancelado|programado|modificado|consultado)|(?:ya )?(?:publiqu[eé]|envi[eé]|agend[eé]|program[eé]|reserv[eé]|cancel[eé]) (?:tu|la|el|las|los|un|una)|(?:revis[eé]|consult[eé]) (?:tu|tus|la|el) (?:cuenta|historial|agenda|reservas|ventas|calendario))/i.test(content))return "No hice cambios ni envíos. Puedo ayudarte a preparar un borrador o revisar los pasos.";
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";
   }
