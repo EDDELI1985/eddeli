@@ -1,3 +1,4 @@
+import { ownerDialogue, isDialogueReply } from "../_shared/eli-dialogue.ts";
 import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
 import { handleScheduledRecovery } from "../_shared/eli-scheduled-recovery.ts";
 import { brainTool, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
@@ -96,6 +97,16 @@ Deno.serve(async req=>{
  if(!aiReply&&correction)aiReply=await ownerWork("Corrige la decisión "+correction[1].trim()+": "+correction[2].trim(),rid,rpc).catch(()=>memoryOutput+" No pude verificar el guardado.");
  let audit=null;
  let relevant=[];
+ const dialogue=brain&&Deno.env.get("ELI_DIALOGUE_ENABLED")==="true";
+ let answeredLocally=false;
+ if(dialogue&&!aiReply){
+  const turn=await ownerDialogue(identity,msg,readOwnerHistory,rpc).catch(()=>null);
+  if(turn){
+   aiReply=turn.answer;
+   answeredLocally=true;
+   audit="razonamiento:"+(turn.verified?"verificada":turn.partial?"parcial":"sin_evidencia");
+  }
+ }
  const recallHistory=/^[¿¡]?(?:que (?:decidimos|acordamos|hablamos)|(?:busca|resume) (?:la |las )?conversaciones? anteriores?)\b/.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase());
  if(!aiReply&&identity==="owner") {
   try { aiReply=(await runAdministrativeTool({identity,message:msg,token,requestId:rid}))??(await clubAndAdminReport(msg,rpc,token))??(await diagnosticsCommand(msg,rid,rpc))??(/^[¿¡]?(?:investiga|muestra|revisa|consulta) (?:las )?incidencias(?: del monitor)?[?!. ]*$/i.test(msg)?await incidentSummary(rpc):investigatePattern.test(msg)?await monitorInvestigation(rpc):await ownerWork(msg,rid,rpc)); }
@@ -143,7 +154,7 @@ Deno.serve(async req=>{
      const verified=outcomes.filter(entry=>entry.status==="verified").length;
      evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
      console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
-    },brain);
+    },brain,dialogue);
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+evidenceStatus;
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
@@ -162,7 +173,7 @@ Deno.serve(async req=>{
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
- if(!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
+ if(!answeredLocally&&!(dialogue&&isDialogueReply(reply))&&!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    if(!relevant.length)relevant=await relevantMemory(rpc,msg);
    if(relevant.length){

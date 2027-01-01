@@ -1,3 +1,4 @@
+import { interpretStatus, isDialogueReply, savedStyle } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
 import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
 async function proposeEvidenceFollowup(task,allowed,secret,observe=()=>{}){
@@ -1097,7 +1098,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1106,20 +1107,37 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
  const puzzle=brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&isConstraintProblem(msg);
+ const conversational=dialogue&&brain&&!puzzle&&!isolatedProbe;
+ let preference;
+ const getStyle=()=>preference??=savedStyle(rpc);
+ const plainStatus=conversational&&!/\b(?:tecnic[oa]s?|técnic[oa]s?|http|c[oó]digos?|informe|detall\w*|diagn[oó]stico|logs?)\b/i.test(msg);
+ const run=choice=>executeOperationalTool(choice,rpc,undefined,plainStatus&&choice.name==="diagnostico"&&choice.args.area==="general");
  const previousRequests=history.filter(row=>row.sender==="user");
  const alternatives=isolatedProbe||puzzle?[]:fallbackOperationalTools(msg,previousRequests);
  const execute=async selected=>{
   const unique=[...new Map(selected.map(choice=>[operationalToolKey(choice),choice])).values()].slice(0,3);
-  const primary=await Promise.all(unique.map(choice=>executeOperationalTool(choice,rpc)));
+  const primary=await Promise.all(unique.map(run));
   const retry=alternatives.filter(choice=>!unique.some((used,index)=>used.name===choice.name&&primary[index].status!=="invalid"));
-  const supplemental=await Promise.all(retry.slice(0,3-unique.filter((_,index)=>primary[index].status!=="invalid").length).map(choice=>executeOperationalTool(choice,rpc)));
+  const supplemental=await Promise.all(retry.slice(0,3-unique.filter((_,index)=>primary[index].status!=="invalid").length).map(run));
   const final=[...primary.filter(out=>out.status!=="invalid"),...supplemental];
   if(!final.length)return null;
+  if(plainStatus&&final.length===1&&final[0].summary){
+   let status="verified";
+   const reply=interpretStatus(final[0].summary,await getStyle(),true,Date.now(),()=>{status="partial"});
+   onEvidence([{status:reply.startsWith("no pude")?"unverified":status,tool:"diagnostico"}]);
+   return reply;
+  }
   onEvidence(final.map((entry,index)=>({status:entry.status,tool:(unique.filter((_,i)=>primary[i].status!=="invalid").concat(retry))[index]?.name})));
   return privateEvidencePrefix+".\n\n"+[...new Set(final.map(entry=>entry.text))].filter(Boolean).join("\n\n").slice(0,2600);
  };
  if(!secret&&!isolatedProbe)return await execute([])||"No pude consultar el motor de ELI en este momento.";
- const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Elige la herramienta y los parámetros aunque la pregunta esté escrita con errores, abreviada o continúe la última pregunta. Por defecto usa hoy en Cuba si falta la fecha. Distingue el día de creación de una reserva, el día de la cita y el día del cobro. Para preguntas de varias áreas usa hasta tres herramientas. Si la usuaria dice «mañana» o «ayer» usa la fecha de Cuba y conserva la intención de la pregunta anterior. Si el seguimiento cambia la fecha, cambia ambas fechas de la consulta. En agenda, «para» una fecha se refiere al día programado; conserva un filtro previo de personas o pendientes si sigue siendo pertinente. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isPrivateToolMessage(row.body)&&!/^Dairovis, (?:Extractos comprobados|No pude verificar la fuente con el buscador)/.test(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!row.body.includes("🔔 NUEVA RESERVA")&&!row.body.includes(privateEvidencePrefix)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
+ const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Elige la herramienta y los parámetros aunque la pregunta esté escrita con errores, abreviada o continúe la última pregunta. Por defecto usa hoy en Cuba si falta la fecha. Distingue el día de creación de una reserva, el día de la cita y el día del cobro. Para preguntas de varias áreas usa hasta tres herramientas. Si la usuaria dice «mañana» o «ayer» usa la fecha de Cuba y conserva la intención de la pregunta anterior. Si el seguimiento cambia la fecha, cambia ambas fechas de la consulta. En agenda, «para» una fecha se refiere al día programado; conserva un filtro previo de personas o pendientes si sigue siendo pertinente. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isDialogueReply(row.body)&&!isPrivateToolMessage(row.body)&&!/^Dairovis, (?:Extractos comprobados|No pude verificar la fuente con el buscador)/.test(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!row.body.includes("🔔 NUEVA RESERVA")&&!row.body.includes(privateEvidencePrefix)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
+ if(conversational){
+  const style=await getStyle();
+  messages[0].content=messages[0].content.replace("administradora verificada","propietario verificado").replace("la usuaria","Dairovis")+
+   " Responde con naturalidad, sin saludo ni repetir el nombre. Empieza por lo que resuelve su pregunta. Si pide consejo, explica la prioridad con un dato comprobado y da un paso concreto. Si falta un dato decisivo, pregunta solo por ese dato. No expongas registros técnicos salvo petición expresa. Una petición de seguimiento no autoriza acciones. Cuando falte contexto, aclara el tema en vez de adivinar."+
+   (style==="breve"?" Prefiere respuestas breves salvo que pida detalles.":style==="detallado"?" Prefiere explicaciones detalladas salvo que pida brevedad.":"");
+ }
  if(puzzle){
   // Keep the sanitized question and relevant notes, omit unrelated conversations and tool definitions.
   messages.splice(1,messages.length-2);

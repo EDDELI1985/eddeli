@@ -122,7 +122,7 @@ export function operationalToolKey({name,args}:Selection){
  return JSON.stringify([name,args.desde,args.hasta,args.vista,args.filtro,args.area]);
 }
 
-export async function executeOperationalTool(selection:Selection,rpc:Rpc,today=havanaDate()) {
+export async function executeOperationalTool(selection:Selection,rpc:Rpc,today=havanaDate(),includeSummary=false) {
  const {name,args}=selection;
  const title=titles[name];
  if(!title)return {status:"invalid",text:""};
@@ -145,7 +145,7 @@ export async function executeOperationalTool(selection:Selection,rpc:Rpc,today=h
     if(!Array.isArray(data.servicios)||!Array.isArray(data.automatizaciones))throw Error();
     const services=data.servicios.slice(0,8).map((service:any)=>`• ${field(service.nombre)} · ${field(service.estado).replaceAll("_"," ")}${service.http?" (HTTP "+service.http+")":""}${field(service.medido)?" · "+field(service.medido):""}`);
     const alerts=data.automatizaciones.filter((job:any)=>job.activa===false||/fail|error/i.test(job.resultado||"")).slice(0,8);
-    return {status:"verified",text:[`${title} · ${data.consultado}`,...services,`Automatizaciones observadas: ${data.automatizaciones.length}. Inactivas o con fallo registrado: ${alerts.length}.`,...alerts.map((job:any)=>`• ${field(job.nombre)} · ${field(job.resultado)||"inactiva"}`),field(data.limites)].join("\n")};
+    return {...(includeSummary?{summary:{consultado:data.consultado,servicios:data.servicios,automatizaciones:data.automatizaciones}}:{}),status:"verified",text:[`${title} · ${data.consultado}`,...services,`Automatizaciones observadas: ${data.automatizaciones.length}. Inactivas o con fallo registrado: ${alerts.length}.`,...alerts.map((job:any)=>`• ${field(job.nombre)} · ${field(job.resultado)||"inactiva"}`),field(data.limites)].join("\n")};
    }
    if(!data.resultados||Array.isArray(data.resultados)||typeof data.resultados!=="object")throw Error();
    return {status:"verified",text:[`${title} · ${data.consultado}`,...Object.entries(data.resultados).slice(0,12).map(([label,value])=>`• ${label}: ${value??"sin medición"}`),field(data.limites)].join("\n")};
@@ -161,7 +161,7 @@ export async function executeOperationalTool(selection:Selection,rpc:Rpc,today=h
   if(result.domain!==name||result.from!==from||result.to!==to)throw Error();
   const text=evidenceText(name,result.data,args,from,to);
   if(!text)throw Error();
-  return {status:name==="agenda"&&!result.data.club_verified?"partial":"verified",text:title+"\n"+text};
+  return {...(includeSummary&&name==="agenda"?{summary:{days:result.data.days,club_verified:result.data.club_verified}}:{}),status:name==="agenda"&&!result.data.club_verified?"partial":"verified",text:title+"\n"+text};
  }catch{
   return {status:"unavailable",text:title+". No pude verificar la fuente en esta consulta."};
  }
