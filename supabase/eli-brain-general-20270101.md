@@ -31,6 +31,11 @@ Para reproducir las comprobaciones sin conexión se usa Node 24 desde la raíz d
 
 ## Activación y reversión
 
-El 1 de enero de 2027 se activó la versión 39 con verificación JWT. Se cotejaron los 14 archivos de producción con el código probado. La [comprobación de conexión](https://github.com/EDDELI1985/eddeli/actions/runs/53126581131) recibió HTTP 200 para OPTIONS y confirmó el origen y encabezados de WhatsEli. La conexión del navegador se interrumpió antes de enviar el mensaje en la cuenta real. Queda pendiente comprobar el diálogo dentro de esa sesión. No se usaron credenciales de otro usuario para sustituirla.
+El 1 de enero de 2027 se activó la versión 39 con verificación JWT. Se cotejaron los 14 archivos de producción con el código probado. La [comprobación de conexión](https://github.com/EDDELI1985/eddeli/actions/runs/53126581131) recibió HTTP 200 para OPTIONS y confirmó el origen y encabezados de WhatsEli. Al restablecerse la conexión del navegador, se completó la validación en la sesión privada del propietario sobre el código publicado en `8bad958e`. Las cuatro preguntas y sus respuestas permanecieron en el historial una sola vez tras recargar. Entre las 10:38 y las 10:39 UTC del 1 de enero de 2027, los registros de producción mostraron dos respuestas completas de GPT-OSS 20B y dos de GPT-OSS 120B, con 3 193 tokens en total.
+
+- La pregunta sobre los beneficios del italiano recibió ejemplos de viaje. El seguimiento con máximo de 25 palabras entregó una frase de 18 palabras sin saludo.
+- En un nuevo ejercicio con 43 libros y capacidad de seis, ELI justificó ocho cajas porque siete solo admiten 42. Al corregir a 36 libros sin repetir la capacidad, conservó el contexto y comprobó el resultado de seis cajas.
+
+Estas comprobaciones cubren una muestra de diálogo natural. Las formulaciones no probadas pueden seguir activando una herramienta equivocada.
 
 Para desactivar la ruta nueva se puede establecer `ELI_GENERAL_ENABLED=false`. Para revertir todo el cambio, volver a desplegar los 13 archivos de `whatseli-chat` de la base `0410e692` con JWT. No hace falta modificar datos.
