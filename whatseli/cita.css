@@ -27,7 +27,7 @@ dialog.citaRoom:not([open]){display:none}
 .crIdentity .crName,#citaList .crName{display:block;min-width:0;flex:1 1 98px;font:700 16px/1.3 system-ui;color:#123e39;overflow-wrap:anywhere;white-space:normal}
 .citaRoom .crFace,#citaList .crFace{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;color:#0b5047;background:#d9ede5;font:700 16px/1 system-ui;box-shadow:inset 0 0 0 1px #164f4921}
 .citaRoom .crFace-owner{color:#fff;background:#16645b}
-.citaRoom .crFace-eli{background:#101827;border-radius:26%}
+.citaRoom .crFace-eli{background:#101827;border-radius:50%}
 .citaRoom .crAuthor{gap:7px;line-height:1.28;margin-bottom:6px;white-space:normal}
 .citaRoom .crAuthor .crFace{width:30px;height:30px;font-size:12px}
 .citaRoom .crFace img,.citaRoom .crFace canvas,#citaList .crFace canvas{display:block;width:100%;height:100%;object-fit:cover}
@@ -46,9 +46,9 @@ dialog.citaRoom:not([open]){display:none}
 #citaList .crSummary{min-width:0;display:grid;gap:3px;text-align:left}
 #citaList .crDetail{color:#365b56;font:500 13px/1.35 system-ui}
 #citaList .crRef{color:#486461;font:600 11px/1.35 system-ui;letter-spacing:.04em}
-#messages .bubble .crChatLogo{float:left;display:block;width:28px;height:28px;margin:0 8px 4px 0;border-radius:7px}
+#messages .bubble .crChatLogo{float:left;display:block;width:28px;height:28px;margin:0 8px 4px 0;border-radius:50%}
 
-.citaRoom .crConsent{display:flex;align-items:center;gap:8px;font:500 12px/1.35 system-ui;color:#254d46;padding:4px 14px;cursor:pointer}
-.citaRoom .crConsent input{flex:0 0 19px;width:19px;height:19px;padding:0;margin:0;accent-color:#10584e}
 .citaRoom .crStatus:not(:empty){padding:4px 14px}
 @media(max-height:610px){.citaRoom .crFoot{display:none}.citaRoom .crIdentity{padding:3px 12px}.citaRoom .crBar{padding:3px 8px}.citaRoom .crDesc{max-height:12vh}}
+
+.eli-orb .eliPortrait{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}

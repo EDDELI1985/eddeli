@@ -23,7 +23,7 @@
  function face(sender,name,pixels){
   const el=node("span","crFace crFace-"+sender);el.setAttribute("aria-hidden","true");
   if(sender==="eli"){
-   const img=node("img","crLogo");img.alt="";img.src="../icon.svg";el.append(img);
+   const img=node("img","crLogo");img.alt="";img.onerror=()=>{img.onerror=null;img.src="../icon.svg"};img.src="./eli-retrato.webp";el.append(img);
   }else if(sender==="owner")el.textContent="O";
   else paint(el,name,pixels);
   return el;
@@ -122,14 +122,11 @@
   const control=button(owner?"Intervenir":"Hablar con un operador real",()=>void act(owner?{action:"take"}:{handoff:true,nonce:crypto.randomUUID()}));
   const resume=button("Devolver a ELI",()=>void act({action:"resume"}));
   const back=button("Volver a ELI",()=>void act({message:"Quiero volver a ELI.",nonce:crypto.randomUUID()}));back.hidden=true;
-  const consent=node("label","crConsent"),opt=node("input");opt.type="checkbox";opt.checked=false;opt.autocomplete="off";
-  consent.hidden=true;
-  if(!owner)consent.append(opt,node("span","","Acepto usar Groq para preguntas abiertas. Se envía mi pregunta filtrada, sin ficha ni historial. Evita datos personales."));
   const retry=button("Volver a intentar",()=>void act());retry.hidden=true;
   control.hidden=resume.hidden=form.hidden=true;actions.append(control,back,resume,close,retry);form.append(input,send);
-  root.replaceChildren(title,identity,editor,notice,desc,log,status,actions,consent,form,node("div","crFoot",owner?
+  root.replaceChildren(title,identity,editor,notice,desc,log,status,actions,form,node("div","crFoot",owner?
    "Al responder, ELI queda en pausa hasta que le devuelvas el chat.":"Solo tú y el salón. Un operador real puede leer y responder. Acceso temporal en esta pestaña. Cierra el chat en un equipo compartido."));
-  let active=true,last=0,tail=Promise.resolve(),pending,timer,locked=false;
+  let automatic=false,active=true,last=0,tail=Promise.resolve(),pending,timer,locked=false;
   function stop(){active=false;clearTimeout(timer);root.replaceChildren()}
   async function step(args){
    if(!active)return;
@@ -137,7 +134,7 @@
    try{
     let data;
     do{
-     const ai=!owner&&!consent.hidden&&opt.checked&&!!args.message;
+     const ai=automatic&&!!args.message;
      if(ai)status.textContent="ELI está escribiendo…";
      data=await request({...args,after_n:last},ai);
      if(!active)return;
@@ -152,7 +149,10 @@
       const author=node("small","crAuthor");
       const label={guest:name+(owner?" · Clienta":" · Tú"),owner:"Operador real · Salón",eli:"ELI · Asistente virtual"}[m.sender];
       author.append(face(m.sender,name,pixels),node("bdi","",label+" · "+time));
-      p.append(author,document.createTextNode(m.body));
+      const body=m.sender==="eli"?m.body
+       .replace(" Si quieres una recomendación más detallada, puedes activar la IA opcional y volver a preguntar.","")
+       .replace("Para otras preguntas puedes activar la IA opcional o hablar con un operador real.","También puedes hablar con un operador real."):m.body;
+      p.append(author,document.createTextNode(body));
       log.append(p);last=m.n;
      }
      if(bottom||args.message)log.scrollTop=log.scrollHeight;
@@ -162,8 +162,7 @@
     form.hidden=data.expired;
     control.hidden=data.expired||(owner?data.mode==="owner":data.mode!=="eli");
     back.hidden=owner||data.expired||data.mode!=="waiting";
-    consent.hidden=owner||data.expired||data.mode!=="eli";
-    if(consent.hidden)opt.checked=false;
+    automatic=!owner&&!data.expired&&data.mode==="eli";
     resume.hidden=!owner||data.expired||data.mode==="eli";
     status.textContent="";retry.hidden=true;
     if(!data.expired)timer=setTimeout(()=>{if(!document.hidden)void act()},owner?4800:6500);
@@ -214,7 +213,7 @@
    if(ai){
     try{
      const res=await fetch(site+"/functions/v1/eli-citas-dialogo",{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(13000),
-      headers:{apikey,"Content-Type":"application/json"},body:JSON.stringify({secret,...args,consent:true})});
+      headers:{apikey,"Content-Type":"application/json"},body:JSON.stringify({secret,...args,channel:"salon"})});
      if(res.ok){const result=await res.json();if(result.data?.messages)return result.data}
     }catch{}
    }
