@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openReasoning,creativePlan,weeklyRequest,needsStrategy,readyText,secretText } from "../functions/_shared/eli-general.ts";
+import { openReasoning,creativePlan,weeklyRequest,needsStrategy,readyText,secretText,wordLimit,fitsWords } from "../functions/_shared/eli-general.ts";
 globalThis.Deno={env:{get:()=>undefined}};
 const {ownerReasoning}=await import("../functions/_shared/eli-v25-engine.ts");
 test("explanations and ideas do not call the Club, Academy or calendar",()=>{
@@ -50,5 +50,26 @@ test("real engine sends no operation tools or unrelated reports on a new topic",
   assert.match(result,/explicación sencilla/);assert.equal(input.tools,undefined);
   assert.doesNotMatch(JSON.stringify(input),/ASUNTO_ANTERIOR|FRASE_PRIVADA|NOTA_PRIVADA/);
   assert.ok(!reads.includes("eli_chat_operational_read"));
+ }finally{globalThis.fetch=net}
+});
+
+test("count explicit upper bounds, leave exact and minimum lengths alone",()=>{
+ assert.equal(wordLimit("Dímelo en una frase de hasta 25 palabras"),25);
+ assert.equal(wordLimit("15 palabras como máximo"),15);
+ assert.equal(wordLimit("máximo de 8 palabras"),8);
+ assert.equal(wordLimit("mínimo de 8 palabras"),0);
+ assert.equal(wordLimit("exactamente 8 palabras"),0);
+ assert.equal(fitsWords("uno dos tres",2),false);
+});
+test("a long response can be rewritten once, with no tool execution or silent truncation",async()=>{
+ const net=globalThis.fetch;
+ try{
+  for(const [second,expected] of [["Mira hacia adelante.","Mira hacia adelante."],["Otra respuesta demasiado larga.","No pude ajustar el texto al límite solicitado."]]){
+   let n=0;
+   globalThis.fetch=async(_,opt)=>{const body=JSON.parse(opt.body);assert.ok(!body.tools);n++;
+    return Response.json({choices:[{finish_reason:"stop",message:{content:n===1?"Sigue mirando hacia delante.":second}}]})};
+   const result=await ownerReasoning("Dame una frase de hasta 3 palabras",[],async()=>Response.json([]),"fixture",[],[],false,()=>{},true,true,true,true);
+   assert.equal(n,2);assert.equal(result,expected);
+  }
  }finally{globalThis.fetch=net}
 });

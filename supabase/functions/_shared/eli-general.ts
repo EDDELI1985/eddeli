@@ -52,3 +52,13 @@ export function needsStrategy(message:string){
   /\b(?:poc[ao]s? (?:client[ae]s?|reservas?|citas?)|(?:clientas|reservas|citas|ventas) (?:han )?(?:baj\w*|ca[iy]\w*)|(?:baj\w*|ca[iy]\w*|menos) (?:las |mis )?(?:ventas|clientas|reservas|citas)|(?:salon|agenda) (?:esta |se ve )?(?:vaci\w*|floj\w*))\b/.test(s)&&
   /\b(?:ayuda\w*|que (?:hago|puedo hacer|harias|me recomiendas)|estrategia|como (?:lo |puedo )?(?:recuper\w*|mejor\w*|atra\w*|llen\w*)|sin (?:gastar|pagar|invertir)|aconsej\w*|ideas?)\b/.test(s);
 }
+
+// Explicit upper bounds only. Exact and minimum counts are different requests.
+export function wordLimit(msg:string){
+ const s=clean(msg);
+ const match=s.match(/\b(?:hasta|maximo(?: de)?|como mucho|no mas de|sin (?:pasar de|superar))\s+([1-9]\d{0,2}) palabras\b/)||s.match(/\b([1-9]\d{0,2}) palabras (?:como |de )?maximo\b/);
+ return match?Number(match[1]):0;
+}
+export function fitsWords(text:string,limit:number){
+ return !!text.trim()&&(!limit||text.trim().split(/\s+/).length<=limit);
+}

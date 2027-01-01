@@ -34,6 +34,7 @@ const edge = spawn("deno", [
 });
 after(() => edge.kill());
 createInterface({input:edge.stdout}).on("line",line=>{
+ if(line.startsWith('{"event":"eli_brain_rewrite"')){const r=JSON.parse(line);console.log("QA_REWRITE",r.model,r.tokens)}
  if(line.startsWith('{"event":"eli_owner_choice"')||line.startsWith('{"event":"eli_brain"')){
   const result=JSON.parse(line);
   const n=result.usage??result.tokens;

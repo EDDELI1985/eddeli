@@ -1,4 +1,4 @@
-import { generalPrompt, openReasoning, secretText, isEdit } from "./eli-general.ts";
+import { generalPrompt, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
 import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
@@ -1182,6 +1182,8 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
 
  if(revise||splitTotal)messages[0].content+=" Para repartos, expresa primero la cantidad total solicitada con su unidad, sin dejar que se deduzca de las partes. Si preguntan por el último grupo, indica cuántas unidades contiene incluso si queda completo. Escribe las cantidades con cifras y usa singular para 1. Comprueba con una igualdad breve. Esto tiene prioridad sobre la preferencia de longitud.";
  const retryBudget={remaining:isolatedProbe||active?0:1};
+ const cap=free?wordLimit(msg):0;
+ if(cap)messages[0].content+=" Límite obligatorio de "+cap+" palabras. Para no excederte, apunta a "+Math.max(1,Math.floor(cap*0.68))+" palabras. Devuelve únicamente el texto, sin títulos, etiquetas ni saludo.";
  const signal=AbortSignal.timeout(10500);
  {
   const res=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages,...(isolatedProbe||puzzle||free?{}:{tools:modelTools,tool_choice:"auto"}),reasoning_effort:budget.effort,max_completion_tokens:budget.tokens})},signal,retryBudget).catch(()=>null);
@@ -1224,7 +1226,19 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
    return memoryOutput+"\n"+memory.filter(row=>row.kind==="note"&&typeof row.note==="string").slice(0,2).map(row=>"• "+row.note).join("\n");
   }
   if(!reply?.content?.trim())throw Error("Empty response");
-  const content=reply.content.trim().slice(0,2400);
+  let content=reply.content.trim().slice(0,2400);
+  if(cap&&!fitsWords(content,cap)){
+   // Only the already sanitized conversation is reused. No recursive call or tools.
+   const rewrite=[...messages,{role:"user",content:"Reformula la respuesta solicitada en un máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras. Conserva el tema. Solo el texto final."}];
+   const attempt=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages:rewrite,temperature:0,reasoning_effort:"low",max_completion_tokens:650})},signal,{remaining:0}).catch(()=>null);
+   if(attempt)await recordBrainQuota(attempt,rpc);
+   const second=attempt?.ok?await attempt.json().catch(()=>null):null;
+   const choice=second?.choices?.[0],short=choice?.message?.content;
+   if(second)console.info(JSON.stringify({event:"eli_brain_rewrite",model:budget.model,tokens:second.usage?.total_tokens,complete:choice?.finish_reason==="stop"}));
+   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fitsWords(short,cap))return "No pude ajustar el texto al límite solicitado.";
+   content=short.trim();
+  }
+  if(free&&!/markdown|asteriscos|formato de c[oó]digo/i.test(msg)&&!content.includes("\x60"))content=content.replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/<br\s*\/?>/gi,"\n");
   if(general&&/\b(?:he (?:publicado|enviado|reservado|cancelado|programado|modificado|consultado)|(?:ya )?(?:publiqu[eé]|envi[eé]|agend[eé]|program[eé]|reserv[eé]|cancel[eé]) (?:tu|la|el|las|los|un|una)|(?:revis[eé]|consult[eé]) (?:tu|tus|la|el) (?:cuenta|historial|agenda|reservas|ventas|calendario))/i.test(content))return "No hice cambios ni envíos. Puedo ayudarte a preparar un borrador o revisar los pasos.";
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";

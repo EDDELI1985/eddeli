@@ -1,4 +1,4 @@
-import { weeklyRequest, goalFollow, readyText, needsStrategy, creativePlan, secretText } from "../_shared/eli-general.ts";
+import { weeklyRequest, goalFollow, readyText, needsStrategy, creativePlan, secretText, wordLimit } from "../_shared/eli-general.ts";
 import { ownerAnalysis, ownerIntent, selector } from "../_shared/eli-owner-analysis.ts";
 import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
 import { ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
@@ -212,7 +212,7 @@ Deno.serve(async req=>{
  const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  // Preserve explicit copy-ready text. Never strip private or action markers.
  const copyOnly=dialogue&&audit==="razonamiento:respondida"&&typeof aiReply==="string"&&
-  ((general&&readyText(msg))||/^(?:redacta|escribe|crea|genera)\b/i.test(msg)&&/\b(?:solo el texto|solo el mensaje|listo para copiar)[.! ]*$/i.test(msg))&&
+  ((general&&(readyText(msg)||wordLimit(msg)>0))||/^(?:redacta|escribe|crea|genera)\b/i.test(msg)&&/\b(?:solo el texto|solo el mensaje|listo para copiar)[.! ]*$/i.test(msg))&&
   !/^(?:Consulta privada|Memoria administrativa|Ficha privada|Agenda administrativa|Aviso privado)/.test(aiReply);
  let reply=(identity==="owner"&&!copyOnly?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  if(!answeredLocally&&!(dialogue&&(isDialogueReply(reply)||audit?.startsWith("razonamiento:")))&&!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
