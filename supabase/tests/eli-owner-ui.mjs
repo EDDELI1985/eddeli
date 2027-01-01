@@ -146,6 +146,13 @@ test("Owner UI through Supabase Auth and deployed-style Deno handler",async()=>{
    assert.match(logic,/36|treinta y seis|6\s*[x×*]\s*6|sobr|resta|queda/i);
    assert.doesNotMatch(logic,/Consulta privada|diagnóstico integral/i);
    assert.equal(used.length,4);
+  }else if(variant==="ambiguity"){
+   const energy=await turn("¿Cuáles son los beneficios de ahorrar energía en casa? Explícamelo sin palabras técnicas.",/energ|electric|gasta|factura|luz/i);
+   assert.doesNotMatch(energy,/Club ELI|Consulta privada|diagnóstico/i);
+   const mini=await turn("Hazme un curso rápido de ventas con un ejercicio para empezar.",/venta|cliente|producto|comprador/i);
+   assert.match(mini,/ejercicio|pr[aá]ctica|practica|intenta/i);
+   assert.doesNotMatch(mini,/Consulta privada|Academia ELI|límite de peticiones|energía en casa/i);
+   assert.equal(used.length,2);
   }else{
    await turn("Últimamente veo pocas clientas, ¿qué puedo hacer sin gastar dinero?",/Antes de gastar dinero/).then(r=>assert.match(r,/De 12 horarios/));
    await turn("Me gustaría conseguir 12 citas en una semana",/para tu meta de 12/);

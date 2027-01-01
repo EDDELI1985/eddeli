@@ -1145,7 +1145,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  if(general&&conversational){
   const keep=messages.slice(1,-1).filter(t=>!secretText(t.content)&&!/(?:Antes de gastar dinero, averiguaría|ELI · (?:Alta|Media)|Respuesta del Club ausente|Evidencia ·|Aviso privado de |Diagnóstico registrado)/i.test(t.content));
   // A new learning or writing request need not inherit a preceding private report.
-  const independent=free&&!isEdit(msg)&&!numericRevision(msg)&&/^(?:[¿¡ ]*(?:eli[, ]+)?)?(?:expl[ií]came (?:qu[eé]|c[oó]mo|por qu[eé])|qu[eé] (?:son|es|beneficios)|quiero aprender|ens[eé]ñame a|cambiando de tema|otra cosa|nuevo tema)\b/i.test(msg);
+  const independent=free&&!/\b(?:anterior|eso|ello|este|esta|estas|estos|esas|esa|esos|ese|mismo|misma|segundo|segunda|primero|primera|lo que|dijiste|acabas)\b/i.test(msg)&&!isEdit(msg)&&!numericRevision(msg)&&/^(?:[¿¡ ]*(?:eli[, ]+)?)?(?:cu[aá]les son (?:los|las)|(?:hazme|crea|prepara|diseña|organiza) (?:un |una )?(?:curso|plan de estudio)|expl[ií]came (?:qu[eé]|c[oó]mo|por qu[eé])|qu[eé] (?:son|es|beneficios)|quiero aprender|ens[eé]ñame a|cambiando de tema|otra cosa|nuevo tema)\b/i.test(msg);
   messages.splice(1,messages.length-2,...(independent?[]:keep));
   if(free){
    messages[0].content=generalPrompt+" "+reasoningMemoryRule+" "+preferences.join(" ");

@@ -4,12 +4,19 @@ import { openReasoning,creativePlan,weeklyRequest,needsStrategy,readyText,secret
 globalThis.Deno={env:{get:()=>undefined}};
 const {ownerReasoning}=await import("../functions/_shared/eli-v25-engine.ts");
 test("explanations and ideas do not call the Club, Academy or calendar",()=>{
- for(const q of ["¿Qué beneficios tiene aprender otro idioma?","Explícame el problema de la inflación con un ejemplo","Quiero aprender a crear un curso","Dame ideas para reducir las cancelaciones","Escríbeme un mensaje para atraer reservas"])
+ for(const q of ["¿Qué beneficios tiene aprender otro idioma?","Explícame el problema de la inflación con un ejemplo","Quiero aprender a crear un curso","Hazme un curso rápido de ventas","¿Cuáles son los beneficios de ahorrar energía?","Dame ideas para reducir las cancelaciones","Escríbeme un mensaje para atraer reservas"])
   assert.equal(openReasoning(q,true),true,q);
 });
 test("operational questions and mixed requests retain authenticated tools",()=>{
  for(const q of ["¿Qué beneficios tengo en el Club?","¿Qué citas tengo mañana?","Explícame mis ingresos","¿Hay problemas en WhatsEli?","¿Qué cursos hay en la Academia?","Revisa mis reservas y dame ideas","mi agenda","cuántos pagos hubo","publica el mensaje en Instagram","¿Qué horarios tengo libres?"])
   assert.equal(openReasoning(q,true),false,q);
+});
+test("prices and ambiguous account questions stay eligible for authenticated tools even without keyword fallback",()=>{
+ for(const q of ["¿Cuánto vale un corte de pelo?","¿Cuánto me costaría la manicura?","dime mi saldo","¿Qué tengo en mi cuenta?","¿Cómo va mi negocio?"])assert.equal(openReasoning(q,false),false,q);
+});
+test("a self-contained quantity question is not a request for technical diagnostics",()=>{
+ assert.ok(openReasoning("Explícame el problema con un ejemplo sencillo. Una caja lleva 6 libros. Para transportar 37 libros, ¿cuántas cajas necesito como mínimo y por qué?",true));
+ for(const q of ["¿Cuántas reservas hicieron?","Explícame cuántos cursos hay","¿Cuántas incidencias hubo?"])assert.equal(openReasoning(q,true),false);
 });
 test("a study plan differs from a registered operational task",()=>{
  assert.ok(creativePlan("Crea un plan de estudio para aprender italiano"));
