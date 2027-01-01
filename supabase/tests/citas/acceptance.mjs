@@ -44,7 +44,7 @@ const club=read("club-de-fans-eli.js");
 const component=club.slice(club.indexOf("function resetPublicBooking(){"),club.indexOf("publicAccess.hidden=true;member.hidden=false;updatePublicClub();",club.indexOf("function resetPublicBooking(){")));
 assert.ok(component.includes("eli_chat_ticket"));
 const ui=read("whatseli/index.html");
-assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js"'));
+assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=identidad1"')&&ui.includes("crChatLogo"));
 const page=`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="mount"></div>
 <script src="/whatseli/abrir-cita.js"></script><script src="/club-reservas-plantilla.js"></script><script>
  const publicBooking=document.querySelector('#mount'),bookingProofs=new Map(),card=null,token=null;
@@ -79,6 +79,7 @@ const server=createServer(async(req,res)=>{
   res.writeHead(r.status,{"Content-Type":"application/json"});res.end(await r.text());return;
  }
  if(path==="/"||path==="/owner"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(path==="/"?page:inbox);return}
+ if(path==="/icon.svg"){res.setHeader("Content-Type","image/svg+xml");res.end(read("icon.svg"));return}
  if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
  const mime=path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html";
  res.setHeader("Content-Type",mime+"; charset=utf-8");
@@ -109,37 +110,82 @@ async function book(name,hour){
  assert.equal(await p.getByText("Registrar y abrir WhatsApp",{exact:true}).count(),1);
  await click(p,"Registrar y hablar con ELI");
  await p.waitForURL(origin+"/whatseli/cita.html");
- await wait(p,"¡Hola, "+name);
+ await wait(p,"¡Hola, "+name.split(" ")[0]);
+ assert.equal(await p.locator(".crIdentity .crName").innerText(),name);
+ await p.waitForFunction(()=>document.querySelector(".crAuthor .crLogo")?.naturalWidth>0);
  assert.ok((await p.locator(".crLog").innerText()).includes(hour));
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  return p;
 }
 try{
- const a=await book("Alba","09:00"),b=await book("Bela","10:00");
+ const a=await book("Alba García","09:00"),b=await book("Bela","10:00");
  assert.equal(sql("select count(*) from club.public_booking_requests"),"2");
  const list=()=>ok(owner.db,"eli_cita_owner");
  const rows=await list();assert.equal(rows.length,2);
- const ra=rows.find(x=>x.name==="Alba"),rb=rows.find(x=>x.name==="Bela");
+ const ra=rows.find(x=>x.name==="Alba García"),rb=rows.find(x=>x.name==="Bela");
  assert.ok(ra&&rb&&ra.id!==rb.id);
  const secret=p=>p.evaluate(()=>sessionStorage.getItem("eli-booking-chat"));
  const sa=await secret(a),sb=await secret(b);assert.ok(sa&&sb&&sa!==sb);
  const msg=(s,args={})=>ok(anon,"eli_cita_guest",{secret:s,...args});
- assert.equal((await msg(sa)).name,"Alba");
+ assert.equal((await msg(sa)).name,"Alba García");
  assert.equal((await msg(sb)).name,"Bela");
  console.log("PASS Chromium mobile: two independent guest bookings, verified context, no login, no URL parameters");
  const c=await mobile();await c.goto(a.url());await wait(c,"no está disponible");
- assert.ok(!(await c.locator("body").innerText()).includes("Alba"));
+ assert.ok(!(await c.locator("body").innerText()).includes("Alba García"));
  await a.reload();await wait(a,"¡Hola, Alba");
+ const photo=(s,args={})=>ok(anon,"eli_cita_foto",{secret:s,...args});
+ assert.equal(await a.locator(".crIdentity .crFace").innerText(),"AG");
+ await deny(anon,"eli_cita_foto",{secret:sa,op:"save",pixels:"bad"});
+ await deny(anon,"eli_cita_foto",{secret:sb,room_id:ra.id});
+ await deny(anon,"eli_cita_foto_owner",{room_id:ra.id});
+ await deny(other.db,"eli_cita_foto_owner",{room_id:ra.id});
+ await deny(other.db,"eli_cita_foto",{secret:sa});
+ await deny(anon,"eli_cita_foto",{secret:rand()});
+ const file=a.locator('input[type="file"]');
+ await file.setInputFiles({name:"no.svg",mimeType:"image/svg+xml",buffer:Buffer.from("<svg/>")});
+ await wait(a,"Elige una imagen");
+ const sample=await a.evaluate(()=>{
+   const c=document.createElement("canvas");c.width=125;c.height=100;
+   const ctx=c.getContext("2d");ctx.fillStyle="#15327e";ctx.fillRect(0,0,c.width,c.height);
+   return c.toDataURL("image/png").split(",")[1];
+ });
+ const upload=async()=>file.setInputFiles({name:"demo.png",mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
+ await upload();await wait(a,"Guardar foto");assert.equal((await photo(sa)).rev,0);
+ await click(a,"Cancelar");assert.equal((await photo(sa)).rev,0);
+ await upload();await click(a,"Guardar foto");await wait(a,"Foto guardada");
+ assert.equal((await photo(sa)).pixels.length,16384);
+ assert.equal((await photo(sb)).pixels,null);
+ assert.equal((await msg(sb)).avatar_rev,0);
+ assert.ok(!(await list()).some(x=>x.pixels||x.avatar));
+ await a.reload();await a.locator(".crIdentity canvas").waitFor();
+ const color=p=>p.evaluate(c=>Array.from(c.getContext("2d").getImageData(32,32,1,1).data));
+ assert.deepEqual(await color(a.locator(".crIdentity canvas")),[21,50,126,255]);
+ console.log("PASS full name, initials, ELI logo, preview, cancel, save, reload, pixels, isolation and denied foreign access");
  await post(a,"¿Cuánto cuesta?");await wait(a,"332.50 CUP.");
  await click(a,"Hablar con Dairovis");await wait(a,"pendiente para Dairovis");
  const o=await mobile();await o.goto(origin+"/owner");await o.evaluate(t=>connect(t),owner.access);
- await wait(o,"Bela");await o.locator("#citaList button").filter({hasText:"Alba"}).click();
+ await wait(o,"Bela");
+ const item=o.locator("#citaList button").filter({hasText:"Alba García"});
+ await item.locator("canvas").waitFor();assert.deepEqual(await color(item.locator("canvas")),[21,50,126,255]);
+ assert.equal(await o.locator("#citaList button").filter({hasText:"Bela"}).locator("canvas").count(),0);
+ assert.match(await item.locator(".crRef").innerText(),/^Cita [A-F0-9]{8}$/);
+ await o.locator("#citaList button").filter({hasText:"Alba García"}).click();
  await wait(o,"Quiero hablar con Dairovis.");await click(o,"Intervenir");
  await wait(o,"Dairovis atiende");await post(o,"Hola Alba, te atiendo personalmente.");
  await wait(a,"Hola Alba, te atiendo personalmente.");
+ await o.locator("dialog .crIdentity canvas").waitFor();
+ await o.locator(".crLog .crFace-guest canvas").first().waitFor();
+ await wait(a,"Dairovis · Salón");assert.equal(await a.locator(".crFace-owner img").count(),0);
+ assert.ok(await a.locator(".crLog .crLogo").count()>=2);
+ a.once("dialog",d=>d.accept());await click(a,"Quitar foto");await wait(a,"Foto eliminada");
+ assert.equal((await photo(sa)).pixels,null);
+ assert.equal((await ok(owner.db,"eli_cita_foto_owner",{room_id:ra.id})).rev,0);
+ assert.equal(await a.locator(".crFace-guest canvas").count(),0);
+ await o.locator("dialog .crIdentity canvas").waitFor({state:"detached"});
+ console.log("PASS owner list picture and reference, role separation, immediate removal and owner refresh");
  await post(a,"¿Cuál es mi horario?");await wait(o,"¿Cuál es mi horario?");
  assert.equal((await msg(sa)).messages.at(-1).sender,"guest");
- assert.ok(!JSON.stringify(await msg(sb)).includes("Alba"));
+ assert.ok(!JSON.stringify(await msg(sb)).includes("Alba García"));
  await click(o,"Devolver a ELI");await wait(o,"ELI atiende");
  await post(a,"¿Cuándo es mi cita?");await wait(a,"Tengo anotado");
  await click(o,"Volver");
@@ -148,7 +194,7 @@ try{
  await deny(other.db,"eli_cita_owner",{action:"send",room_id:ra.id,message:"no",nonce:randomUUID()});
  await deny(anon,"eli_cita_guest",{secret:sa,room_id:rb.id});
  await deny(anon,"eli_cita_guest",{secret:rand()});
- const bid=sql("select booking from private.eli_cita where first_name='Alba'");
+ const bid=sql("select booking from private.eli_cita where first_name='Alba García'");
  await deny(anon,"club_eli_chat_ticket",{p_id:bid,p_ticket:rand(),p_proof:rand()});
  assert.equal((await fetch("http://127.0.0.1:8000",{method:"POST",headers:{origin,"Content-Type":"application/json"},body:JSON.stringify({secret:rand()})})).status,403);
  const nonce=randomUUID();
@@ -157,21 +203,23 @@ try{
  const log=(await msg(sb)).messages;assert.equal(log.filter(m=>m.request===nonce).length,0);
  assert.equal(log.filter(m=>m.body.includes("<b>")).length,1);
  await b.reload();await wait(b,"<b>texto del chat</b>");assert.equal(await b.locator(".crLog b").count(),0);
- await msg(sb,{finish:true});await deny(anon,"eli_cita_guest",{secret:sb});
- sql("update private.eli_cita set expires=now()-interval '1 second' where first_name='Alba'");
+ await photo(sb,{op:"save",pixels:"A".repeat(16384)});
+ await msg(sb,{finish:true});await deny(anon,"eli_cita_foto",{secret:sb});
+ assert.equal(sql("select count(*) from private.eli_cita where avatar is not null"),"0");await deny(anon,"eli_cita_guest",{secret:sb});
+ sql("update private.eli_cita set expires=now()-interval '1 second' where first_name='Alba García'");
  await deny(anon,"eli_cita_guest",{secret:sa});
  assert.equal((await list()).length,2);
  console.log("PASS copied link, ordinary user, wrong proof, foreign room, retry, literal rendering, closure and expiry");
  const studio=randomUUID(),ss=rand();
- sql("insert into public.estudio_reservas(id,titular,nombre,servicio,fecha,hora,total) values('"+studio+"','"+other.uid+"','Luz','Lifting',current_date+4,'15:00',200)");
+ sql("insert into public.estudio_reservas(id,titular,nombre,servicio,fecha,hora,total) values('"+studio+"','"+other.uid+"','Luz López','Lifting',current_date+4,'15:00',200)");
  await deny(owner.db,"eli_cita_estudio",{booking_id:studio,secret:rand()});
  assert.equal(await ok(other.db,"eli_cita_estudio",{booking_id:studio,secret:ss}),true);
  assert.equal(await ok(other.db,"eli_cita_estudio",{booking_id:studio,secret:ss}),true);
- assert.equal((await msg(ss)).name,"Luz");
+ assert.equal((await msg(ss)).name,"Luz López");
  const card=randomUUID(),ticket=rand();
- sql("insert into club.appointment_requests(id,member_id,service,preference,verification_snapshot) values('"+card+"',76,'unas|Gel','Tarde','{\"name\":\"Sol\",\"total\":300}')");
+ sql("insert into club.appointment_requests(id,member_id,service,preference,verification_snapshot) values('"+card+"',76,'unas|Gel','Tarde','{\"name\":\"Sol Pérez\",\"total\":300}')");
  const issue=t=>ok(anon,"club_eli_chat_ticket",{p_id:card,p_ticket:ticket,p_card:true,p_token:t});
  assert.equal(await issue("wrong"),false);assert.equal(await issue("fixture-member"),true);
- assert.equal((await ok(anon,"club_eli_chat_context",{p_ticket:ticket})).name,"Sol");
+ assert.equal((await ok(anon,"club_eli_chat_context",{p_ticket:ticket})).name,"Sol Pérez");
  console.log("PASS Studio authenticated owner and Club card credentials");
 }finally{await browser.close();server.closeAllConnections();server.close()}
