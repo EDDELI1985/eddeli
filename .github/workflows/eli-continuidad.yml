@@ -1,0 +1,95 @@
+name: ELI Brain · comparative · isolated browser QA
+on:
+  push:
+    branches: [eli-brain-general-qa-20270101]
+    paths: ['supabase/tests/eli-continuity-live.mjs', '.github/workflows/eli-continuidad.yml']
+permissions:
+  contents: read
+jobs:
+  continuity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ba5fca5275eac7281118ca458e74274804c8ca5c
+          sparse-checkout: supabase/tests
+          path: previous-ui
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 0410e692774bc3b7e41b70ff262596238f7f7752
+          sparse-checkout: supabase/functions
+          path: before
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test supabase/tests/eli-*.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.45.5
+      - name: Start isolated Auth, PostgREST and PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/eli-dialog-test"
+          mkdir -p "$root"
+          cd "$root"
+          supabase init
+          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$root/start.log" 2>&1 || { echo "Supabase startup failed"; exit 1; }
+          umask 077
+          supabase status -o env > "$root/runtime.env"
+          cd "$GITHUB_WORKSPACE"
+          python3 - <<'PY' > "$root/setup.sql"
+          from pathlib import Path
+          roles=Path("previous-ui/supabase/tests/eli-v27-ui-roles.sql").read_text()
+          print(roles[:roles.index("-- The UI's presence")]+roles[roles.index("grant select on public.whatseli_contacts"):])
+          print("grant all on public.whatseli_messages to service_role; grant usage,select on all sequences in schema public to service_role;")
+          print("create table private.eli_control_audit(id bigint generated always as identity primary key, actor uuid, happened_at timestamptz default now(), action text, request_id uuid);")
+          print("alter table private.eli_control_audit enable row level security;")
+          for stamp in ("20261206231500","20261206235000"):
+              print(next(Path("supabase/migrations").glob(stamp+"_*")).read_text())
+          audit=next(Path("supabase/migrations").glob("20261211201057_*")).read_text()
+          print(audit[audit.index("create or replace function public.eli_v21_audit"):])
+          print("revoke all on function public.eli_v21_audit(uuid,uuid,text) from public,anon,authenticated;grant execute on function public.eli_v21_audit(uuid,uuid,text) to service_role;")
+          print(Path("supabase/patches/eli_v29_anticipation.sql").read_text().split("-- A visit")[0])
+          print(Path("supabase/patches/eli_owner_outcomes.sql").read_text())
+          print("notify pgrst,'reload schema';")
+          PY
+          docker exec -i supabase_db_eli-dialog-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/setup.sql"
+          openssl rand -hex 18 > "$root/qa-pass"
+      - name: Save, sign out, restart chat, restore, compare and check isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/eli-dialog-test"
+          set -a; source "$root/runtime.env"; set +a
+          export TEST_PASSWORD="$(cat "$root/qa-pass")"
+          node supabase/tests/eli-continuity-live.mjs seed
+          node supabase/tests/eli-continuity-live.mjs restore
+      - name: Prepare isolated browser
+        run: |
+          root="$RUNNER_TEMP/eli-dialog-test"
+          npm install --prefix "$root" --ignore-scripts --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4
+          echo "ELI_V27_BROWSER=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Compare deployed source and candidate in WhatsEli with Groq
+        env:
+          ELI_QA_GROQ_BRAIN_GENERAL: ${{ secrets.ELI_QA_GROQ_BRAIN_GENERAL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/eli-dialog-test"
+          set -a; source "$root/runtime.env"; set +a
+          export TEST_PASSWORD="$(cat "$root/qa-pass")"
+          export ELI_V27_UI_DEPS="$root"
+          for variant in before dialogue strategy; do
+            QA_CASE="$variant" timeout 110s node --test supabase/tests/eli-owner-ui.mjs
+            docker exec supabase_db_eli-dialog-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "update public.whatseli_messages set created_at=now()-interval '2 hours' where created_at>now()-interval '1 hour';"
+          done

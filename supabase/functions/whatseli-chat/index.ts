@@ -1,3 +1,4 @@
+import { weeklyRequest, goalFollow, readyText, needsStrategy, creativePlan, secretText } from "../_shared/eli-general.ts";
 import { ownerAnalysis, ownerIntent, selector } from "../_shared/eli-owner-analysis.ts";
 import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
 import { ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
@@ -11,7 +12,7 @@ import { answerPublic } from "./publico.ts";
 
 // Enable the accepted paths only on the EDDELI deployment. An explicit
 // project setting (including "false") always takes precedence.
-function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED" | "ELI_DIALOGUE_ENABLED" | "ELI_CONTINUITY_ENABLED" | "ELI_ANALYSIS_ENABLED", base: string) {
+function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED" | "ELI_DIALOGUE_ENABLED" | "ELI_CONTINUITY_ENABLED" | "ELI_ANALYSIS_ENABLED" | "ELI_GENERAL_ENABLED", base: string) {
  const flag=Deno.env.get(name);
  return flag===undefined ? base==="https://ywkqfmxtceyktovyzhbt.supabase.co" : flag==="true";
 }
@@ -77,7 +78,10 @@ Deno.serve(async req=>{
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  const analysisOn=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base)&&eliReleaseEnabled("ELI_ANALYSIS_ENABLED",base);
- if(!aiReply&&!(analysisOn&&ownerIntent(msg)))aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ const general=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base)&&eliReleaseEnabled("ELI_DIALOGUE_ENABLED",base)&&eliReleaseEnabled("ELI_GENERAL_ENABLED",base);
+ const naturalGoal=general&&analysisOn&&!aiReply?weeklyRequest(msg):null;
+ const strategy=general&&analysisOn&&!aiReply&&needsStrategy(msg);
+ if(!aiReply&&!naturalGoal&&!strategy&&!(general&&creativePlan(msg))&&!(analysisOn&&ownerIntent(msg)))aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="representative"&&personalMemoryQuestion.test(msg)){
   aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
@@ -106,7 +110,16 @@ Deno.serve(async req=>{
  let answeredLocally=false;
  const pick=analysisOn?selector(groqKey):undefined;
  if(!aiReply&&pick){
-  const turn=await ownerAnalysis(identity,msg,rpc,pick);
+  const goal=naturalGoal??(general&&goalFollow(msg)?weeklyRequest(msg,await readOwnerHistory().catch(()=>[])):null);
+  const query=goal?"Plan para conseguir "+goal+" reservas en 7 días":strategy?"Qué aprendiste de mis reservas":msg;
+  const turn=await ownerAnalysis(identity,query,rpc,pick);
+  if(strategy&&turn?.answer.startsWith("en tu balance")){
+   const evidence=turn.answer.replace("en tu balance, de ","De ").replace(/ Comparé tres métodos con \d+ cortes posteriores\. El de menor error fue [^.]+\./,"");
+   turn.answer="Antes de gastar dinero, averiguaría si faltan consultas o si cuesta convertirlas en citas. Los horarios por sí solos no confirman una caída de visitas ni su causa. "+evidence+
+    "\nDurante tres días de apertura, pregunta en tu estado de WhatsApp qué servicio y franja interesan. Anota consultas y reservas confirmadas por separado. Si te escriben pero pocas personas reservan, revisa los horarios que ofreces. Si casi nadie escribe, cambia el mensaje y compara otros tres días."+
+    "\nPuedes usar este texto\n«¿Qué servicio te gustaría hacerte y qué horario te viene mejor? Escríbenos y revisamos la agenda contigo.»";
+   turn.audit="razonamiento:parcial";
+  }
   if(turn){aiReply=turn.answer;audit=turn.audit;answeredLocally=true;}
  }
  if(continuityOn&&!aiReply){
@@ -173,14 +186,16 @@ Deno.serve(async req=>{
     if(!aiReply&&dialogue&&!temporary&&(needsAntecedent(msg)||numericRevision(msg)&&/^(?:me equivoqu[eé]|perd[oó]n|eran|en realidad)[, ]+(?:eran |son )?\d+[.!? ]*$/i.test(msg))&&!context.some(row=>row.sender==="user"&&!isMemoryMessage(row))){
      aiReply="¿qué tema quieres retomar? Dime a qué te refieres para no mezclarlo con otra conversación.";
     }
+    if(general&&!aiReply&&secretText(temporary||msg))aiReply="Evita incluir claves o contraseñas. Describe el problema sin esos datos y te ayudo.";
     if(!aiReply)aiReply=await ownerReasoning(temporary||msg,context,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,outcomes=>{
      const verified=outcomes.filter(entry=>entry.status==="verified").length;
      evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
      console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
-    },brain,dialogue,continuityOn);
+    },brain,dialogue,continuityOn,general);
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+evidenceStatus;
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
+    if(general&&!aiReply)aiReply="No pude obtener una respuesta completa ahora. Inténtalo de nuevo en un momento.";
     if(error?.message==="GROQ_LIMIT")aiReply="Groq alcanzó su cuota. Puedes seguir consultando los estados del monitor, incidencias, memoria y tareas desde este chat.";
     if(msg.toUpperCase()===confirmRestore)aiReply="No pude verificar el restablecimiento.";
    }
@@ -197,7 +212,7 @@ Deno.serve(async req=>{
  const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
  // Preserve explicit copy-ready text. Never strip private or action markers.
  const copyOnly=dialogue&&audit==="razonamiento:respondida"&&typeof aiReply==="string"&&
-  /^(?:redacta|escribe|crea|genera)\b/i.test(msg)&&/\b(?:solo el texto|solo el mensaje|listo para copiar)[.! ]*$/i.test(msg)&&
+  ((general&&readyText(msg))||/^(?:redacta|escribe|crea|genera)\b/i.test(msg)&&/\b(?:solo el texto|solo el mensaje|listo para copiar)[.! ]*$/i.test(msg))&&
   !/^(?:Consulta privada|Memoria administrativa|Ficha privada|Agenda administrativa|Aviso privado)/.test(aiReply);
  let reply=(identity==="owner"&&!copyOnly?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
  if(!answeredLocally&&!(dialogue&&(isDialogueReply(reply)||audit?.startsWith("razonamiento:")))&&!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
