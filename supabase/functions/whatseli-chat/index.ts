@@ -1,3 +1,4 @@
+import { ownerAnalysis, ownerIntent, selector } from "../_shared/eli-owner-analysis.ts";
 import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
 import { ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
 import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
@@ -10,7 +11,7 @@ import { answerPublic } from "./publico.ts";
 
 // Enable the accepted paths only on the EDDELI deployment. An explicit
 // project setting (including "false") always takes precedence.
-function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED", base: string) {
+function eliReleaseEnabled(name: "ELI_BRAIN_ENABLED" | "ELI_RECOVERY_ENABLED" | "ELI_DIALOGUE_ENABLED" | "ELI_CONTINUITY_ENABLED" | "ELI_ANALYSIS_ENABLED", base: string) {
  const flag=Deno.env.get(name);
  return flag===undefined ? base==="https://ywkqfmxtceyktovyzhbt.supabase.co" : flag==="true";
 }
@@ -75,12 +76,13 @@ Deno.serve(async req=>{
  giftCardTopic.test(msg)&&(identity!=="owner"||/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/i.test(msg))?await giftCardReply(msg,rpc):null;
  if(!aiReply&&identity==="client")aiReply=await clientMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="client")aiReply=await clientHelpfulReply(msg,lastMessage,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
- if(!aiReply)aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
+ const analysisOn=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base)&&eliReleaseEnabled("ELI_ANALYSIS_ENABLED",base);
+ if(!aiReply&&!(analysisOn&&ownerIntent(msg)))aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
  if(!aiReply&&identity==="representative"&&personalMemoryQuestion.test(msg)){
   aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
  }
- const continuityOn=identity==="owner"&&Deno.env.get("ELI_CONTINUITY_ENABLED")==="true"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
+ const continuityOn=identity==="owner"&&eliReleaseEnabled("ELI_CONTINUITY_ENABLED",base)&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
  const scoped=continuityOn?{apikey:publicKey,Authorization:token}:headers;
  const publicTopic=identity==="owner"&&!(continuityOn&&continuityMessage(msg))?naturalPublicTopic(msg):null;
  const brain=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
@@ -100,15 +102,20 @@ Deno.serve(async req=>{
  if(!aiReply&&correction)aiReply=await ownerWork("Corrige la decisión "+correction[1].trim()+": "+correction[2].trim(),rid,rpc).catch(()=>memoryOutput+" No pude verificar el guardado.");
  let audit=null;
  let relevant=[];
- const dialogue=brain&&Deno.env.get("ELI_DIALOGUE_ENABLED")==="true";
+ const dialogue=brain&&eliReleaseEnabled("ELI_DIALOGUE_ENABLED",base);
  let answeredLocally=false;
+ const pick=analysisOn?selector(groqKey):undefined;
+ if(!aiReply&&pick){
+  const turn=await ownerAnalysis(identity,msg,rpc,pick);
+  if(turn){aiReply=turn.answer;audit=turn.audit;answeredLocally=true;}
+ }
  if(continuityOn&&!aiReply){
   const turn=await continuity(identity,msg,rid,rpc,async()=>{
    const r=await fetch(root+filter+"&sender=eq.user&select=sender,body,created_at&order=id.desc&limit=250",
     {headers:scoped,signal:AbortSignal.timeout(3000)});
    if(!r.ok)throw Error("Owner history unavailable");
    return r.json();
-  });
+  },Date.now(),pick);
   if(turn){aiReply=turn.answer;audit=turn.audit;answeredLocally=true;}
  }
  if(dialogue&&!aiReply){

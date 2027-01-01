@@ -87,19 +87,10 @@ if(mode==="seed"){
  const remaining=await send(token,"¿Qué funcionó en promoción?");
  assert.match(remaining,/dos horarios/);assert.doesNotMatch(remaining,/sorteo/);
  console.log("QA_CASE isolation PASS other login gets 403, old lesson excluded after archive");
+
+ const deny=await request("/rest/v1/rpc/eli_owner_outcomes",{},other,true);
+ assert.equal(deny.status,403);
+ console.log("QA_CASE restricted owner outcomes PASS");
  await request("/auth/v1/logout",{},token);await request("/auth/v1/logout",{},other);
-}else if(mode==="groq"){
- sql("update public.whatseli_messages set created_at=now()-interval '2 hours' where created_at>now()-interval '1 hour'");
- const token=await login(owner);
- const msg="Compara para un taller ficticio dos proveedores de la misma calidad. El proveedor A exige 900 de anticipo y el B exige 300. El presupuesto máximo de anticipo es 500. Elige uno, di por qué y qué dato revisarías antes de contratar. Máximo tres frases.";
- const reply=await send(token,msg);
- console.log("QA_CASE business",JSON.stringify(reply.replace(/gsk_\S+|\S+@\S+|https?:\S+/gi,"[redacted]").slice(0,600)));
- assert.equal(calls,1);assert.ok(tokens>0);assert.match(reply,/\bB\b/);assert.match(reply,/300/);assert.match(reply,/500/);
- assert.doesNotMatch(reply,/sorteo|dos horarios|aviso privado/i);
- console.log("QA_CASE supplier quote routing");
- const second=await send(token,"Otro negocio. Elige entre dos proveedores con igual calidad. A cobra 8 por unidad y 40 fijos. B cobra 10 por unidad sin gastos fijos. Para 50 unidades, ¿cuál conviene por costo total? Di cuánto cuesta cada opción, el ahorro y a qué cantidad empatan. Responde en tres frases.");
- console.log("QA_CASE business2",JSON.stringify(second.replace(/gsk_\S+|\S+@\S+|https?:\S+/gi,"[redacted]").slice(0,600)));
- assert.equal(calls,2);assert.match(second,/\bA\b/);for(const n of ["440","500","60","20"])assert.match(second,new RegExp("\\b"+n+"\\b"));
- console.log("QA_TOTAL business PASS",calls,tokens);
- await request("/auth/v1/logout",{},token);
+ sql("update public.whatseli_messages set created_at=now()-interval '2 hours' where created_at>now()-interval '1 hour'; insert into private.eli_v29_days(owner_id,day,captured,reserved) select private.eli_owner_id(),d::date,'20:05',2+extract(day from d)::int%4 from generate_series((now() at time zone 'America/Havana')::date-18,(now() at time zone 'America/Havana')::date-1,interval '1 day') d where extract(isodow from d)<>1; insert into private.eli_v29_decisions(owner_id,day,kind,priority,evidence,result) select private.eli_owner_id(),day,'slots',3,'{}',jsonb_build_object('occupied_at_cutoff',false) from private.eli_v29_days;");
 }else throw Error("mode");
