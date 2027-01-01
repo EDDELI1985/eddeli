@@ -1,4 +1,4 @@
-import { ownerDialogue, isDialogueReply } from "../_shared/eli-dialogue.ts";
+import { ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
 import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
 import { handleScheduledRecovery } from "../_shared/eli-scheduled-recovery.ts";
 import { brainTool, personalMemoryQuestion, privateMemoryReasoning, clientMemoryReply, answer, clientHelpfulReply, operationTaskReply, naturalPublicTopic, operationsPattern, operationalReview, publicResearch, ownerCorrection, representativeMemoryReply, elianneUserId, representativeReply, verifiedEliIdentity, ownerToolsReply, staffPaymentReply, giftCardTopic, giftCardReply, staffAgendaReply, memoryOutput, temporaryPattern, isMemoryMessage, privateContextSeparator, managePattern, taskPattern, listPattern, investigatePattern, ownerWork, monitorInvestigation, approvedMemoryPreferences, incidentSummary, naturalInvestigation, clubAndAdminReport, diagnosticsCommand, confirmRestore, memoryKeywords, relevantMemory, historicalSummary, ownerReasoning, cors, respond, runAdministrativeTool } from "../_shared/eli-v25-engine.ts";
@@ -150,7 +150,11 @@ Deno.serve(async req=>{
     if(!relevant.length&&memoryKeywords(msg).length)relevant=await relevantMemory(rpc,msg).catch(()=>[]);
     let evidenceStatus="respondida";
     if(brain&&!temporary)aiReply=await brainTool(identity,msg,null,recent,rpc,groqKey);
-    if(!aiReply)aiReply=await ownerReasoning(temporary||msg,recent,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,outcomes=>{
+    const context=dialogue?activeConversation(recent):recent;
+    if(!aiReply&&dialogue&&!temporary&&(needsAntecedent(msg)||numericRevision(msg)&&/^(?:me equivoqu[eé]|perd[oó]n|eran|en realidad)[, ]+(?:eran |son )?\d+[.!? ]*$/i.test(msg))&&!context.some(row=>row.sender==="user"&&!isMemoryMessage(row))){
+     aiReply="¿qué tema quieres retomar? Dime a qué te refieres para no mezclarlo con otra conversación.";
+    }
+    if(!aiReply)aiReply=await ownerReasoning(temporary||msg,context,rpc,groqKey,approvedMemoryPreferences(relevant),relevant,false,outcomes=>{
      const verified=outcomes.filter(entry=>entry.status==="verified").length;
      evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
      console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
@@ -172,8 +176,12 @@ Deno.serve(async req=>{
  const toolsReply=aiReply?null:await ownerToolsReply(identity,msg,rpc).catch(()=>"No pude consultar el estado administrativo en este momento.");
  const paymentReply=toolsReply?null:staffPaymentReply(role,msg);
  const agendaReply=aiReply||identity==="owner"||toolsReply||paymentReply?null:await staffAgendaReply(role,msg,lastMessage,rpc).catch(()=>null);
- let reply=(identity==="owner"?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
- if(!answeredLocally&&!(dialogue&&isDialogueReply(reply))&&!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
+ // Preserve explicit copy-ready text. Never strip private or action markers.
+ const copyOnly=dialogue&&audit==="razonamiento:respondida"&&typeof aiReply==="string"&&
+  /^(?:redacta|escribe|crea|genera)\b/i.test(msg)&&/\b(?:solo el texto|solo el mensaje|listo para copiar)[.! ]*$/i.test(msg)&&
+  !/^(?:Consulta privada|Memoria administrativa|Ficha privada|Agenda administrativa|Aviso privado)/.test(aiReply);
+ let reply=(identity==="owner"&&!copyOnly?"Dairovis, ":"")+(aiReply??toolsReply??paymentReply??agendaReply??answer(msg,previous).reply);
+ if(!answeredLocally&&!(dialogue&&(isDialogueReply(reply)||audit?.startsWith("razonamiento:")))&&!gate&&!isV27&&identity==="owner"&&!reply.startsWith("Dairovis, "+memoryOutput)){
   try{
    if(!relevant.length)relevant=await relevantMemory(rpc,msg);
    if(relevant.length){

@@ -201,3 +201,35 @@ test("non-owner session never calls owner diagnostics",async()=>{
  assert.doesNotMatch(result,/límite de peticiones/);assert.ok(!calls.includes("eli_diagnostic_task"));
  role="admin";
 });
+
+test("correction re-evaluates the user's facts on 120B without anchoring to the old answer",async()=>{
+ messages.length=0;env.WHATSELI_GROQ_API_KEY="fixture";
+ messages.push(...pair("Un tren lleva 83 personas y hay 5 vagones.","Resultado anterior erróneo").map(row=>({...row,created_at:new Date().toISOString()})));
+ await send("Me equivoqué, eran 98 personas. Mantén los vagones.");
+ assert.equal(provider.model,"openai/gpt-oss-120b");
+ assert.ok(!provider.messages.some(row=>row.role==="assistant"));
+ assert.match(JSON.stringify(provider.messages),/83 personas/);
+ assert.match(JSON.stringify(provider.messages),/98 personas/);
+ assert.match(provider.messages[0].content,/operación inversa/);
+ delete env.WHATSELI_GROQ_API_KEY;
+});
+test("stale follow-up asks for the missing topic rather than leaking an old chat",async()=>{
+ messages.splice(0,messages.length,...pair("Un ejemplo antiguo privado","Una respuesta antigua").map(row=>({...row,created_at:new Date(Date.now()-1900000).toISOString()})));
+ calls.length=0;env.WHATSELI_GROQ_API_KEY="fixture";
+ assert.match(await send("¿y ahora?"),/tema quieres retomar/);
+ assert.ok(!calls.includes("completions"));delete env.WHATSELI_GROQ_API_KEY;
+});
+test("implicit memory context does not append raw notes to the answer",async()=>{
+ messages.length=0;env.WHATSELI_GROQ_API_KEY="fixture";
+ notes.splice(0,notes.length,{kind:"note",note:"prefiero respuestas breves"});
+ const text=await send("respuestas");
+ assert.doesNotMatch(text,/Recuerdos privados relacionados|prefiero respuestas breves/);
+ delete env.WHATSELI_GROQ_API_KEY;
+});
+
+test("requested copy-ready messages omit the owner's personal greeting",async()=>{
+ messages.length=0;env.WHATSELI_GROQ_API_KEY="fixture";
+ const answer=await send("Redacta un aviso de apertura. Solo el texto.");
+ assert.equal(answer,"Una propuesta de ejemplo.");
+ delete env.WHATSELI_GROQ_API_KEY;
+});

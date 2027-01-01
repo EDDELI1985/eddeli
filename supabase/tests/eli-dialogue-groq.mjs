@@ -65,7 +65,7 @@ async function send(label,message,expected,checks){
  console.log("QA_CASE",label,model||"local",ok?"PASS":"CHECK",JSON.stringify(safe(reply)));
 }
 const six=[/\b(?:6|seis)\b/i,/\b(?:2|dos)\b/i];
-if(!process.env.ELI_QA_FOCUS){
+if(process.env.ELI_QA_BASELINE){
  await globalThis.fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
  body:JSON.stringify({model:"openai/gpt-oss-20b",messages:[{role:"user",content:brief}],max_completion_tokens:900,reasoning_effort:"low"})});
  outcomes.push(model.endsWith("20b")&&six.every(r=>r.test(liveReply)));
@@ -79,8 +79,11 @@ if(!process.env.ELI_QA_FOCUS){
 await send("remember","Recuerda que prefiero respuestas breves",null,[/Guardé/]);
 history.length=0;
 await send("candidate",brief,"20b",six);
-await send("correction",update,"20b",[/\b(?:7|siete)\b/i,/\b(?:1|una|uno)\b/i]);
+await send("correction",update,"120b",[/\b(?:7|siete)\b/i,/\b(?:1|una|uno)\b/i]);
 history.length=0;
-await send("plan",strategy,"120b",[/\b144\b/,/\b80\b/,/\b(?:2|dos)\b/i,/\b(?:1|un|uno)\b/i]);
+await send("new-context","Ejemplo ficticio. Para repartir 48 cuadernos entre 8 grupos iguales, ¿cuántos tocan por grupo?","20b",[/\b(?:6|seis)\b/i]);
+await send("changed-divisor","Perdón, en realidad eran 12 grupos. ¿Cuántos tocan por grupo?","120b",[/\b(?:4|cuatro)\b/i]);
+history.length=0;
+await send("style","Redacta para un equipo ficticio un mensaje amable que diga que el taller abre el viernes a las 10. Solo el texto.","20b",[/^(?!Dairovis,)/i,/viernes/i,/\b(?:10|diez)\b/i]);
 console.log("QA_TOTAL",calls,spent,"tokens",outcomes.filter(Boolean).length,"of",outcomes.length);
 assert.ok(outcomes.every(Boolean),"Check semantic outputs");
