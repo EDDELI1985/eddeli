@@ -65,3 +65,15 @@ test("recalculate after an explicit resume, never jump across a topic change",as
  assert.match((await ask(q,[back,row(compare)])).answer,/elegiría B/);
  assert.doesNotMatch((await ask(q,[row("Hablemos de otra cosa"),back,row(compare)])).answer,/elegiría B/);
 });
+
+test("supplier unit charge does not route to a salon calendar, real collections still do",async()=>{
+ globalThis.Deno={env:{get:()=>undefined}};
+ const {ownerReasoning}=await import("../functions/_shared/eli-v25-engine.ts");
+ const calls=[];
+ const read=async(name)=>{calls.push(name);return Response.json(null,{status:503})};
+ const check=msg=>ownerReasoning(msg,[],read,null,[],[],false,()=>{},true,true,true);
+ await check("Compara dos proveedores de igual calidad. A cobra 8 por unidad y B cobra 10 por unidad. ¿Cuál conviene por costo total?");
+ assert.deepEqual(calls,[]);
+ await check("¿Cuánto cobramos hoy en el salón?");
+ assert.deepEqual(calls,["eli_chat_operational_read"]);
+});

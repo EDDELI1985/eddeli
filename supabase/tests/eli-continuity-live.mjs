@@ -96,6 +96,7 @@ if(mode==="seed"){
  console.log("QA_CASE business",JSON.stringify(reply.replace(/gsk_\S+|\S+@\S+|https?:\S+/gi,"[redacted]").slice(0,600)));
  assert.equal(calls,1);assert.ok(tokens>0);assert.match(reply,/\bB\b/);assert.match(reply,/300/);assert.match(reply,/500/);
  assert.doesNotMatch(reply,/sorteo|dos horarios|aviso privado/i);
+ console.log("QA_CASE supplier quote routing");
  const second=await send(token,"Otro negocio. Elige entre dos proveedores con igual calidad. A cobra 8 por unidad y 40 fijos. B cobra 10 por unidad sin gastos fijos. Para 50 unidades, ¿cuál conviene por costo total? Di cuánto cuesta cada opción, el ahorro y a qué cantidad empatan. Responde en tres frases.");
  console.log("QA_CASE business2",JSON.stringify(second.replace(/gsk_\S+|\S+@\S+|https?:\S+/gi,"[redacted]").slice(0,600)));
  assert.equal(calls,2);assert.match(second,/\bA\b/);for(const n of ["440","500","60","20"])assert.match(second,new RegExp("\\b"+n+"\\b"));
