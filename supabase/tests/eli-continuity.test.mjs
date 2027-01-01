@@ -77,3 +77,12 @@ test("supplier unit charge does not route to a salon calendar, real collections 
  await check("¿Cuánto cobramos hoy en el salón?");
  assert.deepEqual(calls,["eli_chat_operational_read"]);
 });
+
+test("replay of the live 120B reply in run 53063130973 keeps amounts but removes an invented euro unit",async()=>{
+ const {groundedAmounts}=await import("../functions/_shared/eli-continuity.ts");
+ const question="Compara para un taller ficticio dos proveedores de la misma calidad. El proveedor A exige 900 de anticipo y el B exige 300. El presupuesto máximo de anticipo es 500. Elige uno, di por qué y qué dato revisarías antes de contratar. Máximo tres frases.";
+ const reply="Dairovis, El proveedor B es el único que respeta el límite de anticipo de 500 €, pues su requisito es de 300 € frente a los 900 € del A. Lo elijo porque permite iniciar el proyecto sin sobrepasar el presupuesto disponible. Antes de contratar revisaría el costo total del suministro y los plazos de entrega para asegurarnos de que el ahorro inicial no implique gastos o demoras mayores.";
+ assert.equal(groundedAmounts(question,reply),reply.replaceAll("\u202f€",""));
+ assert.equal(groundedAmounts(question+" Los importes están en euros.",reply),reply);
+ assert.equal(groundedAmounts("elige","A cuesta 440 y B cuesta 500"),"A cuesta 440 y B cuesta 500");
+});

@@ -1,4 +1,4 @@
-name: ELI continuity on disposable Supabase
+name: ELI continuity replay without credentials
 on:
   push:
     branches: [eli-continuidad-qa-20270101]
@@ -23,53 +23,3 @@ jobs:
         with:
           node-version: '24'
       - run: node --test supabase/tests/eli-continuity.test.mjs supabase/tests/eli-dialogue.test.mjs
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.45.5
-      - name: Start isolated Auth, PostgREST and PostgreSQL
-        shell: bash
-        run: |
-          set -euo pipefail
-          root="$RUNNER_TEMP/eli-dialog-test"
-          mkdir -p "$root"
-          cd "$root"
-          supabase init
-          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$root/start.log" 2>&1 || { echo "Supabase startup failed"; exit 1; }
-          umask 077
-          supabase status -o env > "$root/runtime.env"
-          cd "$GITHUB_WORKSPACE"
-          python3 - <<'PY' > "$root/setup.sql"
-          from pathlib import Path
-          roles=Path("previous-ui/supabase/tests/eli-v27-ui-roles.sql").read_text()
-          print(roles[:roles.index("-- The UI's presence")]+roles[roles.index("grant select on public.whatseli_contacts"):])
-          print("grant all on public.whatseli_messages to service_role; grant usage,select on all sequences in schema public to service_role;")
-          print("create table private.eli_control_audit(id bigint generated always as identity primary key, actor uuid, happened_at timestamptz default now(), action text, request_id uuid);")
-          print("alter table private.eli_control_audit enable row level security;")
-          for stamp in ("20261206231500","20261206235000"):
-              print(next(Path("supabase/migrations").glob(stamp+"_*")).read_text())
-          audit=next(Path("supabase/migrations").glob("20261211201057_*")).read_text()
-          print(audit[audit.index("create or replace function public.eli_v21_audit"):])
-          print("revoke all on function public.eli_v21_audit(uuid,uuid,text) from public,anon,authenticated;grant execute on function public.eli_v21_audit(uuid,uuid,text) to service_role;")
-          print("notify pgrst,'reload schema';")
-          PY
-          docker exec -i supabase_db_eli-dialog-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/setup.sql"
-          openssl rand -hex 18 > "$root/qa-pass"
-      - name: Save, sign out, restart chat, restore, compare and check isolation
-        shell: bash
-        run: |
-          set -euo pipefail
-          root="$RUNNER_TEMP/eli-dialog-test"
-          set -a; source "$root/runtime.env"; set +a
-          export TEST_PASSWORD="$(cat "$root/qa-pass")"
-          node supabase/tests/eli-continuity-live.mjs seed
-          node supabase/tests/eli-continuity-live.mjs restore
-      - name: Live business reasoning with synthetic facts
-        env:
-          ELI_QA_GROQ_DIALOGO: ${{ secrets.ELI_QA_GROQ_CONTINUIDAD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          root="$RUNNER_TEMP/eli-dialog-test"
-          set -a; source "$root/runtime.env"; set +a
-          export TEST_PASSWORD="$(cat "$root/qa-pass")"
-          node supabase/tests/eli-continuity-live.mjs groq

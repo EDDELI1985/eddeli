@@ -160,3 +160,12 @@ async function summary(row:Row,rpc:Rpc){
  }
  return guided(intro+"me dijiste «"+body.replace(/\s+/g," ").slice(0,230)+(body.length>230?"…":"")+"». ¿Qué cambió desde entonces?");
 }
+
+// Unitless exercises must stay unitless. Do not silently convert prices.
+export function groundedAmounts(question:string,reply:string){
+ const marker=/[€$£]|\b(?:eur|euros?|cup|usd|d[oó]lares?|pesos?|gbp|mxn|cop|mlc|monedas?|divisas?)\b/i;
+ if(marker.test(question)||!marker.test(reply))return reply;
+ const stripped=reply.replace(/(\d)[ \u00a0\u202f]*(?:[€$£]|\b(?:eur|euros?|cup|usd|d[oó]lares?|pesos?|gbp|mxn|cop|mlc)\b)/gi,"$1")
+  .replace(/[€$£][ \u00a0\u202f]*(?=\d)/g,"");
+ return marker.test(stripped)?"¿En qué moneda están expresados los importes? Necesito confirmar la unidad para compararlos.":stripped;
+}

@@ -1,4 +1,4 @@
-import { continuityMessage } from "./eli-continuity.ts";
+import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
 import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
@@ -1213,7 +1213,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";
   }
-  return content;
+  return businessCase?groundedAmounts(msg,content):content;
  }
 }
 
