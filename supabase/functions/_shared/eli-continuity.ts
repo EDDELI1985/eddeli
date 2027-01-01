@@ -1,3 +1,4 @@
+import { localReport, semanticMatch, type Pick } from "./eli-owner-analysis.ts";
 // Owner-only continuity. The caller supplies a JWT-scoped history reader.
 // No SQL privileges, external destinations or action dispatcher in this module.
 type Rpc=(name:string,args:Record<string,unknown>)=>Promise<Response>;
@@ -16,7 +17,7 @@ const lesson=/^Experiencia \[([a-z ]{3,42})\] (fall[oó]|funcion[oó]): (.{3,440
 const privateStart=/^(?:Dairovis, )?(?:según tu historial|según tu experiencia|guardé el resultado|con los datos que diste|no encontré una conversación|no pude consultar el historial|no encontré resultados guardados)/i;
 const stress=/^(?:y )?si (?:vendo|vendemos) (?:un )?(\d{1,2})\s*% menos$/i;
 const tools=(s:string)=>save.test(s)||ask.test(s)||resume.test(s)||business.test(s)||stress.test(s);
-export const continuityMessage=(s:string)=>privateStart.test(s)||tools(tidy(s))||lesson.test(s);
+export const continuityMessage=(s:string)=>localReport(s)||privateStart.test(s)||tools(tidy(s))||lesson.test(s);
 const guided=(answer:string,audit="memoria:respondida"):Turn=>({answer,audit});
 const example="Para comparar, dime el volumen, el precio y los costos de cada opción en CUP. Por ejemplo, «Compara para promoción: A 10 ventas a 500 CUP, costo unitario 200, gastos fijos 600; B 8 ventas a 600 CUP, costo unitario 250, gastos fijos 300».";
 const record=(r:any)=>r?.kind==="note"&&!r.archived_at&&!r.completed_at&&typeof r.note==="string"?r.note.match(lesson):null;
@@ -114,7 +115,7 @@ function eligible(row:Row,now:number){
  !/^(?:recuerda|anota|guarda|corrige|elimina|completa|actualiza|crea una tarea|confirma|confirmo|solo para|correccion permanente|lista mis|mis tareas|publica|ejecuta|envia|restablece|autoriza|repara)\b/.test(plain(tidy(body)))&&
  (!continuityMessage(body)||business.test(tidy(body)));
 }
-function previousTopic(rows:Row[],back:RegExpMatchArray,now:number){
+async function previousTopic(rows:Row[],back:RegExpMatchArray,now:number,pick?:Pick){
  const topic=key(back[1]||"");
  if(topic==="ayer"||topic==="anteayer"){
   const target=new Date(Date.parse(day(new Date(now).toISOString()))-(topic==="ayer"?1:2)*86400000).toISOString().slice(0,10);
@@ -122,9 +123,13 @@ function previousTopic(rows:Row[],back:RegExpMatchArray,now:number){
  }
  const terms=topic.split(" ").filter(w=>w.length>=3&&!/^(?:los|las|del|con|para|una|por)$/.test(w));
  if(topic&&!terms.length)return;
- return rows.find(row=>eligible(row,now)&&terms.every(w=>key(row.body).split(/[^a-z0-9]+/).includes(w)));
+ const pool=rows.filter(row=>eligible(row,now));
+ const exact=pool.find(row=>terms.every(w=>key(row.body).split(/[^a-z0-9]+/).includes(w)));
+ if(exact||!topic||!pick)return exact;
+ const index=await semanticMatch(topic,pool.map(row=>row.body),pick);
+ return index<0?undefined:pool[index];
 }
-export async function continuity(identity:string,message:string,rid:string,rpc:Rpc,history:Reader,now=Date.now()):Promise<Turn|null>{
+export async function continuity(identity:string,message:string,rid:string,rpc:Rpc,history:Reader,now=Date.now(),pick?:Pick):Promise<Turn|null>{
  if(identity!=="owner")return null;
  const s=tidy(message),log=s.match(save),read=s.match(ask),back=s.match(resume),compare=s.match(business),less=s.match(stress);
  if(!log&&!read&&!back&&!compare&&!less)return null;
@@ -137,7 +142,7 @@ export async function continuity(identity:string,message:string,rid:string,rpc:R
    const anchor=rows.findIndex(row=>!stress.test(tidy(row.body)));
    const recent=rows[anchor], age=now-Date.parse(recent?.created_at||"");
    const resumed=recent&&tidy(recent.body).match(resume);
-   const source=resumed?previousTopic(rows.slice(anchor+1),resumed,now):recent;
+   const source=resumed?await previousTopic(rows.slice(anchor+1),resumed,now,pick):recent;
    const match=source&&tidy(source.body).match(business);
    if(!match||!eligible(source,now)||!(age>=-1000&&age<1800000)||anchor>3)
     return guided("¿Qué dos opciones quieres comparar con menos ventas?","razonamiento:sin_evidencia");
@@ -145,7 +150,7 @@ export async function continuity(identity:string,message:string,rid:string,rpc:R
    if(resumed)result.answer="según tu historial del "+label(source.created_at)+" en Cuba, "+result.answer;
    return result;
   }
-  const found=previousTopic(rows,back!,now);
+  const found=await previousTopic(rows,back!,now,pick);
   if(!found)return guided("no encontré una conversación visible sobre ese tema entre los últimos 250 mensajes de hasta 90 días. ¿Recuerdas otra palabra?");
   return await summary(found,rpc);
  }catch{return guided(log?"No pude verificar que se guardara la experiencia.":"no pude consultar el historial privado. Inténtalo más tarde.","memoria:error")}
