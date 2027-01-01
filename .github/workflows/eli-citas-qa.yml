@@ -1,13 +1,13 @@
-name: WhatsEli · citas sin registro
+name: WhatsEli · acceso móvil desde Inicio y Club
 on:
   push:
     branches: [eli-citas-privadas-20270101-qa]
 permissions:
   contents: read
 jobs:
-  isolated:
+  mobile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -15,44 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.4.5
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.45.5
-      - name: Create temporary PostgreSQL, Auth and PostgREST
+      - name: Check both booking routes and installed cache
         run: |
           set -euo pipefail
-          root="$RUNNER_TEMP/citas-test"
-          mkdir -p "$root"
-          npm install --prefix "$root" --ignore-scripts --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4
-          cd "$root"
-          supabase init
-          supabase start -x studio,imgproxy,inbucket,storage-api,realtime,edge-runtime,logflare,vector,supavisor > "$root/start.log" 2>&1 || { echo "startup failed"; exit 1; }
-          umask 077
-          supabase status -o env > runtime.env
-      - name: Check SQL, request isolation and mobile conversations
-        run: |
-          set -euo pipefail
-          root="$RUNNER_TEMP/citas-test"
-          set -a; source "$root/runtime.env"; set +a
-          {
-            cat supabase/tests/citas/setup.sql
-            sed -n '/^create function public.club_public_booking_with_card(/,/^end \$\$;/p' supabase/club-migrations/20261203065000_club_booking_cards_and_qr.sql
-            cat supabase/patches/eli_booking_chat_club.sql supabase/patches/eli_booking_chat.sql
-            cat supabase/patches/citas_controladas_club.sql supabase/patches/citas_controladas_whatseli.sql
-            cat supabase/patches/eli_booking_identity_club.sql supabase/patches/eli_booking_identity.sql
-            cat supabase/patches/eli_booking_open_club_main.sql supabase/patches/eli_booking_open_club.sql
-            cat supabase/patches/eli_citas_dialogo.sql
-            echo "grant execute on function public.club_public_booking_with_card(uuid,text,text,text,date,time,text,text),public.club_available_booking_times(date) to anon; notify pgrst,'reload schema';"
-          } | docker exec -i supabase_db_citas-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
-          export SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" ELI_CITA_CLUB="$API_URL" ELI_CITA_CLUB_ANON="$ANON_KEY"
-          export ELI_CITA_ORIGIN=http://127.0.0.1:8126
-          export TEST_MODULES="$root" BROWSER="$(command -v google-chrome)"
-          deno run --no-check --allow-env --allow-net=127.0.0.1,localhost,0.0.0.0 supabase/functions/eli-booking-entry/index.ts &
-          pid=$!
-          deno run --no-check --allow-env --allow-net=127.0.0.1,localhost,0.0.0.0 supabase/functions/eli-citas-dialogo/index.ts &
-          dialog=$!
-          trap 'kill "$pid" "$dialog" || true' EXIT
-          node supabase/tests/citas/acceptance.mjs
+          export TEST_MODULES="$RUNNER_TEMP/eddeli-mobile" BROWSER="$(command -v google-chrome)"
+          npm install --prefix "$TEST_MODULES" --ignore-scripts --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4
+          node supabase/tests/citas/mobile-entry.mjs

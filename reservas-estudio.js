@@ -16,11 +16,34 @@
   }).format(value) + " CUP";
   const breakdown = (price, discount) => money(price) + " − 5 % (" + money(discount) + ")";
   const today = () => new Intl.DateTimeFormat("sv-SE", {timeZone: "America/Havana"}).format(new Date());
+  const chatEntry = byId("estudio-acceso-chat");
+  const chatLink = byId("estudio-whatseli");
+  // Navigate to the existing public flow without submitting the authenticated form.
+  function showPublicForm() {
+    const host = Array.from(document.querySelectorAll("#club-eli .eli-club-booking"))
+      .find(el => !el.closest("[hidden]") && el.shadowRoot);
+    const root = host?.shadowRoot;
+    const start = root?.querySelector(".eli-home button.eli-whatseli");
+    if (!start) return false;
+    const booking = root.querySelector("form");
+    if (booking.hidden && root.querySelector(".receipt")?.hidden) start.click();
+    return true;
+  }
+  chatLink?.addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (!window.openClubHome || !window.ELIClubNavigate || !window.EliCita) return;
+    window.openClubHome();
+    window.ELIClubNavigate("appointment");
+    if (showPublicForm()) event.preventDefault();
+  });
+  window.addEventListener("DOMContentLoaded", () => {
+    if (location.hash === "#citas-club-eli" && new URLSearchParams(location.search).get("reserva") === "whatseli") showPublicForm();
+  }, {once:true});
   let catalog = [];
   let attempt;
   let owner;
   let completed = false;
-  let receiptUrl,removeChat;
+  let receiptUrl;
 
   function option(text, value) {
     return new Option(text, value);
@@ -71,11 +94,11 @@
   function reset() {
     attempt = undefined;
     completed = false;
+    if(chatEntry)chatEntry.hidden = false;
     if (receiptUrl) URL.revokeObjectURL(receiptUrl);
     receiptUrl = undefined;
     byId("estudio-imagen").removeAttribute("src");
     byId("estudio-descarga").removeAttribute("href");
-    removeChat?.();removeChat=null;
     byId("estudio-whatsapp").removeAttribute("href");
     receipt.hidden = true;
     status.textContent = "";
@@ -210,6 +233,7 @@
     const key = JSON.stringify(values);
     if (attempt?.key !== key) attempt = {key, id: crypto.randomUUID()};
     submit.disabled = true;
+    if(chatEntry)chatEntry.hidden = true;
     status.textContent = "Comprobando disponibilidad…";
     let saved;
     try {
@@ -228,15 +252,12 @@
         error.code === "22023" ? "Elige un horario futuro y un servicio disponible." :
         "No se pudo comprobar la reserva. Puedes intentar de nuevo con los mismos datos.";
       submit.disabled = false;
+      if(chatEntry && ["23505","22023"].includes(error.code))chatEntry.hidden = false;
       return;
     }
     completed = true;
     form.hidden = true;
     status.textContent = "Reserva guardada.";
-    removeChat=window.EliCita?.attach(receipt,saved.id,async secret=>{
-      const {data,error}=await supabaseClient.rpc("eli_cita_estudio",{booking_id:saved.id,secret});
-      return !error&&data===true;
-    },true);
     try {
       await drawCard(saved);
       byId("estudio-whatsapp").focus();
