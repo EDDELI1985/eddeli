@@ -151,7 +151,7 @@ try{
  });
  const upload=async()=>file.setInputFiles({name:"demo.png",mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
  await upload();await wait(a,"Guardar foto");assert.equal((await photo(sa)).rev,0);
- await click(a,"Cancelar");assert.equal((await photo(sa)).rev,0);
+ await click(a,"Cancelar");assert.ok(await a.locator(".crEdit").isHidden());assert.equal((await photo(sa)).rev,0);
  await upload();await click(a,"Guardar foto");await wait(a,"Foto guardada");
  assert.equal((await photo(sa)).pixels.length,16384);
  assert.equal((await photo(sb)).pixels,null);

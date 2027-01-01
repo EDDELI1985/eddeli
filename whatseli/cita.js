@@ -46,9 +46,9 @@
   const editor=node("div","crEdit"),notice=node("div","crNotice");notice.setAttribute("role","status");
   const file=node("input");file.type="file";file.accept="image/jpeg,image/png,image/webp";file.hidden=true;
   const choose=button("Añadir foto",()=>file.click(),"crChoose");
-  const remove=button("Quitar foto",()=>{if(confirm("¿Quitar tu foto de este chat?"))void update("remove")});
-  const preview=face("preview","?"),save=button("Guardar foto",()=>void update("save"),"crSend");
-  const cancel=button("Cancelar",()=>resetPhoto());
+  const remove=button("Quitar foto",null);
+  const preview=face("preview","?"),save=button("Guardar foto",null,"crSend");
+  const cancel=button("Cancelar",null);
   let name="",rev=0,pixels=null,draft=null,busy=false,loadingRev=0;
   editor.hidden=identity.hidden=remove.hidden=true;
   identity.append(badge,nameEl);
@@ -57,6 +57,9 @@
    editButton.setAttribute("aria-label","Elegir foto de perfil");editButton.append(badge,node("span","crCamera"));
    identity.prepend(editButton);identity.append(file,choose,remove);
    editor.append(preview,node("span","","Solo tú y Dairovis verán esta foto en el chat de tu cita."),save,cancel);
+   remove.onclick=()=>{if(confirm("¿Quitar tu foto de este chat?"))void update("remove")};
+   save.onclick=()=>void update("save");
+   cancel.onclick=resetPhoto;
    file.onchange=async()=>{
     const f=file.files[0];file.value="";if(!f||busy)return;
     resetPhoto();
