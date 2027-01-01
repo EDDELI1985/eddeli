@@ -25,3 +25,9 @@ begin
  return jsonb_build_object('code','EBS-'||p_id,'price',350,'discount',17.5,'total',332.5,'registered',true);
 end $$;
 create function public.club_available_booking_times(p_date date) returns jsonb language sql as $$select '["09:00","10:00","11:00","12:00"]'::jsonb$$;
+
+-- No completed social profile is required for a client to open their booking.
+create table public.whatseli_contacts(user_id uuid primary key,display_name text,phone text);
+alter table public.whatseli_contacts enable row level security;
+grant select on public.whatseli_contacts to authenticated;
+create policy own_test_contact on public.whatseli_contacts for select to authenticated using(user_id=auth.uid());

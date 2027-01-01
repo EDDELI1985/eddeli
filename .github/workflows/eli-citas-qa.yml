@@ -48,6 +48,7 @@ jobs:
             cat supabase/patches/eli_booking_open_club_main.sql supabase/patches/eli_booking_open_club.sql
             cat supabase/patches/eli_citas_dialogo.sql
             cat supabase/patches/eli_citas_automaticas.sql
+            cat supabase/patches/eli_citas_guardadas.sql
             echo "grant execute on function public.club_public_booking_with_card(uuid,text,text,text,date,time,text,text),public.club_available_booking_times(date) to anon; notify pgrst,'reload schema';"
           } | docker exec -i supabase_db_citas-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
           export SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" ELI_CITA_CLUB="$API_URL" ELI_CITA_CLUB_ANON="$ANON_KEY"

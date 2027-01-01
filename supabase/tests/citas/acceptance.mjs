@@ -44,7 +44,7 @@ const club=read("club-de-fans-eli.js");
 const component=club.slice(club.indexOf("function resetPublicBooking(){"),club.indexOf("publicAccess.hidden=true;member.hidden=false;updatePublicClub();",club.indexOf("function resetPublicBooking(){")));
 assert.ok(component.includes("eli_chat_ticket"));
 const ui=read("whatseli/index.html");
-assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=natural3"')&&ui.includes("crChatLogo"));
+assert.ok(ui.includes('id="citaList"')&&ui.includes("eliBookingInbox?.connect")&&ui.includes('src="./cita.js?v=guardar1"')&&ui.includes("crChatLogo"));
 const page=`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="mount"></div>
 <script src="/whatseli/abrir-cita.js"></script><script src="/club-reservas-plantilla.js"></script><script>
  const publicBooking=document.querySelector('#mount'),bookingProofs=new Map(),card=null,token=null;
@@ -71,6 +71,20 @@ const inbox=`<!doctype html><link rel="stylesheet" href="/whatseli/cita.css"><se
 const server=createServer(async(req,res)=>{
  try{
  const path=req.url.split("?")[0];
+ if(path==="/whatseli/"||path==="/whatseli/index.html"){
+  res.setHeader("Content-Type","text/html; charset=utf-8");
+  res.end(ui.replace("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","/sdk.js").replaceAll("https://ywkqfmxtceyktovyzhbt.supabase.co",origin).replace(/sb_publishable_[a-zA-Z0-9_-]+/g,key));return
+ }
+ if(path==="/sdk.js"){res.setHeader("Content-Type","text/javascript");res.end(readFileSync(TEST_MODULES+"/node_modules/@supabase/supabase-js/dist/umd/supabase.js"));return}
+ if(path==="/manifest.webmanifest"){res.setHeader("Content-Type","application/manifest+json");res.end(read(path.slice(1)));return}
+ if(path.startsWith("/auth/v1/")||path==="/rest/v1/whatseli_contacts"){
+  const parts=[];for await(const b of req)parts.push(b);
+  const headers={"Content-Type":"application/json",apikey:key};
+  if(req.headers.authorization)headers.Authorization=req.headers.authorization;
+  if(req.headers.accept)headers.accept=req.headers.accept;
+  const r=await fetch(api+req.url,{method:req.method,headers,body:req.method==="GET"?undefined:Buffer.concat(parts)});
+  res.writeHead(r.status,{"Content-Type":"application/json"});res.end(await r.text());return;
+ }
  if(path.startsWith("/rest/v1/rpc/")||path==="/functions/v1/eli-booking-entry"||path==="/functions/v1/eli-citas-dialogo"){
   const parts=[];for await(const b of req)parts.push(b);
   const headers={"Content-Type":"application/json",apikey:key,origin};
@@ -81,7 +95,7 @@ const server=createServer(async(req,res)=>{
  if(path==="/"||path==="/owner"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(path==="/"?page:inbox);return}
  if(path==="/whatseli/eli-retrato.webp"){res.setHeader("Content-Type","image/webp");res.end(readFileSync(path.slice(1)));return}
  if(path==="/icon.svg"){res.setHeader("Content-Type","image/svg+xml");res.end(read("icon.svg"));return}
- if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
+ if(!["/club-reservas-plantilla.js","/whatseli/cita.html","/whatseli/cita.js","/whatseli/mis-citas.js","/whatseli/cita.css","/whatseli/abrir-cita.js"].includes(path)){res.writeHead(404).end();return}
  const mime=path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html";
  res.setHeader("Content-Type",mime+"; charset=utf-8");
  res.end(read(path.slice(1)).replaceAll("https://ywkqfmxtceyktovyzhbt.supabase.co",path.endsWith("html")?origin:origin).replace(/sb_publishable_[a-zA-Z0-9_-]+/g,key))
@@ -267,4 +281,6 @@ try{
  assert.equal((await viaService({stage:"finish",nonce:nonce2,reply:"no debe salir"})).messages.at(-1).sender,"guest");
  assert.equal((await msg(sc,{message:"Quiero volver a ELI.",nonce:randomUUID()})).mode,"owner");
  console.log("PASS assistant service only, identity filter, nonce retry, human takes priority while generating");
+ const {checkSaved}=await import("./guardar.mjs");
+ await checkSaved({mobile,book,click,wait,post,msg,secret,sql,ok,deny,login,owner,other,anon,origin,client,service});
 }finally{await browser.close();server.closeAllConnections();server.close()}

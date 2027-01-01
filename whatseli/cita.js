@@ -41,7 +41,7 @@
    return btoa(raw);
   }finally{im.close()}
  }
- function room(root,owner,request,exit,photo){
+ function room(root,owner,request,exit,photo,saved=false){
   const badge=face("guest","?"),nameEl=node("bdi","crName"),identity=node("div","crIdentity");
   const editor=node("div","crEdit"),notice=node("div","crNotice");notice.setAttribute("role","status");
   const file=node("input");file.type="file";file.accept="image/jpeg,image/png,image/webp";file.hidden=true;
@@ -115,8 +115,8 @@
   const actions=node("div","crBar"),form=node("form","crBar"),input=node("textarea");
   input.rows=1;input.maxLength=900;input.placeholder="Escribe tu mensaje";input.setAttribute("aria-label","Mensaje de cita");
   const send=node("button","crSend","Enviar");send.type="submit";
-  const close=button(owner?"Volver":"Cerrar chat",()=>{
-   if(owner)return exit();
+  const close=button(owner||saved?"Volver":"Cerrar chat",()=>{
+   if(owner||saved)return exit();
    if(confirm("Se cerrará tu acceso al chat. Tu solicitud de cita seguirá guardada."))void act({finish:true});
   });
   const control=button(owner?"Intervenir":"Hablar con un operador real",()=>void act(owner?{action:"take"}:{handoff:true,nonce:crypto.randomUUID()}));
@@ -125,7 +125,7 @@
   const retry=button("Volver a intentar",()=>void act());retry.hidden=true;
   control.hidden=resume.hidden=form.hidden=true;actions.append(control,back,resume,close,retry);form.append(input,send);
   root.replaceChildren(title,identity,editor,notice,desc,log,status,actions,form,node("div","crFoot",owner?
-   "Al responder, ELI queda en pausa hasta que le devuelvas el chat.":"Solo tú y el salón. Un operador real puede leer y responder. Acceso temporal en esta pestaña. Cierra el chat en un equipo compartido."));
+   "Al responder, ELI queda en pausa hasta que le devuelvas el chat.":saved?"Chat guardado en tu cuenta. Solo tú y el salón podéis leerlo.":"Solo tú y el salón. Acceso temporal en esta pestaña. Cierra el chat en un equipo compartido."));
   let automatic=false,active=true,last=0,tail=Promise.resolve(),pending,timer,locked=false;
   function stop(){active=false;clearTimeout(timer);root.replaceChildren()}
   async function step(args){
@@ -154,6 +154,9 @@
        .replace("Para otras preguntas puedes activar la IA opcional o hablar con un operador real.","También puedes hablar con un operador real."):m.body;
       p.append(author,document.createTextNode(body));
       log.append(p);last=m.n;
+     }
+     if(!owner&&!saved&&last&&!root.querySelector('.crInvite')&&data.source==="club"&&!data.expired&&window.eliMisCitas){
+      window.eliMisCitas.invite(root,log,actions,face("eli"),()=>guestRpc("eli_cita_pase",{}));
      }
      if(bottom||args.message)log.scrollTop=log.scrollHeight;
      args={};
@@ -192,17 +195,10 @@
   return ()=>{stop();document.removeEventListener("visibilitychange",visible)};
  }
  const guest=document.getElementById("citaGuest");
- if(guest){
-  let secret,stop;
-  function end(){
-   stop?.();secret=null;
-   try{sessionStorage.removeItem(storage)}catch{}
-   const a=node("a","","Volver a EDDELI");a.href="../";
-   guest.replaceChildren(node("div","crTop","Eli Beauty Studio · WhatsEli"),node("div","crDesc","El acceso a este chat ha terminado o no está disponible en esta pestaña. Tu solicitud no cambia."),a);
-  }
-  try{secret=sessionStorage.getItem(storage)}catch{}
-  if(!secret)return end();
+ let guestRpc;
+ function transport(getSecret){
   async function rpc(path,args){
+   const secret=await getSecret();
    const res=await fetch(site+"/rest/v1/rpc/"+path,{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000),
     headers:{apikey,"Content-Type":"application/json"},body:JSON.stringify({secret,...args})});
    const data=await res.json();
@@ -211,6 +207,7 @@
   }
   async function sendTurn(args,ai){
    if(ai){
+    const secret=await getSecret();
     try{
      const res=await fetch(site+"/functions/v1/eli-citas-dialogo",{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(13000),
       headers:{apikey,"Content-Type":"application/json"},body:JSON.stringify({secret,...args,channel:"salon"})});
@@ -219,11 +216,29 @@
    }
    return rpc("eli_cita_guest",args);
   }
+  return {rpc,sendTurn};
+ }
+ if(guest){
+  let secret,stop;
+  function end(){
+   stop?.();secret=null;
+   try{sessionStorage.removeItem(storage)}catch{}
+   const a=node("a","","Volver a EDDELI");a.href="../";
+   const linked=node("a","crSend","Abrir mis chats en WhatsELI");linked.href="./?guardar=cita";
+   guest.replaceChildren(node("div","crTop","Eli Beauty Studio · WhatsEli"),node("div","crDesc","El acceso a este chat ha terminado o no está disponible en esta pestaña. Tu solicitud no cambia. Si ya guardaste tu chat o tienes un código, abre WhatsELI."),linked,a);
+  }
+  try{secret=sessionStorage.getItem(storage)}catch{}
+  if(!secret)return end();
+  const {rpc,sendTurn}=transport(()=>secret);guestRpc=rpc;
   stop=room(guest,false,sendTurn,end,args=>rpc("eli_cita_foto",args));
   addEventListener("pagehide",()=>stop?.());
   addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
   return;
  }
+ window.eliAbrirCitaGuardada=(root,key,exit)=>{
+  const {rpc,sendTurn}=transport(key);
+  return room(root,false,sendTurn,exit,args=>rpc("eli_cita_foto",args),true);
+ };
  const list=document.getElementById("citaList");if(!list)return;
  let current;
  function clear(){current?.destroy();current=null;list.replaceChildren();list.hidden=true}
