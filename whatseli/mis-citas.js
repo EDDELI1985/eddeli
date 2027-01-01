@@ -14,7 +14,7 @@
   if("serviceWorker" in navigator)navigator.serviceWorker.register("../sw.js",{scope:"../"}).catch(()=>{});
  }
  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
- const guide=ios?"En Safari, pulsa Compartir, Añadir a pantalla de inicio y Añadir. Abre EDDELI y toca WhatsELI.":"En Chrome, abre el menú ⋮ y elige Instalar aplicación o Añadir a pantalla de inicio. Después abre EDDELI y toca WhatsELI.";
+ const guide=ios?"En Safari, pulsa Compartir y Añadir a pantalla de inicio. Si aparece Abrir como app web, actívalo y pulsa Añadir. Abre EDDELI y toca WhatsELI.":"En Chrome, abre el menú ⋮ y elige Instalar y crear acceso directo o Añadir a pantalla de inicio. Pulsa Instalar si aparece. Después abre EDDELI y toca WhatsELI.";
  function installation(){
   const place=by("installHere");if(!place||installed)return;
   place.hidden=false;
@@ -98,13 +98,48 @@
   });
   const account=button("Vincular a mi cuenta",()=>location.assign("./guardar.html"));
   const transfer=button("Usar otro dispositivo",()=>{options.close();void show(true)});
-  const installHelp=node("p","",guide);installHelp.hidden=true;
-  const shortcut=button("Instalar EDDELI",async()=>{
-   if(!promptInstall){installHelp.hidden=!installHelp.hidden;return}
-   const event=promptInstall;promptInstall=null;
-   try{await event.prompt();await event.userChoice}catch{installHelp.hidden=false}
-  });
+  // This is a local invitation, never a message in the transcript or an opt-in to push.
+  const choiceKey="eddeli-invitacion-cita-v1";
+  let invitation=null;
+  function dismiss(){
+   invitation?.remove();invitation=null;
+   try{localStorage.setItem(choiceKey,"omitida")}catch{}
+  }
+  const installHelp=node("p","",guide);
+  installHelp.hidden=true;
+  async function installFrom(help){
+   if(installed){dismiss();return}
+   const event=promptInstall;
+   if(event){
+    promptInstall=null;
+    try{
+     await event.prompt();
+     const choice=await event.userChoice;
+     if(choice.outcome==="accepted"||choice.outcome==="dismissed"){dismiss();return}
+    }catch{}
+   }
+   help.hidden=false;
+   help.scrollIntoView({block:"nearest"});
+  }
+  const shortcut=button("Instalar EDDELI",()=>void installFrom(installHelp));
   shortcut.hidden=installed;
+  window.addEventListener("appinstalled",()=>{shortcut.hidden=installHelp.hidden=true;dismiss()},{once:true});
+  function offerInstall(){
+   if(!device.id||installed||invitation||!root.isConnected)return;
+   try{if(localStorage.getItem(choiceKey))return}catch{}
+   invitation=node("div","crBubble crInvite");
+   invitation.setAttribute("role","group");
+   invitation.setAttribute("aria-label","EDDELI en tu teléfono");
+   const author=node("small","crAuthor");
+   author.append(portrait,node("span","","ELI · Asistente virtual"));
+   const help=node("p","",guide+" Si no ves tu cita en la aplicación, vuelve a este navegador.");
+   help.hidden=true;help.setAttribute("role","status");
+   const download=button("Descargar EDDELI",()=>void installFrom(help),"crSend");
+   const later=button("Ahora no",()=>{dismiss();more.focus({preventScroll:true})},"crTransfer");
+   invitation.append(author,node("span","","¿Quieres tener EDDELI en tu pantalla de inicio? 💛 También puedes volver a WhatsELI desde este navegador para leer los mensajes de tu cita."),download,help,later);
+   log.append(invitation);
+   log.scrollTop=log.scrollHeight;
+  }
   options.append(node("h2","","Mi chat de la cita"),other,
    node("p","","En un teléfono compartido, olvida el acceso al terminar. Para cambiar de navegador o recuperar el chat después de borrar datos, vincúlalo antes a tu cuenta."),
    account,transfer,shortcut,installHelp,clear,button("Volver al chat",()=>options.close(),"crSend"));
@@ -114,6 +149,7 @@
   feedback.setAttribute("role","status");actions.before(feedback);
   function paint(){
    const kept=!!device.id;
+   if(kept)offerInstall();
    clear.hidden=!kept;primary.hidden=kept;
    device.close.textContent=kept?"Volver":"Cerrar chat";
    foot.textContent=kept?"Guardado en este navegador. En un teléfono compartido, usa Opciones para olvidarlo.":"Guárdalo solo en tu dispositivo. Cualquiera que use este navegador podrá abrirlo.";
