@@ -108,7 +108,8 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(8126,"127.0.0.1",r));
 const browser=await chromium.launch({executablePath:BROWSER,headless:true});
 const mobile=async()=>{
- const p=await browser.newPage({viewport:{width:375,height:760},isMobile:true,hasTouch:true});
+ const context=await browser.newContext({viewport:{width:375,height:760},isMobile:true,hasTouch:true});
+ const p=await context.newPage();
  p.setDefaultTimeout(10500);
  await p.route("**/*",route=>route.request().url().startsWith(origin+"/")?route.continue():route.abort());
  p.on("pageerror",e=>console.log("UI ERROR",e.message.slice(0,110)));
