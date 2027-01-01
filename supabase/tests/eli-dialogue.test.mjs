@@ -233,3 +233,11 @@ test("requested copy-ready messages omit the owner's personal greeting",async()=
  assert.equal(answer,"Una propuesta de ejemplo.");
  delete env.WHATSELI_GROQ_API_KEY;
 });
+
+test("requests for a total and a remaining part use a checked breakdown",async()=>{
+ messages.length=0;env.WHATSELI_GROQ_API_KEY="fixture";
+ await send("Hay 54 flores y caben 8 en un ramo. ¿Cuántos ramos y cuántas flores en el último?");
+ assert.equal(provider.model,"openai/gpt-oss-120b");
+ assert.match(provider.messages[0].content,/cantidad total solicitada con su unidad/);
+ delete env.WHATSELI_GROQ_API_KEY;
+});
