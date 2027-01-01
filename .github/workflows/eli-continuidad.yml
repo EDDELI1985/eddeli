@@ -65,7 +65,7 @@ jobs:
           node supabase/tests/eli-continuity-live.mjs restore
       - name: Live business reasoning with synthetic facts
         env:
-          ELI_QA_GROQ_DIALOGO: ${{ secrets.ELI_QA_GROQ_DIALOGO }}
+          ELI_QA_GROQ_DIALOGO: ${{ secrets.ELI_QA_GROQ_CONTINUIDAD }}
         shell: bash
         run: |
           set -euo pipefail
