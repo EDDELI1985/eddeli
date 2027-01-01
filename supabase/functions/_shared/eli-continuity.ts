@@ -100,7 +100,11 @@ async function decision(match:RegExpMatchArray,rpc:Rpc,drop=0){
  try{
   const rows=await readLessons(match[1],rpc);
   const context=lessonText(rows);
-  return guided(answer+(context?"\n"+context+" Usaría ese antecedente para una prueba pequeña antes de comprometer el presupuesto.":""),"razonamiento:verificada");
+  const worked=context.includes("te funcionó"), failed=context.includes("te falló");
+  const advice=worked&&failed?"Probaría primero lo que funcionó, a pequeña escala. Evitaría repetir lo que falló sin cambiar las condiciones.":
+   worked?"Probaría de nuevo lo que funcionó con un grupo pequeño y mediría la ganancia real.":
+   "Antes de repetir lo que falló, cambiaría una sola condición y mediría el resultado.";
+  return guided(answer+(context?"\n"+context+" "+advice:""),"razonamiento:verificada");
  }catch{return guided(answer+"\nNo pude consultar tus experiencias previas.","razonamiento:parcial")}
 }
 function eligible(row:Row,now:number){
@@ -109,6 +113,16 @@ function eligible(row:Row,now:number){
  body.length>=8&&!sensitive.test(body)&&!/[<>]/.test(body)&&
  !/^(?:recuerda|anota|guarda|corrige|elimina|completa|actualiza|crea una tarea|confirma|confirmo|solo para|correccion permanente|lista mis|mis tareas|publica|ejecuta|envia|restablece|autoriza|repara)\b/.test(plain(tidy(body)))&&
  (!continuityMessage(body)||business.test(tidy(body)));
+}
+function previousTopic(rows:Row[],back:RegExpMatchArray,now:number){
+ const topic=key(back[1]||"");
+ if(topic==="ayer"||topic==="anteayer"){
+  const target=new Date(Date.parse(day(new Date(now).toISOString()))-(topic==="ayer"?1:2)*86400000).toISOString().slice(0,10);
+  return rows.find(row=>eligible(row,now)&&day(row.created_at)===target);
+ }
+ const terms=topic.split(" ").filter(w=>w.length>=3&&!/^(?:los|las|del|con|para|una|por)$/.test(w));
+ if(topic&&!terms.length)return;
+ return rows.find(row=>eligible(row,now)&&terms.every(w=>key(row.body).split(/[^a-z0-9]+/).includes(w)));
 }
 export async function continuity(identity:string,message:string,rid:string,rpc:Rpc,history:Reader,now=Date.now()):Promise<Turn|null>{
  if(identity!=="owner")return null;
@@ -120,21 +134,18 @@ export async function continuity(identity:string,message:string,rid:string,rpc:R
   if(compare)return await decision(compare,rpc);
   const rows=await history();
   if(less){
-   const match=rows[0]?.body&&tidy(rows[0].body).match(business);
-   if(!match||!eligible(rows[0],now)||now-Date.parse(rows[0].created_at)>1800000)
+   const anchor=rows.findIndex(row=>!stress.test(tidy(row.body)));
+   const recent=rows[anchor], age=now-Date.parse(recent?.created_at||"");
+   const resumed=recent&&tidy(recent.body).match(resume);
+   const source=resumed?previousTopic(rows.slice(anchor+1),resumed,now):recent;
+   const match=source&&tidy(source.body).match(business);
+   if(!match||!eligible(source,now)||!(age>=-1000&&age<1800000)||anchor>3)
     return guided("¿Qué dos opciones quieres comparar con menos ventas?","razonamiento:sin_evidencia");
-   return await decision(match,rpc,Number(less[1]));
+   const result=await decision(match,rpc,Number(less[1]));
+   if(resumed)result.answer="según tu historial del "+label(source.created_at)+" en Cuba, "+result.answer;
+   return result;
   }
-  const topic=key(back?.[1]||"");
-  if(topic==="ayer"||topic==="anteayer"){
-   const target=new Date(Date.parse(day(new Date(now).toISOString()))-(topic==="ayer"?1:2)*86400000).toISOString().slice(0,10);
-   const found=rows.find(row=>eligible(row,now)&&day(row.created_at)===target);
-   if(!found)return guided("no encontré una conversación visible de ese día.");
-   return await summary(found,rpc);
-  }
-  const terms=topic.split(" ").filter(w=>w.length>=3&&!/^(?:los|las|del|con|para|una|por)$/.test(w));
-  if(topic&&!terms.length)return guided("¿Sobre qué tema quieres que busque?");
-  const found=rows.find(row=>eligible(row,now)&&terms.every(w=>key(row.body).split(/[^a-z0-9]+/).includes(w)));
+  const found=previousTopic(rows,back!,now);
   if(!found)return guided("no encontré una conversación visible sobre ese tema entre los últimos 250 mensajes de hasta 90 días. ¿Recuerdas otra palabra?");
   return await summary(found,rpc);
  }catch{return guided(log?"No pude verificar que se guardara la experiencia.":"no pude consultar el historial privado. Inténtalo más tarde.","memoria:error")}

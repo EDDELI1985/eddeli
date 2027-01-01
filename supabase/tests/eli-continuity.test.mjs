@@ -58,3 +58,10 @@ test("an unavailable memory does not invalidate independent arithmetic",async()=
 test("existing commands fall through including private tasks and diagnostics",async()=>{
  for(const s of ["diagnóstico integral","retoma la tarea de hoy","recuerda que prefiero respuestas cortas","Compara estas alternativas para mi negocio"])assert.equal(await ask(s),null);
 });
+
+test("recalculate after an explicit resume, never jump across a topic change",async()=>{
+ const back={...row("Retoma lo de promoción"),created_at:new Date(now-3000).toISOString()};
+ const q="¿Y si vendo un 30% menos?";
+ assert.match((await ask(q,[back,row(compare)])).answer,/elegiría B/);
+ assert.doesNotMatch((await ask(q,[row("Hablemos de otra cosa"),back,row(compare)])).answer,/elegiría B/);
+});

@@ -70,6 +70,9 @@ if(mode==="seed"){
  const recalled=await send(token,"Retoma lo de promoción");
  assert.match(recalled,/según tu historial del/);assert.match(recalled,/elegiría A/);assert.match(recalled,/dos horarios/);assert.doesNotMatch(recalled,/aviso privado/i);
  console.log("QA_CASE restore PASS new process and new login, 3-day timestamp, hidden message excluded");
+ assert.match(recalled,/Evitaría repetir/);
+ assert.match(await send(token,"¿Y si vendo un 30% menos?"),/elegiría B/);
+ console.log("QA_CASE followup PASS recalculate after cross-session recall");
  assert.match(await send(token,"¿Qué funcionó en promoción?"),/sorteo/);
  const other=await login(client);
  assert.deepEqual(await request("/rest/v1/whatseli_messages?select=body",null,other),[]);
@@ -84,6 +87,7 @@ if(mode==="seed"){
  console.log("QA_CASE isolation PASS other login gets 403, old lesson excluded after archive");
  await request("/auth/v1/logout",{},token);await request("/auth/v1/logout",{},other);
 }else if(mode==="groq"){
+ sql("update public.whatseli_messages set created_at=now()-interval '2 hours' where created_at>now()-interval '1 hour'");
  const token=await login(owner);
  const msg="Compara para un taller ficticio dos proveedores de la misma calidad. El proveedor A exige 900 de anticipo y el B exige 300. El presupuesto máximo de anticipo es 500. Elige uno, di por qué y qué dato revisarías antes de contratar. Máximo tres frases.";
  const reply=await send(token,msg);
