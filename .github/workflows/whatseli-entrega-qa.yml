@@ -1,0 +1,48 @@
+name: WhatsELI · comprobación de la entrega pública
+on:
+  push:
+    branches: [whatseli-un-toque-20270101-verificacion]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify published static files and rejection of empty credentials
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+          import json, re, time, sys
+          base = 'https://eddeli1985.github.io/eddeli/whatseli/'
+          assert 'eli-citas-guardadas' in Path('whatseli/index.html').read_text()
+          files = ['dispositivo.js','cita.js','mis-citas.js','guardar.js','cita.css','guardar.html','cita.html','index.html']
+          for name in files:
+              code = Path('whatseli',name).read_text()
+              for attempt in range(6):
+                  try:
+                      url = base + (('?v=9' if attempt==0 else '') if name=='index.html' else name)
+                      if attempt: url += '?revision=' + str(time.time_ns())
+                      elif name.endswith(('.js','.css')): url += '?v=toque1'
+                      with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=10) as r:
+                          data = r.read().decode().replace('\r\n','\n')
+                          if r.status == 200 and data.strip()==code.strip():
+                              print('PASS publicado',name,flush=True)
+                              break
+                  except Exception as e:
+                      print('reintento',name,type(e).__name__,flush=True)
+                  time.sleep(8)
+              else:
+                  sys.exit('Revisar publicación de '+name)
+          source=Path('whatseli/cita.js').read_text()
+          site,key=re.search(r'const site="(https://[a-z]+\.supabase\.co)", apikey="(sb_publishable_[a-zA-Z0-9_-]+)"',source).groups()
+          req=Request(site+'/rest/v1/rpc/eli_cita_recordar',data=b'{"secret":null,"nueva":null,"olvidar":false}',headers={'Content-Type':'application/json','apikey':key})
+          with urlopen(req, timeout=15) as result:
+              assert result.status==200 and json.load(result) is False
+          print("PASS solicitud sin llave rechazada, sin consultar salas ni crear reservas")
+          PY
