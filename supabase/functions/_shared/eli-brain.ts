@@ -94,7 +94,7 @@ function sourceUrl(value:unknown){
  }catch{return null;}
 }
 const flat=(x:string)=>x.replace(/L\d+:/g," ").replace(/\s+/g," ").trim();
-export function checkedWeb(choice:Choice){
+export function observedSources(choice:Choice){
  const tools=choice.message?.executed_tools;
  if(choice.finish_reason!=="stop"||!Array.isArray(tools)||choice.message?.tool_calls?.length||
    !tools.some(t=>t?.name==="browser.search"||t?.type==="browser_search"))return null;
@@ -111,6 +111,11 @@ export function checkedWeb(choice:Choice){
    }
   }
  }
+ return sources;
+}
+export function checkedWeb(choice:Choice){
+ const sources=observedSources(choice);
+ if(!sources)return null;
  // Groq may append reference labels to the text or the URL. Only use
  // a literal extract that occurs under that same URL in the execution trace.
  const content=choice.message?.content;
