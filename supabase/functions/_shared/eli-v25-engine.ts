@@ -1,4 +1,4 @@
-import { interpretStatus, isDialogueReply, savedStyle } from "./eli-dialogue.ts";
+import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
 import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
 async function proposeEvidenceFollowup(task,allowed,secret,observe=()=>{}){
@@ -1132,10 +1132,19 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  };
  if(!secret&&!isolatedProbe)return await execute([])||"No pude consultar el motor de ELI en este momento.";
  const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Elige la herramienta y los parámetros aunque la pregunta esté escrita con errores, abreviada o continúe la última pregunta. Por defecto usa hoy en Cuba si falta la fecha. Distingue el día de creación de una reserva, el día de la cita y el día del cobro. Para preguntas de varias áreas usa hasta tres herramientas. Si la usuaria dice «mañana» o «ayer» usa la fecha de Cuba y conserva la intención de la pregunta anterior. Si el seguimiento cambia la fecha, cambia ambas fechas de la consulta. En agenda, «para» una fecha se refiere al día programado; conserva un filtro previo de personas o pendientes si sigue siendo pertinente. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isDialogueReply(row.body)&&!isPrivateToolMessage(row.body)&&!/^Dairovis, (?:Extractos comprobados|No pude verificar la fuente con el buscador)/.test(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!row.body.includes("🔔 NUEVA RESERVA")&&!row.body.includes(privateEvidencePrefix)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
+ const revise=conversational&&numericRevision(msg);
+ const splitTotal=conversational&&!isOperationalQuestion(msg)&&/\d/.test(msg)&&/\b(?:cu[aá]nt[ao]s|total)\b/i.test(msg)&&/\b(?:ultim[oa]|resto|sobran|sobrante|restan)\b/i.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
  if(conversational){
   const style=await getStyle();
+  if(revise){
+   // Remove anchoring on the previous answer. Keep the sanitized user
+   // constraints, with their original order and the latest correction last.
+   const inputs=messages.slice(1).filter(turn=>turn.role==="user");
+   messages.splice(1,messages.length-1,...inputs);
+   messages[0].content+=" El usuario corrige un dato. Rehaz el cálculo desde los datos originales sustituyendo solo lo corregido. Conserva las unidades y restricciones vigentes. Comprueba el resultado con una operación inversa e incluye esa comprobación en una línea. Si no está claro qué cambió, pregunta antes de calcular.";
+  }
   messages[0].content=messages[0].content.replace("administradora verificada","propietario verificado").replace("la usuaria","Dairovis")+
-   " Responde con naturalidad, sin saludo ni repetir el nombre. Empieza por lo que resuelve su pregunta. Si pide consejo, explica la prioridad con un dato comprobado y da un paso concreto. Si falta un dato decisivo, pregunta solo por ese dato. No expongas registros técnicos salvo petición expresa. Una petición de seguimiento no autoriza acciones. Cuando falte contexto, aclara el tema en vez de adivinar."+
+   " Responde con naturalidad, sin saludo ni repetir el nombre. Empieza por lo que resuelve su pregunta. Nombra la unidad de cada resultado. Si das un mínimo, comprueba que una unidad menos no alcanza. Si pide consejo, explica la prioridad con un dato comprobado y da un paso concreto. Si falta un dato decisivo, pregunta solo por ese dato. No expongas registros técnicos salvo petición expresa. Una petición de seguimiento no autoriza acciones. Cuando falte contexto, aclara el tema en vez de adivinar."+
    (style==="breve"?" Prefiere respuestas breves salvo que pida detalles.":style==="detallado"?" Prefiere explicaciones detalladas salvo que pida brevedad.":"");
  }
  if(puzzle){
@@ -1144,10 +1153,11 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   messages[0].content="Resuelve el problema autónomo en español sin consultar datos reales ni ejecutar acciones. "+reasoningMemoryRule;
  }
  const active=brain&&!isolatedProbe;
- const base=isolatedProbe?{effort:"low",tokens:160}:reasoningBudget(msg);
+ const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal?{effort:"medium",tokens:1400}:reasoningBudget(msg);
  const budget=active?brainBudget(msg,base,history):{model:small,...base};
  if(active)messages[0].content+=" Antes de concluir comprueba cada restricción y contrasta los cálculos. Da solo la solución y una comprobación breve. Si faltan datos dilo. Nunca presentes una operación como ejecutada sin evidencia.";
 
+ if(revise||splitTotal)messages[0].content+=" Para repartos, expresa primero la cantidad total solicitada con su unidad, sin dejar que se deduzca de las partes. Si preguntan por el último grupo, indica cuántas unidades contiene incluso si queda completo. Escribe las cantidades con cifras y usa singular para 1. Comprueba con una igualdad breve. Esto tiene prioridad sobre la preferencia de longitud.";
  const retryBudget={remaining:isolatedProbe||active?0:1};
  const signal=AbortSignal.timeout(10500);
  {

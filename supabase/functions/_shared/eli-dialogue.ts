@@ -18,7 +18,7 @@ function direct(s:string):Intent|null {
  return {topic:s.includes("pendientes")?"pendientes":"agenda",offset:dates.indexOf(match[1]||"hoy")-1};
 }
 const dayFollow=/^(?:y )?(?:para |el )?(ayer|hoy|manana|pasado manana)$/;
-const follow=/^(?:y )?(?:las pendientes|que (?:hago|hacemos|me recomiendas|sigue|debo hacer)(?: ahora| primero)?|por que|explicamelo|dame mas detalles|en detalle|mas corto|mas breve|resumelo|vuelve a revisar|continua donde quedamos)$/;
+const follow=/^(?:y )?(?:las pendientes|ahora|que (?:hago|hacemos|me recomiendas|sigue|debo hacer)(?: ahora| primero)?|por que|explicamelo|dame mas detalles|en detalle|mas corto|mas breve|resumelo|vuelve a revisar|continua donde quedamos)$/;
 export function isDialogueReply(body:string){
  return /^(?:Dairovis, )?(?:al revisar EDDELI|para el \d{2}\/\d{2}\/\d{4} en Cuba|no pude comprobar (?:la agenda|el estado de EDDELI))/i.test(body.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
 }
@@ -51,10 +51,37 @@ export function resolveIntent(message:string,history:Row[],now=Date.now()):Inten
    }
   }
   intent.style=/corto|breve|resumelo/.test(s)?"breve":/detalle|explicamelo|por que/.test(s)?"detallado":undefined;
-  intent.advice=/hago|hacemos|recomiendas|sigue|debo hacer|por que/.test(s);
+  intent.advice=/ahora|hago|hacemos|recomiendas|sigue|debo hacer|por que/.test(s);
   return intent;
  }
  return null;
+}
+
+
+// Resolve vague follow-ups only within the active conversation. Earlier notes
+// remain retrievable by the existing explicit memory/decision commands.
+export function activeConversation(history:Row[],now=Date.now()){
+ const ordered:Row[]=[];
+ let last=now;
+ for(const row of history.slice(-8).reverse()){
+  const when=Date.parse(row.created_at||"");
+  if(!Number.isFinite(when)||when>last+1000||now-when>=1800000)break;
+  if(row.sender!=="user"&&row.sender!=="eli")break;
+  if(typeof row.body!=="string")break;
+  ordered.unshift(row);
+  last=when;
+ }
+ return ordered;
+}
+export function needsAntecedent(message:string){
+ return /^(?:(?:y |entonces )?(?:ahora|que hago ahora|por que|que sigue|como seguimos)|(?:continua|sigue|sigamos|retoma)(?: donde (?:lo dejamos|quedamos))?|hazlo (?:mas corto|mas breve|de nuevo)|(?:y )?(?:esa|ese|eso|lo anterior)|explicamelo|resumelo|dame mas detalles)$/.test(clean(message));
+}
+
+// A correction can change the answer even if the new message looks short.
+// Use user-supplied values, not the preceding assistant's conclusion.
+export function numericRevision(message:string){
+ const text=clean(message);
+ return /\d/.test(text)&&/\b(?:me equivoque|me confundi|corri[gj]o|correccion|en realidad|quise decir|queria decir|perdon|eran|en vez de|en lugar de|si (?:fueran|son|cambiamos)|cambia (?:el |la )?(?:valor|cantidad|total)|ahora (?:son|tengo|hay))\b/.test(text);
 }
 
 // Only accept explicit, active preferences. Neither arbitrary memory text
