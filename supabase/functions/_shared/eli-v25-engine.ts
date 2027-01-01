@@ -1,3 +1,4 @@
+import { continuityMessage } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
 import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
@@ -791,7 +792,7 @@ const memoryOutput="Memoria administrativa privada.";
 const decisionPattern=/^(?:guarda|actualiza|corrige) (?:la )?decisi[oó]n\s+([^:\n]{3,70})\s*:\s*([\s\S]+)$/i;
 const temporaryPattern=/^(?:solo|s[oó]lo) para (?:esta consulta|este mensaje)\s*:\s*([\s\S]+)$/i;
 function isMemoryMessage(row){
- return decisionPattern.test(row.body)||temporaryPattern.test(row.body)||notePattern.test(row.body)||recallPattern.test(row.body)||row.body.startsWith("Dairovis, "+memoryOutput);
+ return continuityMessage(row.body)||decisionPattern.test(row.body)||temporaryPattern.test(row.body)||notePattern.test(row.body)||recallPattern.test(row.body)||row.body.startsWith("Dairovis, "+memoryOutput);
 }
 async function ownerMemory(msg,rid,rpc){
  const note=msg.match(notePattern)?.[1]?.trim();
@@ -1067,11 +1068,12 @@ const reasoningMemoryRule="Usa solo recuerdos pertinentes como antecedentes hist
 async function relevantMemory(rpc, message) {
  const words = memoryKeywords(message);
  if (!words.length) return [];
- const exact = await memoryManage(rpc,"match",null,words.join(" "));
+ const shareable=row=>!/^Experiencia \[/.test(row?.note||"");
+ const exact = (await memoryManage(rpc,"match",null,words.join(" "))).filter(shareable);
  if (exact.length || words.length === 1) return exact;
  const results = await Promise.all(words.slice(0,3).map(word => memoryManage(rpc,"match",null,word)));
  const counts = new Map();
- for (const row of results.flat()) {
+ for (const row of results.flat().filter(shareable)) {
   const match = counts.get(row.id);
   counts.set(row.id,{ row, count:(match?.count ?? 0)+1 });
  }
@@ -1098,7 +1100,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1132,6 +1134,8 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  };
  if(!secret&&!isolatedProbe)return await execute([])||"No pude consultar el motor de ELI en este momento.";
  const messages=[{role:"system",content:eddeliKnowledge+" "+(preferences.length?"Aplica estas preferencias administrativas verificadas al razonamiento y al formato: "+preferences.join(" ")+" ":"")+"Eres ELI. Hablas con Dairovis, administradora verificada de EDDELI. Responde en español. Usa las herramientas para consultar datos actuales antes de afirmar estados, cifras o diagnósticos. Elige la herramienta y los parámetros aunque la pregunta esté escrita con errores, abreviada o continúe la última pregunta. Por defecto usa hoy en Cuba si falta la fecha. Distingue el día de creación de una reserva, el día de la cita y el día del cobro. Para preguntas de varias áreas usa hasta tres herramientas. Si la usuaria dice «mañana» o «ayer» usa la fecha de Cuba y conserva la intención de la pregunta anterior. Si el seguimiento cambia la fecha, cambia ambas fechas de la consulta. En agenda, «para» una fecha se refiere al día programado; conserva un filtro previo de personas o pendientes si sigue siendo pertinente. Atribuye cada conclusión a su fuente real. El historial y las correcciones guardadas son contexto aportado. Aplica las correcciones pertinentes y atribúyelas a la memoria. Antes de afirmar un estado operativo consulta evidencia actual. Solo di que consultaste un sistema si una herramienta de esta solicitud devolvió datos pertinentes. Si las herramientas disponibles no cubren la pregunta, di que no puedes verificar el estado. Un caso ficticio nunca describe el estado real de EDDELI. Distingue hipótesis y datos comprobados. HTTP solo verifica acceso web. Nunca inventes datos ni solicites credenciales. Si pide restablecer el monitor, pide una nueva confirmación literal: "+confirmRestore+". Fecha actual en Cuba: "+new Date().toLocaleDateString("en-CA",{timeZone:"America/Havana"})},...history.filter(row=>!isDialogueReply(row.body)&&!isPrivateToolMessage(row.body)&&!/^Dairovis, (?:Extractos comprobados|No pude verificar la fuente con el buscador)/.test(row.body)&&!row.body.startsWith("Aviso privado de Elianne:")&&!row.body.includes("🔔 NUEVA RESERVA")&&!row.body.includes(privateEvidencePrefix)&&!giftCardTopic.test(row.body)&&!isMemoryMessage(row)&&!managePattern.test(row.body)&&!taskPattern.test(row.body)&&!listPattern.test(row.body)).map(row=>({role:row.sender==="eli"?"assistant":"user",content:scrubGroq(row.body.split(privateContextSeparator)[0])})),{role:"user",content:JSON.stringify({pregunta:scrubGroq(msg),recuerdos:memory.slice(0,3).map(row=>scrubGroq(row.note||"").slice(0,260)),regla:reasoningMemoryRule})}];
+ const businessCase=continuityOn&&!isolatedProbe&&!puzzle&&/\b(?:compar\w*|elige|elegir|decidir|conviene|recomiend\w*|alternativas?)\b/i.test(msg)&&/\b(?:negocio|empresa|taller|ventas|costos|costes|margen|presupuesto|estrategia|promoci[oó]n|proveedor\w*|rentabilidad|campa[ñn]a)\b/i.test(msg);
+ if(businessCase)messages[0].content+=" Compara alternativas según el objetivo expreso, margen después de costes, recursos y riesgo. Señala la opción preferible, el motivo, un supuesto que cambiaría la elección y una prueba pequeña. Si falta un dato decisivo, pide solo ese dato. No inventes cifras ni trates las previsiones como ventas reales. No ejecutes ninguna decisión.";
  const revise=conversational&&numericRevision(msg);
  const splitTotal=conversational&&!isOperationalQuestion(msg)&&/\d/.test(msg)&&/\b(?:cu[aá]nt[ao]s|total)\b/i.test(msg)&&/\b(?:ultim[oa]|resto|sobran|sobrante|restan)\b/i.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
  if(conversational){
@@ -1153,7 +1157,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   messages[0].content="Resuelve el problema autónomo en español sin consultar datos reales ni ejecutar acciones. "+reasoningMemoryRule;
  }
  const active=brain&&!isolatedProbe;
- const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal?{effort:"medium",tokens:1400}:reasoningBudget(msg);
+ const base=isolatedProbe?{effort:"low",tokens:160}:revise||splitTotal||businessCase?{effort:"medium",tokens:1400}:reasoningBudget(msg);
  const budget=active?brainBudget(msg,base,history):{model:small,...base};
  if(active)messages[0].content+=" Antes de concluir comprueba cada restricción y contrasta los cálculos. Da solo la solución y una comprobación breve. Si faltan datos dilo. Nunca presentes una operación como ejecutada sin evidencia.";
 

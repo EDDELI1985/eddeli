@@ -1,3 +1,4 @@
+import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
 import { ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
 import { chooseRecovery } from "../_shared/eli-authorized-recovery.ts";
 import { handleScheduledRecovery } from "../_shared/eli-scheduled-recovery.ts";
@@ -79,13 +80,15 @@ Deno.serve(async req=>{
  if(!aiReply&&identity==="representative"&&personalMemoryQuestion.test(msg)){
   aiReply=await privateMemoryReasoning(identity,msg,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY")).then(result=>result?.reply).catch(()=>"No pude consultar tu memoria ahora mismo.");
  }
- const publicTopic=identity==="owner"?naturalPublicTopic(msg):null;
+ const continuityOn=identity==="owner"&&Deno.env.get("ELI_CONTINUITY_ENABLED")==="true"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
+ const scoped=continuityOn?{apikey:publicKey,Authorization:token}:headers;
+ const publicTopic=identity==="owner"&&!(continuityOn&&continuityMessage(msg))?naturalPublicTopic(msg):null;
  const brain=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base);
  const groqKey=Deno.env.get("WHATSELI_GROQ_API_KEY");
  let recentCache;
  const readOwnerHistory=async()=>{
   if(recentCache)return recentCache;
-  const result=await fetch(root+filter+"&select=sender,body,created_at&order=id.desc&limit=8",{headers,signal:AbortSignal.timeout(2000)});
+  const result=await fetch(root+filter+"&select=sender,body,created_at&order=id.desc&limit=8",{headers:scoped,signal:AbortSignal.timeout(2000)});
   return recentCache=result.ok?(await result.json()).reverse():[];
  };
  if(!aiReply&&brain&&publicTopic){
@@ -99,6 +102,15 @@ Deno.serve(async req=>{
  let relevant=[];
  const dialogue=brain&&Deno.env.get("ELI_DIALOGUE_ENABLED")==="true";
  let answeredLocally=false;
+ if(continuityOn&&!aiReply){
+  const turn=await continuity(identity,msg,rid,rpc,async()=>{
+   const r=await fetch(root+filter+"&sender=eq.user&select=sender,body,created_at&order=id.desc&limit=250",
+    {headers:scoped,signal:AbortSignal.timeout(3000)});
+   if(!r.ok)throw Error("Owner history unavailable");
+   return r.json();
+  });
+  if(turn){aiReply=turn.answer;audit=turn.audit;answeredLocally=true;}
+ }
  if(dialogue&&!aiReply){
   const turn=await ownerDialogue(identity,msg,readOwnerHistory,rpc).catch(()=>null);
   if(turn){
@@ -118,7 +130,7 @@ Deno.serve(async req=>{
  }
  if(!aiReply&&identity==="owner"&&recallHistory){
   try {
-   const past=await fetch(root+filter+"&sender=eq.user&select=sender,body&order=id.desc&limit=250",{headers,signal:AbortSignal.timeout(2500)});
+   const past=await fetch(root+filter+"&sender=eq.user&select=sender,body&order=id.desc&limit=250",{headers:scoped,signal:AbortSignal.timeout(2500)});
    if(!past.ok)throw Error("History unavailable");
    const terms=memoryKeywords(msg);
    const [notes,summary]=await Promise.all([
@@ -158,7 +170,7 @@ Deno.serve(async req=>{
      const verified=outcomes.filter(entry=>entry.status==="verified").length;
      evidenceStatus=verified===outcomes.length?"verificada":verified||outcomes.some(entry=>entry.status==="partial")?"parcial":"sin_evidencia";
      console.info(JSON.stringify({event:"eli_operational_read",request_id:rid,outcomes}));
-    },brain,dialogue);
+    },brain,dialogue,continuityOn);
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+evidenceStatus;
    }catch(error){
     audit=(msg.toUpperCase()===confirmRestore?"reparacion":"razonamiento")+":"+(error?.message==="GROQ_LIMIT"?"limitada":"error");
