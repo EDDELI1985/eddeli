@@ -1237,7 +1237,7 @@ async function setApproval(id,status,button){
   alert("No se pudo actualizar la solicitud:\n"+(detail||"Error desconocido"));
  }
 }
-async function restoreSession(){try{const r=await supabaseClient.auth.getSession();if(r.error){console.warn("No se pudo comprobar la sesión; se conserva para reintentar:",r.error);return;}if(!r.data.session)return;currentUser=r.data.session.user;if(!currentUser.email_confirmed_at){await supabaseClient.auth.signOut();currentUser=null;currentProfile=null;return;}const p=await supabaseClient.from("profiles").select("id,full_name,role,approval_status,phone,country").eq("id",currentUser.id).maybeSingle();if(p.error){console.warn("No se pudo cargar el perfil; no se cerrará la sesión automáticamente:",p.error);return;}if(!p.data){console.warn("La sesión existe, pero el perfil aún no está disponible.");return;}currentProfile=p.data;if(currentProfile.approval_status!=="approved"){currentUser=null;currentProfile=null;return;}go(currentProfile.role==="admin"?"admin":"estudiante");if(currentProfile.role==="student")startStudentPresence();}catch(err){console.error("Error al restaurar la sesión:",err);}}
+async function restoreSession(){try{const r=await supabaseClient.auth.getSession();if(r.error){console.warn("No se pudo comprobar la sesión; se conserva para reintentar:",r.error);return;}if(!r.data.session)return;currentUser=r.data.session.user;if(!currentUser.email_confirmed_at){await supabaseClient.auth.signOut();currentUser=null;currentProfile=null;return;}const p=await supabaseClient.from("profiles").select("id,full_name,role,approval_status,phone,country").eq("id",currentUser.id).maybeSingle();if(p.error){console.warn("No se pudo cargar el perfil; no se cerrará la sesión automáticamente:",p.error);return;}if(!p.data){console.warn("La sesión existe, pero el perfil aún no está disponible.");return;}currentProfile=p.data;if(currentProfile.approval_status!=="approved"){currentUser=null;currentProfile=null;return;}if(location.hash!=="#citas-club-eli")go(currentProfile.role==="admin"?"admin":"estudiante");if(currentProfile.role==="student")startStudentPresence();}catch(err){console.error("Error al restaurar la sesión:",err);}}
 restoreSession();
 
 let eddeliInstallPrompt=null;
@@ -3646,9 +3646,10 @@ if (typeof window.renderLashCurriculum === "function") {
  window.addEventListener('DOMContentLoaded',()=>{if(!window.ELIClubNavigate&&['#club-eli','#citas-club-eli'].includes(location.hash)){window.go?.('club-eli');if(location.hash==='#citas-club-eli')entry.querySelector('[data-public-club-view="appointment"]').click();}});
 })();
 </script>
-<script defer src="./club-reservas-plantilla.js?v=club-citas-horarios-1"></script>
+<script defer src="./whatseli/abrir-cita.js?v=club1"></script>
+<script defer src="./club-reservas-plantilla.js?v=whatseli-club1"></script>
 <script defer src="./club-presence.js?v=1"></script>
-<script defer src="./club-de-fans-eli.js?v=club-citas-horarios-1"></script>
+<script defer src="./club-de-fans-eli.js?v=whatseli-club1"></script>
 <script defer src="./perfiles-portada.js?v=1"></script>
 <script defer src="./herramientas-club.js?v=1"></script>
 <script defer src="./eddeli-instalaciones.js?v=1"></script>

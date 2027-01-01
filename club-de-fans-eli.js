@@ -1488,6 +1488,10 @@ function resetPublicBooking(){
     p_proof:bookingProofs.get(row.requestId)
    });
   },
+  openChat:row=>window.EliCita.open(row.requestId,ticket=>rpc("eli_chat_ticket",{
+   p_id:row.requestId,p_proof:latestGuestBooking?.id===row.requestId?latestGuestBooking.proof:null,
+   p_token:token||null,p_ticket:ticket
+  })),
   onRegistered:row=>{
    if(!token)rememberGuestBooking({id:row.requestId,proof:bookingProofs.get(row.requestId),phone:row.phone});
    bookingProofs.delete(row.requestId);
