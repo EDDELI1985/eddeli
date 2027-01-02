@@ -62,3 +62,27 @@ export function wordLimit(msg:string){
 export function fitsWords(text:string,limit:number){
  return !!text.trim()&&(!limit||text.trim().split(/\s+/).length<=limit);
 }
+
+import {numericWords,planDetails,type Plan} from "./eli-plan.ts";
+// Keep the complete request, including limits, for the planner. The earlier
+// numeric-only API remains for old pure calls, not for chat dispatch.
+export function weeklyPlan(message:string,history:Row[]=[],now=Date.now()):Plan|null{
+ const s=numericWords(clean(message));
+ if(secretText(message)||sensitive.test(s)||action.test(s)||/\b(?:no quiero \d|ejemplo|fictici\w*|ya hay|ya tengo|ayer|hoy tengo|revisa mi agenda|pagos|pronostico|predice|investiga|internet|cobr\w*|disponibilidad|mis ingresos|horarios libres|compara\w*)\b/.test(s))return null;
+ const follow=goalFollow(s);
+ if(follow){
+  const pair=activeConversation(history,now);
+  while(pair.length>=2){
+   const last=pair.pop()!,q=pair.pop()!;
+   if(last.sender!=="eli"||q.sender!=="user"||!/(?:^Dairovis, |\n)para tu meta de \d+ reservas nuevas en los próximos siete días,/.test(last.body))return null;
+   if(goalFollow(q.body))continue;
+   const source=weeklyPlan(q.body);
+   if(!source||source.issue)return null;
+   return {...source,goal:Number(follow[1])};
+  }
+  return null;
+ }
+ const match=s.match(goal);
+ if(!match||!growth.test(s)&&!/\bplan\b/.test(s)||!(week.test(s)||/\b(?:esta semana|la semana que viene|proxima semana)\b/.test(s)))return null;
+ return planDetails(s,Number(match[1]),/\b(?:aprend\w*|resultados|balance|funciono|experiencia|horarios sugeridos)\b/.test(s));
+}

@@ -1,3 +1,4 @@
+import type {Plan} from "./eli-plan.ts";
 // Read-only composition. Never use model output as a tool, a URL or a permission.
 import { safeTopic, observedSources } from "./eli-brain.ts";
 import { eligible } from "./eli-continuity.ts";
@@ -56,14 +57,16 @@ export function jointGoal(msg:string){
  if(!/\b(?:aprend\w*|resultados|balance|funciono|experiencia|horarios sugeridos)\b/.test(s))return null;
  return weeklyRequest(msg);
 }
-export async function jointReply(goal:number,rpc:Rpc,pick:Pick){
+export async function jointReply(goal:number,rpc:Rpc,pick:Pick,details?:Plan){
+  if(details?.issue)return details.issue;
  // One coherent snapshot for both existing tools.
  const r=await rpc("eli_owner_outcomes",{}).catch(()=>null);
  if(!r?.ok)return "No pude leer los resultados del salón. No cambié la agenda.";
  const data=await r.json();
  const snapshot=async()=>Response.json(data);
- const [a,b]=await Promise.all([ownerAnalysis("owner","Qué aprendiste de mis reservas",snapshot,pick),ownerAnalysis("owner","Plan para conseguir "+goal+" reservas en 7 días",snapshot,pick)]);
- if(!a?.answer.startsWith("en tu balance")||!b?.answer.startsWith("para tu meta"))return "No pude validar los resultados para preparar tu plan.";
+ const [a,b]=await Promise.all([ownerAnalysis("owner","Qué aprendiste de mis reservas",snapshot,pick),ownerAnalysis("owner","Plan para conseguir "+goal+" reservas en 7 días",snapshot,pick,details)]);
+ if(b&&!b.answer.startsWith("para tu meta"))return b.answer;
+  if(!a?.answer.startsWith("en tu balance")||!b?.answer.startsWith("para tu meta"))return "No pude validar los resultados para preparar tu plan.";
  const lines=b.answer.split("\n");
  if(lines[2]?.startsWith("De ")||lines[2]?.startsWith("Aún no"))lines.splice(2,1);
  return "Balance de reservas\n"+a.answer.replace("en tu balance, de ","De ")+"\n\nPlan semanal\n"+lines.join("\n");

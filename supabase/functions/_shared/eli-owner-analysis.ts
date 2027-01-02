@@ -1,3 +1,4 @@
+import {splitGoal,dayName,draftsFor,type Plan} from "./eli-plan.ts";
 // Read-only analytics. No model output is used as a command, query or amount.
 type Day={date:string,value:number};
 type Seen={date:string,filled:boolean|null};
@@ -113,10 +114,11 @@ export function evaluate(data:{day:string;days:Day[];slots:Seen[]}){
  const lesson=evidence+(unknown?" Excluí "+unknown+" sin resultado.":"")+(failed?" Cambiaría de estrategia. Probaría preguntar primero qué franja prefieren, sin insistir en una hora concreta.":count>=5?" Compararía el resultado de cada franja antes de ampliar la prueba.":" Faltan observaciones para cambiar de estrategia.");
  return {next,failed,lesson,n,forecast,error,method:n?names[winner]:null,count,full,latest};
 }
-export async function ownerAnalysis(identity:string,message:string,rpc:Rpc,pick:Pick){
- const intent=ownerIntent(message);
+export async function ownerAnalysis(identity:string,message:string,rpc:Rpc,pick:Pick,requested?:Plan){
+ const intent=requested?{kind:"plan",goal:requested.goal,tomorrow:false}:ownerIntent(message);
  if(!intent||identity!=="owner")return null;
  const reply=(answer:string,partial=false)=>({answer,audit:partial?"razonamiento:parcial":"razonamiento:verificada"});
+ if(requested?.issue)return reply(requested.issue,true);
  if(intent.kind==="ayuda")return reply("para probar mis herramientas escribe «Qué aprendiste de mis reservas», «Retoma lo de las ofertas», «Pronóstico de reservas» o «Plan para conseguir 12 reservas en 7 días». El plan queda en este chat y no se envía a nadie.");
  try{
   const res=await rpc("eli_owner_outcomes",{});
@@ -139,15 +141,24 @@ export async function ownerAnalysis(identity:string,message:string,rpc:Rpc,pick:
    return reply(estimate+(option==="medir_demanda"?" Preguntaría por las franjas preferidas.":option==="revisar_capacidad"?" Revisaría la capacidad antes de aceptar más citas.":" Comprueba la agenda antes de ofrecer horarios."),true);
   }
   // The goal is a planning target, never a new booking or a saved V30 goal.
-  const goal=intent.goal,dates=Array.from({length:7},(_,i)=>shift(data.day,i+1)).filter(d=>!monday(d));
-  const quota=dates.map((_,i)=>Math.floor(goal/dates.length)+(i<goal%dates.length?1:0));
-  if(quota.reduce((a,b)=>a+b,0)!==goal||dates.length!==6)throw Error("goal");
+  const goal=intent.goal;
+  const details=requested??{goal,blocked:[1],drafts:1,channel:"",cap:null,balance:false};
+  const allocation=splitGoal(data.day,details);
+  if(!allocation){
+   const days=7-details.blocked.length;
+   if(details.cap!==null&&days*details.cap<goal)return reply("con "+days+" días y un máximo de "+details.cap+" citas al día, el límite es "+(days*details.cap)+". Para llegar a "+goal+" necesitarías ampliar el plazo o la capacidad. ¿Qué prefieres cambiar?",true);
+   return reply("no pude verificar el reparto con todas las condiciones. ¿Qué días tienes disponibles?",true);
+  }
+  const {dates,quota}=allocation;
   const preferred=await pick("Escoge una estrategia de reserva sin descuentos, envíos ni cambios de agenda.",["preguntar_franja","invitar_consulta","revisar_cupo"],e.failed?"Horarios fijos con bajo resultado. Prioriza preferencias.":"Meta de reservas; capacidad sin confirmar.");
   const copy=preferred==="revisar_cupo"?"¿Te gustaría venir al salón? Cuéntanos qué servicio necesitas y en qué franja podrías venir. Te confirmamos después de revisar la agenda.":e.failed||preferred==="preguntar_franja"?"¿Qué día y qué horario te vendrían mejor para tu próxima visita? Escríbenos y revisamos la disponibilidad contigo.":"¿Quieres reservar tu próxima visita? Dinos qué servicio te interesa y qué día prefieres para comprobar los horarios.";
-  const target=dates.map((d,i)=>show(d).slice(0,5)+" · "+quota[i]).join(" / ");
+  const target=dates.map((d,i)=>dayName(d)+" "+show(d).slice(0,5)+" · "+quota[i]).join(" / ");
   const checkpoint=quota.slice(0,3).reduce((a,b)=>a+b,0);
-  return reply("para tu meta de "+goal+" reservas nuevas en los próximos siete días, distribuiría el objetivo así (Cuba, lunes cerrado):\n"+target+
-   ".\n"+e.lesson+"\nPrimero comprueba que haya capacidad. Al tercer día de apertura revisa si llevas "+checkpoint+" reservas nuevas. Si estás por debajo, prueba otra franja. Al cierre compara las confirmadas con la meta de "+goal+
-   ".\nBorrador para compartir\n«"+copy+"»\nNo envié mensajes ni cambié la agenda.",true);
+  const progress=dates.length>3?" Al tercer día de apertura revisa si llevas "+checkpoint+" reservas nuevas.":"";
+  const output="para tu meta de "+goal+" reservas nuevas en los próximos siete días, propongo este reparto en Cuba (lunes cerrado)\n"+target+
+   ".\n"+e.lesson+"\nComprueba antes la capacidad de la agenda."+progress+" Al cierre compara las confirmadas con la meta de "+goal+
+   "."+draftsFor(details,copy)+"\nNo envié mensajes ni cambié la agenda.";
+  if(output.length>2250)throw Error("plan length");
+  return reply(output,true);
  }catch{return reply("no pude validar los cortes del salón. No haré una estimación con datos incompletos.",true)}
 }
