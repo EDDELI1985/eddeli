@@ -1,0 +1,26 @@
+name: ELI · prueba acotada de temas y fuentes
+on:
+  push:
+    branches: [eli-coordinacion-20270102-aislada]
+    paths: ['.github/workflows/eli-coord-probe.yml']
+permissions:
+  contents: read
+jobs:
+  topics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.4.5
+      - name: Exponer solo el generador para el ensayo aislado
+        run: |
+          sed '/^Deno.serve(/,$d' supabase/functions/eli-citas-dialogo/index.ts > supabase/tests/qa-guest.ts
+          echo 'export {generate};' >> supabase/tests/qa-guest.ts
+      - name: Citas sin texto privado y consulta de fuentes públicas
+        env:
+          ELI_QA_COORD_20270102: ${{ secrets.ELI_QA_COORD_20270102 }}
+        run: deno run --no-check --allow-net=api.groq.com:443 --allow-env supabase/tests/eli-coord-probe.ts
