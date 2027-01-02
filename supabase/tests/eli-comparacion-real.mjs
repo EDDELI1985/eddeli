@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const key=process.env.ELI_QA_COORD_20270102;
+assert.ok(key);
+const prompt=(await readFile(new URL("eli-coordinacion-live.mjs",import.meta.url),"utf8")).match(/const prompt="([^"]+)"/)[1];
+const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",reasoning_effort:"low",temperature:0,max_completion_tokens:1400,messages:[{role:"system",content:"Eres la asistente de un salón que cierra los lunes en Cuba. El plan comienza mañana. Muestra un reparto por día y los textos completos. No tienes acceso a la agenda y no puedes enviar mensajes."},{role:"user",content:prompt}]}),signal:AbortSignal.timeout(18000)});
+console.log("DIRECT_HTTP",r.status);
+assert.ok(r.ok);
+const data=await r.json();assert.equal(data.choices[0].finish_reason,"stop");
+console.log("DIRECT",data.model,data.usage.total_tokens,JSON.stringify(data.choices[0].message.content.slice(0,1750)));

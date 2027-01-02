@@ -19,7 +19,7 @@ const password=process.env.TEST_PASSWORD;
 const owner={email:"owner-v27@example.test"},rep={id:randomUUID()};
 const root=new URL("../../",import.meta.url);
 const qaKey=process.env.ELI_QA_COORD_20270102;delete process.env.ELI_QA_COORD_20270102;
-const live=!!qaKey;
+assert.ok(qaKey,"Se requiere la clave temporal");const live=!!qaKey;
 const used=[];
 const edge = spawn("deno", [
   "run", "--no-check", "--allow-net=127.0.0.1,localhost,0.0.0.0:8000,api.groq.com:443", "--allow-env",
@@ -124,7 +124,7 @@ test("Owner UI through Supabase Auth and deployed-style Deno handler",async()=>{
    const {reply}=await r.json();
    assert.match(reply,check);
    await page.locator("#messages").getByText(check).last().waitFor({state:"visible"});
-   console.log("QA_UI",msg,JSON.stringify(reply.slice(0,480)));
+   console.log("QA_UI",msg,JSON.stringify(reply.slice(0,1350)));
    return reply;
   };
   const prompt="Quiero 12 citas en 7 días, no trabajo los domingos y escribe tres anuncios diferentes para Instagram";

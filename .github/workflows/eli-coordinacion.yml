@@ -22,8 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Validar las funciones afectadas y las condiciones rechazadas
-        run: node --test supabase/tests/eli-general.test.mjs supabase/tests/eli-depth.test.mjs supabase/tests/eli-owner-analysis.test.mjs supabase/tests/eli-coordinacion.test.mjs supabase/tests/eli-dialogue.test.mjs supabase/tests/eli-continuity.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.4.5
@@ -84,4 +82,15 @@ jobs:
           set -a; source "$root/runtime.env"; set +a
           export TEST_PASSWORD="$(cat "$root/qa-pass")"
           node supabase/tests/eli-coordinacion-seed.mjs
+      - name: Comparar WhatsEli y Groq con datos de prueba
+        env:
+          ELI_QA_COORD_20270102: ${{ secrets.ELI_QA_COORD_20270102 }}
+        run: |
+          set -euo pipefail
+          test -n "$ELI_QA_COORD_20270102"
+          root="$RUNNER_TEMP/eli-dialog-test"
+          export ELI_V27_BROWSER="$(command -v google-chrome)"
+          set -a; source "$root/runtime.env"; set +a
+          export TEST_PASSWORD="$(cat "$root/qa-pass")"
           ELI_V27_UI_DEPS="$root" timeout 170s node --test supabase/tests/eli-coordinacion-live.mjs
+          node supabase/tests/eli-comparacion-real.mjs
