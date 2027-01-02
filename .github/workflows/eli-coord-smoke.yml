@@ -1,0 +1,29 @@
+name: ELI · acceso de WhatsEli y citas
+on:
+  push:
+    branches: [eli-coordinacion-20270102-aislada]
+    paths: ['.github/workflows/eli-coord-smoke.yml']
+permissions: {}
+jobs:
+  edges:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Comprobar CORS y rechazo sin sesión, sin escribir mensajes
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const origin='https://eddeli1985.github.io';
+          const base='https://ywkqfmxtceyktovyzhbt.supabase.co/functions/v1/';
+          async function check(name,method,status){
+            const r=await fetch(base+name,{method,headers:{origin,'content-type':'application/json'},body:method==='POST'?'{}':undefined,redirect:'error',signal:AbortSignal.timeout(14000)});
+            console.log("QA_HTTP",name,method,r.status);
+            assert.equal(r.status,status);
+            if(method==='OPTIONS')assert.equal(r.headers.get('access-control-allow-origin'),origin);
+            if(name==='eli-citas-dialogo'&&method==='POST')assert.deepEqual(await r.json(),{local:true});
+          }
+          await check("whatseli-chat","OPTIONS",200);
+          await check("eli-citas-dialogo","OPTIONS",204);
+          await check("whatseli-chat","POST",401);
+          await check("eli-citas-dialogo","POST",200);
+          JS
