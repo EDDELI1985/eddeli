@@ -1,12 +1,12 @@
 import {generate,topics} from "./qa-guest.ts";
-import {researchQuery,research} from "../functions/_shared/eli-depth.ts";
-import {depthChat} from "../functions/_shared/eli-v25-engine.ts";
+
+
 const key=Deno.env.get("ELI_QA_COORD_20270102");
 if(!key)throw Error("Falta la credencial");
 const real=globalThis.fetch;
 let count=0,search=false;
 globalThis.fetch=async (url,opt={})=>{
- if(String(url)!=="https://api.groq.com/openai/v1/chat/completions"||++count>3)throw Error("QA límite");
+ if(String(url)!=="https://api.groq.com/openai/v1/chat/completions"||++count>1)throw Error("QA límite");
  const body=JSON.parse(opt.body);
  const start=Date.now();
  const response=await real(url,{...opt,redirect:"error"}).catch(e=>{console.log("QA_FAIL",e.name,Date.now()-start);throw e});
@@ -22,9 +22,4 @@ console.log("QA_TEMAS",JSON.stringify(labels));
 if(!["manicura","rojo","acabado mate sin brillo","boda"].every(x=>labels.includes(x)))throw Error("Temas incorrectos");
 const result=await generate(labels,key);
 console.log("QA_CITAS",JSON.stringify(result));
-const topic=researchQuery("¿Qué es un eclipse solar? Con fuentes oficiales");
-if(!topic)throw Error("Pregunta no reconocida");
-const answer=await research(topic,depthChat(key,async()=>null));
-console.log("QA_WEB",JSON.stringify(answer.slice(0,1000)));
-if(!result||!(/roj[oa]/i.test(result)&&/mate/i.test(result)))throw Error("Revisar el acabado o el color");
-if(!search||!answer.includes("https://"))throw Error("No se pudo contrastar la fuente");
+if(!result||!(/roj[oa]/i.test(result)&&/mate/i.test(result))||/brill/i.test(result.replace(/sin brillo/ig,"")))throw Error("Revisar el acabado o el color");

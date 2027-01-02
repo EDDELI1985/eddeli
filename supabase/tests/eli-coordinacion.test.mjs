@@ -90,9 +90,17 @@ test("equivalent public research prompts route to web; private query does not",(
 });
 test("beauty routing retains negations and blocks identifiers",async()=>{
  globalThis.Deno={env:{get:()=>undefined},serve:()=>{}};
- const {topics}=await import("../functions/eli-citas-dialogo/index.ts");
+ const {topics,finishAdvice}=await import("../functions/eli-citas-dialogo/index.ts");
  assert.deepEqual(topics("Quiero unas pestañas naturales"),["pestañas","acabado discreto y elegante"]);
  const a=topics("Quiero unas uñas rojas sin brillo para una boda");
+ for(const wrong of ["Rojo mate. ¿Quieres brillo alternativo?", "Un dorado brillante.", "Prueba el rosa mate", "Un rojo mate con glitter", "Rojo con brillo o mate"]){
+  const fixed=finishAdvice(a,wrong);
+  assert.match(fixed,/rojo.*mate, sin brillo/);
+ }
+ assert.equal(finishAdvice(a,"Prueba un rojo intenso mate, sin brillo."),"Prueba un rojo intenso mate, sin brillo.");
+ assert.equal(finishAdvice([...a,"evitar dorado"],"Rojo con brillo o mate"),null);
+ assert.match(finishAdvice(topics("Uñas verdes sin brillo"),"Un esmalte mate azul"),/verde.*mate/);
+ assert.equal(finishAdvice(["manicura"],"Rojo con brillo"),"Rojo con brillo");
  assert.ok(a.includes("acabado mate sin brillo"));assert.ok(!a.includes("acabado llamativo"));
  assert.ok(topics("Quiero uñas rojas con brillo").includes("acabado llamativo"));
  assert.ok(!topics("Quiero uñas cortas, pero no las quiero rojas").includes("rojo"));

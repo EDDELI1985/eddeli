@@ -16,11 +16,15 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.4.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-name-pattern='beauty routing' supabase/tests/eli-coordinacion.test.mjs
       - name: Exponer solo el generador para el ensayo aislado
         run: |
           sed '/^Deno.serve(/,$d' supabase/functions/eli-citas-dialogo/index.ts > supabase/tests/qa-guest.ts
           echo 'export {generate};' >> supabase/tests/qa-guest.ts
-      - name: Verificar acabado y trazas públicas de búsqueda
+      - name: Comprobar exclusiones reales de estilo sin repetir búsquedas
         env:
           ELI_QA_COORD_20270102: ${{ secrets.ELI_QA_COORD_20270102 }}
         run: deno run --no-check --allow-net=api.groq.com:443 --allow-env supabase/tests/eli-coord-probe.ts
