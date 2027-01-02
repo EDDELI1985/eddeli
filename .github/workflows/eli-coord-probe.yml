@@ -20,7 +20,7 @@ jobs:
         run: |
           sed '/^Deno.serve(/,$d' supabase/functions/eli-citas-dialogo/index.ts > supabase/tests/qa-guest.ts
           echo 'export {generate};' >> supabase/tests/qa-guest.ts
-      - name: Citas sin texto privado y consulta de fuentes públicas
+      - name: Verificar acabado y trazas públicas de búsqueda
         env:
           ELI_QA_COORD_20270102: ${{ secrets.ELI_QA_COORD_20270102 }}
         run: deno run --no-check --allow-net=api.groq.com:443 --allow-env supabase/tests/eli-coord-probe.ts
