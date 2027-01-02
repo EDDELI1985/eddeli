@@ -1,6 +1,6 @@
-import { historyTopic, jointGoal, jointReply, researchQuery, research, recover } from "../_shared/eli-depth.ts";
+import { historyTopic, jointReply, researchQuery, research, recover } from "../_shared/eli-depth.ts";
 import { depthChat, scrubGroq } from "../_shared/eli-v25-engine.ts";
-import { weeklyRequest, goalFollow, readyText, needsStrategy, creativePlan, secretText, wordLimit } from "../_shared/eli-general.ts";
+import { weeklyPlan, goalFollow, readyText, needsStrategy, creativePlan, secretText, wordLimit } from "../_shared/eli-general.ts";
 import { ownerAnalysis, ownerIntent, selector } from "../_shared/eli-owner-analysis.ts";
 import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
 import { ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
@@ -83,10 +83,10 @@ Deno.serve(async req=>{
  const general=identity==="owner"&&eliReleaseEnabled("ELI_BRAIN_ENABLED",base)&&eliReleaseEnabled("ELI_DIALOGUE_ENABLED",base)&&eliReleaseEnabled("ELI_GENERAL_ENABLED",base);
  const depth=general&&eliReleaseEnabled("ELI_DEPTH_ENABLED",base);
  const topic=depth&&!aiReply&&eliReleaseEnabled("ELI_CONTINUITY_ENABLED",base)?historyTopic(msg):null;
- const joint=depth&&!aiReply&&analysisOn?jointGoal(msg):null;
+ const naturalGoal=general&&analysisOn&&!aiReply?weeklyPlan(msg):null;
+ const joint=depth&&naturalGoal?.balance?naturalGoal:null;
  const external=depth&&!aiReply?researchQuery(msg):null;
  const composed=!!topic||!!joint||external!==null;
- const naturalGoal=general&&analysisOn&&!aiReply?weeklyRequest(msg):null;
  const strategy=general&&analysisOn&&!aiReply&&needsStrategy(msg);
  if(!aiReply&&!composed&&!naturalGoal&&!strategy&&!(general&&creativePlan(msg))&&!(analysisOn&&ownerIntent(msg)))aiReply=await operationTaskReply(msg,identity,rid,rpc,Deno.env.get("WHATSELI_GROQ_API_KEY"));
  if(!aiReply&&identity==="representative")aiReply=await representativeMemoryReply(msg,rid,rpc);
@@ -120,7 +120,7 @@ Deno.serve(async req=>{
   const ask=depthChat(groqKey,rpc);
   try{
    if(external!==null)aiReply=await research(external,ask);
-   else if(joint&&pick)aiReply=await jointReply(joint,rpc,pick);
+   else if(joint&&pick)aiReply=await jointReply(joint.goal,rpc,pick,joint);
    else if(topic){
     const res=await fetch(root+filter+"&sender=eq.user&select=sender,body,created_at&order=id.desc&limit=250",
      {headers:scoped,signal:AbortSignal.timeout(3500)});
@@ -131,9 +131,9 @@ Deno.serve(async req=>{
   if(aiReply){answeredLocally=true;audit="razonamiento:"+(aiReply.startsWith("No ")?"sin_evidencia":"parcial");}
  }
  if(!aiReply&&pick){
-  const goal=naturalGoal??(general&&goalFollow(msg)?weeklyRequest(msg,await readOwnerHistory().catch(()=>[])):null);
-  const query=goal?"Plan para conseguir "+goal+" reservas en 7 días":strategy?"Qué aprendiste de mis reservas":msg;
-  const turn=await ownerAnalysis(identity,query,rpc,pick);
+  const goal=naturalGoal??(general&&goalFollow(msg)?weeklyPlan(msg,await readOwnerHistory().catch(()=>[])):null);
+  const query=!goal&&strategy?"Qué aprendiste de mis reservas":msg;
+  const turn=goal?.balance&&depth?{answer:await jointReply(goal.goal,rpc,pick,goal),audit:"razonamiento:parcial"}:await ownerAnalysis(identity,query,rpc,pick,goal??undefined);
   if(strategy&&turn?.answer.startsWith("en tu balance")){
    const evidence=turn.answer.replace("en tu balance, de ","De ").replace(/ Comparé tres métodos con \d+ cortes posteriores\. El de menor error fue [^.]+\./,"");
    turn.answer="Antes de gastar dinero, averiguaría si faltan consultas o si cuesta convertirlas en citas. Los horarios por sí solos no confirman una caída de visitas ni su causa. "+evidence+
