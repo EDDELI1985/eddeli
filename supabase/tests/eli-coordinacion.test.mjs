@@ -41,7 +41,7 @@ test("infeasible or ambiguous requests never produce a quota or call Groq",async
  }
 });
 test("goal parsing leaves actions, credentials and non-owner decisions alone",async()=>{
- for(const ask of ["Confirma 12 citas en 7 días","Quiero 12 citas en 7 días, manda el mensaje","Quiero 12 citas en 7 días, mi contraseña es prueba","No quiero 12 citas en 7 días","Ya tengo 12 citas en 7 días"])assert.equal(weeklyPlan(ask),null,ask);
+ for(const ask of ["Confirma 12 citas en 7 días","Quiero 12 citas en 7 días, manda el mensaje","Quiero 12 citas en 7 días, mi contraseña es prueba","No quiero 12 citas en 7 días","No quiero doce citas en siete días","No quiero conseguir 100 citas en 7 días","No necesito 1 cita en 7 días","Ya tengo 12 citas en 7 días"])assert.equal(weeklyPlan(ask),null,ask);
  assert.equal(await ownerAnalysis("client",q,async()=>assert.fail(),async()=>assert.fail(),weeklyPlan(q)),null);
 });
 test("2688 calendar combinations plus corrupted sums and dates",()=>{
@@ -111,4 +111,10 @@ test("real Python 3 independently verifies all supported statistics and local fa
  assert.ok(answer);assert.equal(answer.split("\n").slice(1).join(),localStats(d).split("\n").slice(1).join());
  assert.equal(dataset("Calcula el promedio de mis ventas de 5,6,7,8 y 9"),null);
  console.log("QA_LOCAL_PYTHON independent cross-check passed",d.ops);
+});
+
+test("daily limit before target and explicit exclusion of drafts",()=>{
+ const p=weeklyPlan("Máximo 3 citas al día, quiero 12 citas en 7 días sin anuncios");
+ assert.equal(p.goal,12);assert.equal(p.cap,3);assert.equal(p.drafts,0);assert.ok(!p.issue);
+ assert.equal(weeklyPlan("Quiero 12 citas en 7 días, no quiero mensajes").drafts,0);
 });

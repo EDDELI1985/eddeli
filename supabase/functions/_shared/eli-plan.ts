@@ -23,17 +23,17 @@ export function planDetails(message:string,goal:number,balance=false):Plan|null{
  const plan:Plan={goal,blocked:[1],drafts:1,channel:"",cap:null,balance};
  const fail=(issue:string)=>({...plan,issue});
  if(/\b(?:esta semana|semana (?:actual|que viene|proxima)|proxima semana|desde hoy|a partir de hoy)\b/.test(s))return fail(weekIssue);
- if(/\b(?:no quiero \d|ya (?:tengo|hay|tenemos)|en lugar de|por persona|cada semana|por semana)\b/.test(s))return null;
+ if(/\b(?:no (?:quiero|necesito|busco|puedo|deseo)(?: (?:tener|conseguir|alcanzar|lograr|captar|reservar|hacer))? (?:las )?\d+|ya (?:tengo|hay|tenemos)|en lugar de|por persona|cada semana|por semana)\b/.test(s))return null;
  const channels=[...new Set(s.match(/\b(?:instagram|facebook|whatsapp|tiktok)\b/g)||[])];
  if(channels.length>1)return fail("¿Cuántos textos quieres para cada red?");
  plan.channel=({instagram:"Instagram",facebook:"Facebook",whatsapp:"WhatsApp",tiktok:"TikTok"} as Record<string,string>)[channels[0]]||"";
- if(/\b(?:en (?:ingles|italiano|frances|aleman|portugues)|idiomas?|traduce|hashtags?|guion\w*|imagenes?|palabras|caracteres|promocion de|por ciento|descuento de|precios?|presupuesto de|horas?|videos?)\b/.test(s))
+ if(/\b(?:reparte por servicio|durante la noche|por la tarde|por la manana|a partir de las|a las|horarios?|excluir fechas|ingresos|en (?:ingles|italiano|frances|aleman|portugues)|idiomas?|traduce|hashtags?|guion\w*|imagenes?|palabras|caracteres|promocion de|por ciento|descuento de|precios?|presupuesto de|horas?|videos?)\b/.test(s))
   return fail("Hay condiciones adicionales. ¿Quieres que prepare primero el reparto de citas y después trabajemos el contenido por separado?");
  const drafts=[...s.matchAll(draftRe)];
- if(/\b(?:sin (?:anuncios?|mensajes?|borrador\w*|textos?|publicacion\w*)|solo (?:el )?(?:plan|reparto))\b/.test(s))plan.drafts=0;
+ if(/\b(?:no (?:quiero|incluyas|hagas|prepares|escribas)(?: ningun)? (?:anuncios?|mensajes?|borrador\w*|textos?|publicacion\w*)|sin (?:anuncios?|mensajes?|borrador\w*|textos?|publicacion\w*)|solo (?:el )?(?:plan|reparto))\b/.test(s))plan.drafts=0;
  else if(drafts.length>1||/\b(?:varios|varias|algunos|algunas) (?:mensajes|textos|anuncios|publicaciones|borradores)\b/.test(s))return fail("¿Cuántos textos en total necesitas para el plan?");
  else if(drafts.length)plan.drafts=Number(drafts[0][1]||1);
- if(drafts.length&&plan.drafts===0&&!/\bsin\b/.test(s)||plan.drafts>5)return fail("Puedo preparar entre uno y cinco textos en este plan. ¿Cuántos quieres en la primera tanda?");
+ if((drafts.length>0&&plan.drafts===0&&!/\b(?:sin|no|solo)\b/.test(s))||plan.drafts>5)return fail("Puedo preparar entre uno y cinco textos en este plan. ¿Cuántos quieres en la primera tanda?");
  if(channels.length&&!drafts.length&&plan.drafts) return fail("¿Cuántos textos quieres para "+plan.channel+"?");
  let rest=s.replace(/\b(?:como maximo|maximo(?: de)?|hasta|no mas de|a lo sumo|tope de) (\d{1,3})(?: (?:turnos?|reservas?|citas?))? (?:por dia|al dia|diari[ao]s?)\b/g,(_,v)=>{
    if(plan.cap!==null)plan.issue="¿Cuál es el máximo de citas por día?";
@@ -56,6 +56,7 @@ export function planDetails(message:string,goal:number,balance=false):Plan|null{
   }else for(const i of list)blocked.add(i);
   return " ";
  });
+ if(/\b(?:no quiero|sin incluir|menos de|al menos|no mas|como mucho|alrededor de|cada una|servicios?|pestanas|unas|ofertas?|promociona\w*|debe\w*|con la condicion|siempre que)\b/.test(rest.replace(/\bno quiero (?:mensajes?|anuncios?|textos?|borrador\w*|publicacion\w*)\b/g," ")))return fail("Hay otra condición que no puedo aplicar con certeza. ¿Cómo quieres que la tenga en cuenta en el reparto o en los textos?");
  if(plan.issue||rest.match(dayToken)||blocked.size===7||/\b(?:diari\w*|festivos?|feriados?|cerrad\w*|fines?|laborables|excepto|salvo|limite|maximo|minimo|cada dia|por dia|al dia|solo (?:el |los )?dias|quincena)\b/.test(rest)){
   return fail(dayIssue);
  }

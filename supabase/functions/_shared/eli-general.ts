@@ -68,7 +68,7 @@ import {numericWords,planDetails,type Plan} from "./eli-plan.ts";
 // numeric-only API remains for old pure calls, not for chat dispatch.
 export function weeklyPlan(message:string,history:Row[]=[],now=Date.now()):Plan|null{
  const s=numericWords(clean(message));
- if(secretText(message)||sensitive.test(s)||action.test(s)||/\b(?:no quiero \d|ejemplo|fictici\w*|ya hay|ya tengo|ayer|hoy tengo|revisa mi agenda|pagos|pronostico|predice|investiga|internet|cobr\w*|disponibilidad|mis ingresos|horarios libres|compara\w*)\b/.test(s))return null;
+ if(secretText(message)||sensitive.test(s)||action.test(s)||/\b(?:no (?:quiero|necesito|busco|puedo|deseo)(?: (?:tener|conseguir|alcanzar|lograr|captar|reservar|hacer))? (?:las )?\d+|ejemplo|fictici\w*|ya hay|ya tengo|ayer|hoy tengo|revisa mi agenda|pagos|pronostico|predice|investiga|internet|cobr\w*|disponibilidad|mis ingresos|horarios libres|compara\w*)\b/.test(s))return null;
  const follow=goalFollow(s);
  if(follow){
   const pair=activeConversation(history,now);
@@ -82,7 +82,8 @@ export function weeklyPlan(message:string,history:Row[]=[],now=Date.now()):Plan|
   }
   return null;
  }
- const match=s.match(goal);
+ // A daily ceiling can precede the target. It is not the weekly goal.
+ const match=s.replace(/\b(?:como maximo|maximo(?: de)?|hasta|no mas de|a lo sumo|tope de) \d{1,3}(?: (?:turnos?|reservas?|citas?))? (?:por dia|al dia|diari[ao]s?)\b/g," ").match(goal);
  if(!match||!growth.test(s)&&!/\bplan\b/.test(s)||!(week.test(s)||/\b(?:esta semana|la semana que viene|proxima semana)\b/.test(s)))return null;
  return planDetails(s,Number(match[1]),/\b(?:aprend\w*|resultados|balance|funciono|experiencia|horarios sugeridos)\b/.test(s));
 }
