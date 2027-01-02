@@ -9,6 +9,72 @@ const open=/\b(?:cuales (?:son|serian) (?:los |las )?(?:beneficios|ventajas|desv
 const edit=/^(?:y |ahora |entonces |mejor |puedes )*(?:hazlo|hazla|ponlo|ponla|cambial[oa]|reescrib\w*|acorta\w*|adaptal[oa]|damel[oa]|resum\w*|explicamelo|mas (?:cort\w+|breve|natural|sencill\w+|cercan\w+|emotiv\w+)|en (?:una|dos|tres|\d+) (?:frases?|palabras?|lineas?)|sin (?:emojis|saludo)|otra version|con (?:un |otro )?ejemplo|para (?:un |una )?(?:nin[oa]|principiantes)|si fueran|si son|por que|que hago ahora)\b/;
 export function isEdit(s:string){return edit.test(clean(s))}
 export function secretText(s:string){return /gsk_|sb_secret_|\bsk-[a-z\d]{8}|\bbearer\s+\S+|(?:clave|password|contrasena|credencial|token|secreto)(?:\s+es\b|\s*[:=])\s*\S+/i.test(clean(s))}
+// Separate the requested deliverable from its subject. Neither the subject
+// nor a negative instruction ("sin mencionar citas") grants access to tools.
+const writing=/^(?:(?:hola|eli|por favor|me|puedes|podrias|necesito que|quiero que|ayudame a|ahora|vamos a|me gustaria que|que|si|bien|ok)[ ,:¿]+)*(?:redact\w*|escrib\w*|escriv\w*|gener\w*|crea\w*|prepar\w*|hazme|dame|quiero|necesito|arma\w*|compon\w*|disen\w*|inventa\w*)\b/;
+const copyForm=/\b(?:mensajitos?|mensa[jg]es?|mendajes?|textos?|anuncios?|publicacion(?:es)?|posts?|guion(?:es)?|descripcion(?:es)?|describcion(?:es)?|frases?|lemas?|avisos?|invitacion(?:es)?|borrador(?:es)?|copys?|pies? de foto|captions?|cartas?|correos?|historias?)\b/;
+const privateAsk=/\b(?:busca en internet|segun mi|el color (?:que|elegido)|que (?:decidimos|elegimos|acordamos|guardamos)|recupera|consulta|revisa|comprueba|verifica|busca|investiga|muestrame|listame|extrae|lee|buscame|usa (?:mi|mis|los datos|el historial)|accede|recuerda|guarda|programa|publicalo|publica|manda\w*|envia\w*|cancela\w*|confirma (?:mi|la|las)|apunta|cobra\w*|cuant[oa]s?|quienes|mis (?:reservas|citas|ventas|datos|mensajes|pagos)|(?:mi|la) agenda|disponibilidad real|precios? (?:de|real\w*)|(?:con|segun) (?:los |las )?(?:datos|precios|nombres|horarios|ventas|ingresos|totales|importes)|numero de telefono|pago real|estado de (?:mi|la|eddeli)|archivos?|historial|listado|fuentes|noticias)\b/;
+const revision=/^(?:(?:y|pero|mejor|ahora|entonces|por favor)[ ,:]+)*(?:hazl[ao]|cambial[ao]|dejalo|reescrib\w*|acorta\w*|adaptal[oa]|damel[oa]|otra version|otro igual|mas (?:cort\w+|breve|natural|sencill\w+|cercan\w+|emotiv\w+|humano|calido)|en (?:una|dos|tres|\d+) (?:frases?|palabras?|lineas?)|sin (?:emojis|saludo|mencionar))\b/;
+const negativeAction=/\b(?:no (?:lo |la )?(?:envies|mandes|publiques|guardes|consultes|revises)|sin (?:enviarlo|mandarlo|publicarlo|consultar|revisar|enviar|publicar)|(?:sin (?:mencionar|hablar de)|no menciones) (?:mi |la |las |mis |los )?(?:agenda|precios|citas|reservas|horarios|ventas))\b/g;
+function draftKind(msg:string){
+ const s=clean(msg);
+ if(!s||s.length>800||secretText(msg)||sensitive.test(s))return "";
+ const intent=s.replace(negativeAction," ");
+ if(privateAsk.test(intent)||/\b(?:citas?|reservas?|turnos?) (?:programad\w*|pendientes?|confirmad\w*)\b|\b(?:de|para) (?:las personas|las clientas) que (?:reservaron|tienen cita) (?:con|segun)\b/.test(intent))return "";
+ if(revision.test(s))return "edit";
+ if(!writing.test(s)||!copyForm.test(s)||weeklyPlan(msg))return "";
+ if(/\b(?:meta|plan|objetivo|conseguir|alcanzar)\b/.test(s)&&/\b(?:citas|reservas|turnos)\b/.test(s)&&week.test(s))return "";
+ return "new";
+}
+export type Draft={context:Row[];rules:string[]};
+export const writingTurn=draftKind;
+// Limit edits to an unbroken exchange. Do not copy previous reports, saved
+// notes or prior model instructions into a new writing assignment.
+export function draftContext(msg:string,history:Row[]=[],now=Date.now()):Draft|null{
+ const kind=draftKind(msg);
+ if(!kind)return null;
+ if(kind==="new")return {context:[],rules:[msg]};
+ const recent=activeConversation(history,now),rules=[msg];
+ const context:Row[]=[];
+ while(recent.length>=2){
+  const reply=recent.pop()!,q=recent.pop()!;
+  if(q.sender!=="user"||reply.sender!=="eli"||!reply.body||reply.body.length>2400||
+    /Consulta privada|Memoria administrativa|Agenda administrativa|Ficha privada|Aviso privado|Recuerdos privados|Agenda de EDDELI|no pude|cuota de groq|respuesta incompleta|^Dairovis, |^para el \d{2}\/\d{2}/i.test(reply.body)||secretText(reply.body))return null;
+  const before=draftKind(q.body);
+  if(!before)return null;
+  if(!context.length)context.push(q,reply);
+  rules.unshift(q.body);
+  if(before==="new")return {context,rules};
+ }
+ return null;
+}
+// Check the returned text itself. A failed rewrite never falls back to a report.
+export function draftChecks({rules}:Draft){
+ const s=rules.map(clean).join(". ");
+ const withoutEmoji=/\b(?:sin|no (?:uses|pongas|incluyas|quiero|agregues)) (?:los )?(?:emojis?|emoticonos?)\b/.test(s);
+ const noSelling=/\b(?:sin (?:vender|ventas|promocion\w*|publicidad|llamad[ao] a la accion)|no (?:vendas|ofrezcas|promociones))\b/.test(s);
+ const skip=new Set<string>();
+ for(const m of s.matchAll(/\b(?:sin (?:mencionar|nombrar|incluir|hablar de|usar|poner)|no (?:menciones|nombres|incluyas|hables de|uses|pongas)|evita (?:mencionar|hablar de|usar)|sin(?= (?:citas|ventas|reservas|precios|horarios|ofertas|descuentos|hashtags?))) (?:la palabra |el tema de )?(?:(?:las?|el|los|mi|mis|nuestro|nuestra) )?["«“']?([a-z0-9]+)(?:["»”']? (?:ni|y) (?:las? |el |los )?([a-z0-9]+))?/g)){
+  for(const word of m.slice(1))if(word&&!/^(?:mi|ningun|ninguna|de|el|que|con|la|sin|a|del|un|una|palabras|nada|en)$/.test(word))skip.add(word);
+ }
+ const noBooking=[...skip].some(w=>/^(?:citas?|reservas?|turnos?|agenda)$/.test(w));
+ const hashtags=/\b(?:sin|no (?:uses|pongas|incluyas)) hashtags?\b/.test(s);
+ const limit=[...rules].reverse().map(wordLimit).find(Boolean)||0;
+ const hint=" Entrega únicamente el borrador listo para copiar. No expliques el encargo ni firmes como asistente. Nunca inventes datos, ofertas, disponibilidad, precios o gestiones del negocio."+
+   (noBooking?" Omite toda referencia a citas, agenda, turnos y reservas.":"")+(noSelling?" Sin promociones, venta ni llamadas a la acción.":"")+
+   (withoutEmoji?" No uses emojis.":"")+(hashtags?" Sin etiquetas.":"")+(skip.size?" Palabras excluidas del resultado: "+[...skip].join(", ")+".":"");
+ const valid=(text:string)=>{
+  const t=clean(text).replace(/[^a-z0-9]+/g," ").trim();
+  if(!t||/^(?:dairovis|aqui tienes|aqui va|te dejo (?:este|un|el)|consulta privada|agenda de eddeli|memoria administrativa|claro aqui|este es el mensaje|(?:mensaje|borrador|texto) (?:para|solicitado))\b/.test(t)||/consulta privada de eddeli|citas programadas|solicitudes por confirmar|confirmadas sin realizar|informe de eddeli|agenda administrativa/.test(t))return false;
+  if(withoutEmoji&&/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text)||hashtags&&text.includes("#"))return false;
+  if(noSelling&&/\b(?:reserv[aá]\w*|compra\w*|ofertas?|promocion\w*|descuentos?|escribenos|llamanos|aprovecha\w*|agenda (?:ya|tu)|precios? especiales|cupos? (?:libres?|limitados?))\b/.test(t))return false;
+  if(noBooking&&/\b(?:citas?|turnos?|agend\w*|reserv\w*)\b/.test(t))return false;
+  if(!fitsWords(text,limit))return false;
+  return !t.split(" ").some(w=>skip.has(w)||skip.has(w+"s")||w.endsWith("s")&&skip.has(w.slice(0,-1)));
+ };
+ return {hint,valid,limit};
+}
+
 export function openReasoning(msg:string,hasOperationalMatch:boolean){
  const s=clean(msg);
  if(!s||/\b(?:que (?:citas|reservas|horarios|turnos)|hay (?:citas|reservas|problemas|incidencias|fallos|huecos)|(?:clientes?|clientas?|usuarios?) (?:con|de|que)|pendiente|diagnostico|turnos disponibles|a que hora|cuanto (?:cobre|facture|gane)|el sistema|cuales (?:son )?(?:los |las )?(?:precios|servicios|cursos))\b/.test(s)||live.test(s)||action.test(s)||sensitive.test(s)||/\b(?:eli|club|salon|academia|beauty|busca|investiga|internet|fuentes|noticias|precios? del salon|agenda|del salon|de mi negocio|quienes|cuant[oa]s (?:citas|pagos|reservas|turnos|matriculas|alumn\w*|socias|client\w*|ventas|horarios|cursos|tareas|cancelaciones|incidencias|fallos|problemas|servicios|mensajes|personas|consultas|tarjetas|sellos|beneficios)|cuando|mis|me deben|falta por|se han|hubo|aparecen)\b/.test(s))return false;

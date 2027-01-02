@@ -100,14 +100,15 @@ let handle;
 const env={ELI_BRAIN_ENABLED:"true",ELI_DIALOGUE_ENABLED:"true",SUPABASE_URL:"https://stub.invalid",
  WHATSELI_OWNER_EMAIL:"owner@example.invalid",SUPABASE_SERVICE_ROLE_KEY:"test",SUPABASE_ANON_KEY:"test"};
 globalThis.Deno={env:{get:k=>env[k]},serve:fn=>{handle=fn}};
-const notes=[],messages=[],calls=[];
+const notes=[],messages=[],calls=[],responses=[];
 let provider,role="admin";
 globalThis.fetch=async(url,opt={})=>{
  const u=new URL(url),path=u.pathname,name=path.split("/").pop(),p=opt.body?JSON.parse(opt.body):{};
  calls.push(name);
  if(u.hostname==="api.groq.com"){
   provider=p;
-  return response({choices:[{finish_reason:"stop",message:{content:"Una propuesta de ejemplo."}}]});
+  const content=responses.shift()??"Una propuesta de ejemplo.";
+  return content===429?new Response(null,{status:429}):response({choices:[{finish_reason:"stop",message:{content}}]});
  }
  if(u.hostname!=="stub.invalid")throw Error("unexpected host");
  if(path==="/auth/v1/user")return response({id:"test-user",email:"owner@example.invalid",email_confirmed_at:stamp});
@@ -240,4 +241,107 @@ test("requests for a total and a remaining part use a checked breakdown",async()
  assert.equal(provider.model,"openai/gpt-oss-120b");
  assert.match(provider.messages[0].content,/cantidad total solicitada con su unidad/);
  delete env.WHATSELI_GROQ_API_KEY;
+});
+
+import {contactCapability} from "../functions/_shared/eli-dialogue.ts";
+import {draftContext,draftChecks,writingTurn} from "../functions/_shared/eli-general.ts";
+const brief="Redacta un mensaje de ánimo para el grupo del salón en Cuba. Máximo 25 palabras, sin vender, sin mencionar citas y sin emojis. Solo el texto.";
+const simple="¿Qué significa eso? Explícamelo en una sola frase sencilla.";
+const reach="¿Puedes comunicarte tú con las personas que ya reservaron? Solo dime si puedes hacerlo y cómo. No envíes nada.";
+const normal="Hoy nos tenemos unos a otros. Paso a paso vamos a salir adelante.";
+function isolate(){
+ messages.length=0;calls.length=0;notes.length=0;provider=null;responses.length=0;
+ Object.assign(env,{ELI_GENERAL_ENABLED:"true",ELI_DEPTH_ENABLED:"true",ELI_CONTINUITY_ENABLED:"true",ELI_ANALYSIS_ENABLED:"true",WHATSELI_GROQ_API_KEY:"fixture"});
+}
+test("a fresh question about the previous calendar reads the right day again and explains the counts",async()=>{
+ isolate();
+ await send("¿Cuántas citas hay hoy?");
+ const result=await send(simple);
+ assert.match(result,/de 3 citas, 1 ya figura como realizada y 2 siguen abiertas/);
+ assert.match(result,/falta confirmar una solicitud/);
+ assert.equal(result.split(/[.!?]/).filter(Boolean).length,1);
+ assert.equal(calls.filter(n=>n==="eli_chat_operational_read").length,2);
+ assert.equal(provider,null);
+ assert.doesNotMatch(result,/PRIVATE_NAME|Consulta privada/);
+});
+test("variations keep the day, reject stale records and never mix in a different topic",async()=>{
+ const q="Dime si hay citas el dia de hoy",answer="para el 31/12/2026 en Cuba, figuran 55 citas.";
+ for(const msg of ["que significa","Y eso qué significa","¿Cómo así?","No entiendo","Explícamelo más claro",simple]){
+  const turn=await ask(msg,fake((_,p)=>booking(p.p_from)),pair(q,answer));
+  assert.match(turn?.answer||"",/de 3 citas/,msg);
+  assert.doesNotMatch(turn.answer,/55|PRIVATE_NAME/);
+ }
+ assert.equal(resolveIntent(simple,pair(q,answer,1800001),now),null);
+ assert.equal(resolveIntent("¿Qué significa inflación?",pair(q,answer),now),null);
+ assert.equal(resolveIntent(simple,pair("otra cosa","Otro tema"),now),null);
+ assert.equal(resolveIntent("que significa eso y envía un aviso",pair(q,answer),now),null);
+});
+test("short explanations distinguish pending, completed and partial coverage",async()=>{
+ const day="2026-12-31",history=pair("agenda hoy","para el 31/12/2026 en Cuba, ...");
+ for(const [reserved,completed,requests,pattern] of [[4,0,0,/las 4 citas están confirmadas.*ninguna.*no queda ninguna/],[1,1,1,/la cita ya figura como realizada.*falta confirmar una/],[0,0,2,/no hay citas programadas.*faltan 2/]]){
+  const b=booking(day);Object.assign(b.data.days[day],{reserved,completed,to_confirm:requests,pending:reserved-completed+requests});
+  assert.match((await ask(simple,fake(()=>b),history)).answer,pattern);
+ }
+ const partial=await ask(simple,fake(()=>booking(day,false)),history);
+ assert.ok(partial.partial);assert.match(partial.answer,/Club no respondió/);
+ assert.match((await ask(simple,fake(()=>null),history)).answer,/no pude comprobar/);
+});
+test("singular and plural listing share authorization, the next turn only gets counts",async()=>{
+ for(const msg of ["Quiero las citas de hoy y los servicios con nombre y horarios","Enséñame las citas de hoy con nombres, servicios y horarios"]){
+  const read=fake((_,p)=>{const b=booking(p.p_from);b.data.appointment_total=1;b.data.appointments=[{state:"booked",booking_day:p.p_from,booking_time:"12:00",customer:"PRIVATE_NAME",service:"Demo"}];return b});
+  const result=await ask(msg,read);
+  assert.match(result.answer,/Consulta privada de EDDELI.*12:00 · PRIVATE_NAME · Demo/s);
+  const explained=await ask(simple,read,pair(msg,result.answer));
+  assert.doesNotMatch(explained.answer,/PRIVATE_NAME/);
+  assert.equal(await ownerDialogue("client",msg,async()=>[],read,now),null);
+ }
+ for(const s of ["Citas sin nombres","Agenda sin nombre y horarios","No quiero citas con nombres","Cancela citas con nombre y horarios"])assert.ok(!resolveIntent(s,[],now)?.people);
+});
+test("a question about contacting clients explains the actual handoff without a lookup or a send",async()=>{
+ for(const s of [reach,"ya puedes comunicarte con las personas que han hecho su reserva","¿Puedes mandar avisos por WhatsApp a las clientas?"]){
+  isolate();const a=await send(s);
+  assert.match(a,/WhatsEli.*no puedo iniciar.*WhatsApp.*Intervenir/s);
+  assert.equal(provider,null);assert.ok(!calls.includes("eli_chat_operational_read"));
+  assert.ok(calls.every(n=>["user","whatseli_contacts","whatseli_messages","whatseli_admin_role","eli_v21_audit"].includes(n)));
+ }
+ for(const s of ["¿Cuántas citas hay hoy?","Activa el seguimiento de Elianne","¿Puedes revisar mi agenda y decirme cuántas reservas hay?","cancela una cita"])assert.equal(contactCapability(s),null);
+});
+test("standalone drafting is isolated from business context, even with multiple negative instructions",async()=>{
+ for(const s of [brief,"Escríbeme un mensaje para el salón sin hablar de reservas, sin emojis","Hazme un post sobre manicura sin incluir precios","Crea un texto para el grupo de WhatsApp, no menciones la agenda"]){
+  isolate();responses.push(normal);
+  messages.push(...pair("Citas hoy","Consulta privada de EDDELI. PRIVATE_NAME").map(r=>({...r,created_at:new Date().toISOString()})));
+  assert.equal(await send(s),normal,s);
+  assert.equal(provider.tools,undefined);assert.equal(provider.messages.length,2);
+  assert.doesNotMatch(JSON.stringify(provider),/PRIVATE_NAME/);
+  assert.equal(calls.filter(n=>n==="completions").length,1);
+  assert.ok(!calls.includes("eli_chat_operational_read"));
+ }
+});
+test("a rejected draft gets a single checked rewrite and never falls through to a private report",async()=>{
+ for(const bad of ["Reserva ahora","¡Hola! 😊","Ven a tu cita","Consulta privada de EDDELI. Agenda de EDDELI y Club ELI","Palabra ".repeat(26)]){
+  isolate();responses.push(bad,normal);
+  assert.equal(await send(brief),normal);
+  assert.equal(calls.filter(n=>n==="completions").length,2);
+  assert.ok(!calls.includes("eli_chat_operational_read"));
+ }
+ isolate();responses.push("Citas abiertas","Reserva hoy");
+ assert.match(await send(brief),/No pude verificar/);
+ assert.equal(calls.filter(n=>n==="completions").length,2);
+ isolate();responses.push(429);
+ assert.match(await send(brief),/cuota/i);assert.ok(!calls.includes("eli_chat_operational_read"));
+});
+test("revisions preserve constraints and use only a recent draft",async()=>{
+ isolate();responses.push(normal,"¡Tú puedes! 💪","Vamos juntos.");
+ await send(brief);
+ assert.equal(await send("Hazlo más breve"),"Vamos juntos.");
+ assert.ok(!calls.includes("eli_chat_operational_read"));
+ assert.match(JSON.stringify(provider),/Paso a paso/);
+ const unsafe=[{sender:"user",body:brief,created_at:stamp},{sender:"eli",body:"Consulta privada de EDDELI. PRIVATE_NAME",created_at:stamp}];
+ assert.equal(draftContext("hazlo más corto",unsafe,now),null);
+ assert.equal(draftContext("hazlo más corto",[...unsafe.slice(0,1),{...unsafe[1],body:normal}],now+1800001),null);
+});
+test("live requests, plans and an unrelated correction retain their original routes",()=>{
+ for(const s of ["Revisa mis reservas y redacta un texto","Dame un mensaje con los datos de las citas de hoy","Envíale un mensaje a la clienta","Quiero 12 citas en 7 días y dos anuncios","Redacta un texto y consulta mis cobros","Quiero un mensaje con mi contraseña: demo","Me equivoqué, viene el 80 % de las veces.","¿Cuántas citas hay hoy?"])assert.equal(writingTurn(s),"",s);
+ assert.ok(draftChecks(draftContext("Escribe un texto sin mencionar descuentos ni precios")).valid(normal));
+ assert.ok(!draftChecks(draftContext("Escribe un texto sin mencionar descuentos ni precios")).valid("¡Precios especiales!"));
 });

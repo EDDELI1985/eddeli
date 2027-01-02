@@ -1,5 +1,5 @@
 import { complexRequest, reasoningGuide } from "./eli-depth.ts";
-import { generalPrompt, projectColor, requestedList, fitsList, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
+import { draftChecks, type Draft, generalPrompt, projectColor, requestedList, fitsList, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
 import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, localStats, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
@@ -1107,7 +1107,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false,depth=false){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false,depth=false,draft:Draft|null=null){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1115,20 +1115,21 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const businessCase=continuityOn&&!isolatedProbe&&/\b(?:compar\w*|elige|elegir|decidir|conviene|recomiend\w*|alternativas?)\b/i.test(msg)&&/\b(?:negocio|empresa|taller|ventas|costos|costes|margen|presupuesto|estrategia|promoci[oó]n|proveedor\w*|rentabilidad|campa[ñn]a)\b/i.test(msg);
+ const businessCase=!draft&&continuityOn&&!isolatedProbe&&/\b(?:compar\w*|elige|elegir|decidir|conviene|recomiend\w*|alternativas?)\b/i.test(msg)&&/\b(?:negocio|empresa|taller|ventas|costos|costes|margen|presupuesto|estrategia|promoci[oó]n|proveedor\w*|rentabilidad|campa[ñn]a)\b/i.test(msg);
  // Supplier quotes stated by the user are not payments received by the salon.
  // Keep operational and mixed questions on their existing authenticated path.
  const quotes=businessCase&&/\bproveedor(?:es)?\b/i.test(msg)&&/\d/.test(msg)&&
   !/\b(?:agenda|sal[oó]n|club|eddeli|whatseli|hoy|ayer|ma[nñ]ana|mis?|nuestr[oa]s?|client[ae]s?|cobros?|cobrad[oa]s?|ingresos|registros?|facturas?|caja|cobramos|consulta|revisa|busca)\b/i.test(msg);
- const puzzle=brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&(isConstraintProblem(msg)||quotes);
+ const puzzle=!draft&&brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&(isConstraintProblem(msg)||quotes);
  const conversational=dialogue&&brain&&!puzzle&&!isolatedProbe;
  let preference;
  const getStyle=()=>preference??=savedStyle(rpc);
  const plainStatus=conversational&&!/\b(?:tecnic[oa]s?|técnic[oa]s?|http|c[oó]digos?|informe|detall\w*|diagn[oó]stico|logs?)\b/i.test(msg);
  const run=choice=>executeOperationalTool(choice,rpc,undefined,plainStatus&&choice.name==="diagnostico"&&choice.args.area==="general");
  const previousRequests=history.filter(row=>row.sender==="user");
- const alternatives=isolatedProbe||puzzle?[]:fallbackOperationalTools(msg,previousRequests);
- const free=general&&conversational&&openReasoning(msg,!!alternatives.length||isOperationalQuestion(msg));
+ const alternatives=isolatedProbe||puzzle||draft?[]:fallbackOperationalTools(msg,previousRequests);
+ const free=general&&conversational&&(!!draft||openReasoning(msg,!!alternatives.length||isOperationalQuestion(msg)));
+ if(draft&&!free)throw Error("Writing requires private general dialogue");
  if(free)alternatives.length=0;
  const execute=async selected=>{
   const unique=[...new Map(selected.map(choice=>[operationalToolKey(choice),choice])).values()].slice(0,3);
@@ -1159,7 +1160,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
    messages[messages.length-1].content=scrubGroq(msg);
   }
  }
- const revise=conversational&&numericRevision(msg);
+ const revise=!draft&&conversational&&numericRevision(msg);
  const splitTotal=conversational&&!isOperationalQuestion(msg)&&/\d/.test(msg)&&/\b(?:cu[aá]nt[ao]s|total)\b/i.test(msg)&&/\b(?:ultim[oa]|resto|sobran|sobrante|restan)\b/i.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
  if(conversational){
   const style=await getStyle();
@@ -1191,14 +1192,16 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
 
  if(revise||splitTotal)messages[0].content+=" Para repartos, expresa primero la cantidad total solicitada con su unidad, sin dejar que se deduzca de las partes. Si preguntan por el último grupo, indica cuántas unidades contiene incluso si queda completo. Escribe las cantidades con cifras y usa singular para 1. Comprueba con una igualdad breve. Esto tiene prioridad sobre la preferencia de longitud.";
  const retryBudget={remaining:isolatedProbe||active?0:1};
- const cap=free?wordLimit(msg):0;
+ const checks=draft?draftChecks(draft):null;
+ if(checks)messages[0].content+=checks.hint;
+ const cap=checks?checks.limit:free?wordLimit(msg):0;
  const wanted=free&&depth?requestedList(msg):0;
  const color=free&&depth?projectColor(msg,memory):"";
  if(color==="?")return "¿Qué color quieres que utilice? No encuentro una única elección confirmada para ese proyecto.";
  const format=wanted?" Entrega exactamente "+wanted+" elementos distintos, uno por línea numerado desde 1 con punto y espacio, sin título ni otras líneas.":"";
  if(color)messages[0].content+=" El color elegido que figura en la nota de este proyecto es "+color+". Usa expresamente ese color.";
  messages[0].content+=format;
- const fits=text=>fitsWords(text,cap)&&fitsList(text,wanted)&&(!color||text.toLowerCase().includes(color));
+ const fits=text=>fitsWords(text,cap)&&fitsList(text,wanted)&&(!color||text.toLowerCase().includes(color))&&(!checks||checks.valid(text));
  if(cap)messages[0].content+=" Límite obligatorio de "+cap+" palabras. Para no excederte, apunta a "+Math.max(1,Math.floor(cap*0.68))+" palabras. Devuelve únicamente el texto, sin títulos, etiquetas ni saludo.";
  const signal=AbortSignal.timeout(10500);
  {
@@ -1243,15 +1246,15 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   }
   if(!reply?.content?.trim())throw Error("Empty response");
   let content=reply.content.trim().slice(0,2400);
-  if((cap||wanted||color)&&!fits(content)){
+  if((checks||cap||wanted||color)&&!fits(content)){
    // Only the already sanitized conversation is reused. No recursive call or tools.
-   const rewrite=[...messages,{role:"user",content:"Rehaz la respuesta."+(cap?" Máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras.":"")+format+(color?" Incluye el color "+color+".":"")+" Conserva el tema. Solo el texto final."}];
+   const rewrite=[...messages,{role:"user",content:"Rehaz la respuesta."+(checks?.hint||"")+(cap?" Máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras.":"")+format+(color?" Incluye el color "+color+".":"")+" Conserva el tema. Solo el texto final."}];
    const attempt=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages:rewrite,temperature:0,reasoning_effort:"low",max_completion_tokens:650})},signal,{remaining:0}).catch(()=>null);
    if(attempt)await recordBrainQuota(attempt,rpc);
    const second=attempt?.ok?await attempt.json().catch(()=>null):null;
    const choice=second?.choices?.[0],short=choice?.message?.content;
    if(second)console.info(JSON.stringify({event:"eli_brain_rewrite",model:budget.model,tokens:second.usage?.total_tokens,complete:choice?.finish_reason==="stop"}));
-   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fits(short))return wanted||color?"No pude verificar todos los requisitos del texto. Puedo volver a intentarlo en partes.":"No pude ajustar el texto al límite solicitado.";
+   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fits(short))return checks||wanted||color?"No pude verificar todos los requisitos del texto. Puedo volver a intentarlo en partes.":"No pude ajustar el texto al límite solicitado.";
    content=short.trim();
   }
   if(free&&!/markdown|asteriscos|formato de c[oó]digo/i.test(msg)&&!content.includes("\x60"))content=content.replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/<br\s*\/?>/gi,"\n");
@@ -1259,7 +1262,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";
   }
-  if((wanted||color||cap)&&!fits(content))return "No pude verificar el formato final solicitado.";
+  if((checks||wanted||color||cap)&&!fits(content))return "No pude verificar el formato final solicitado.";
   return businessCase?groundedAmounts(msg,content):content;
  }
 }
