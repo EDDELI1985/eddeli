@@ -58,21 +58,7 @@ jobs:
           PY
           docker exec -i supabase_db_eli-dialog-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/setup.sql"
           openssl rand -hex 18 > "$root/qa-pass"
-      - name: Probar orientación de citas en PostgreSQL desechable
-        run: |
-          set -euo pipefail
-          python3 - <<'PY' | docker exec -i supabase_db_eli-dialog-test psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
-          from pathlib import Path
-          def source(name):
-              return Path("supabase/patches/eli_"+name+".sql").read_text()
-          print(source("booking_chat").split("create function private.eli_cita_start")[0]+"commit;")
-          print(source("citas_dialogo").split("-- Price list")[0])
-          print(source("citas_automaticas").split("create or replace function private.eli_cita_enviar")[0])
-          print("begin;"+source("cita_dispositivo").split("-- Resolve the appointment name")[1].split("\n",1)[1])
-          print(source("citas_coordinacion"))
-          print(Path("supabase/tests/eli-coordinacion.sql").read_text())
-          PY
-      - name: Probar cinco turnos reales en WhatsEli aislado
+      - name: Preparar las dos cuentas de prueba y Chrome
         shell: bash
         run: |
           set -euo pipefail

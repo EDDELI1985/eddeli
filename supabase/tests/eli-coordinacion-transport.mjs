@@ -7,7 +7,7 @@ globalThis.fetch=async (url,opt={})=>{
  const input=JSON.parse(opt.body);
  if(!["openai/gpt-oss-120b","openai/gpt-oss-20b"].includes(input.model)||/owner-v27|guest-v27|example\.test|Bearer |gsk_/i.test(opt.body))throw Error("QA disclosure");
  const r=await send(url,{...opt,redirect:"error"});
- console.error("QA_HTTP",r.status);
+ console.error("QA_HTTP",r.status,r.headers.get("retry-after"),r.headers.get("x-ratelimit-remaining-tokens"));
  return r;
 };
 await import("../functions/whatseli-chat/index.ts");
