@@ -17,9 +17,67 @@ export function complexRequest(msg:string){
   (s.match(/\b(?:compar\w*|propon\w*|calcula\w*|redacta\w*|prepara\w*|justifica\w*|explica\w*|resume\w*|elige|decide|recomienda\w*|dime|dame|crea\w*)\b/g)||[]).length>=2;
 }
 export const reasoningGuide=" Separa internamente cada entrega pedida, los límites obligatorios y las preferencias. Comprueba la viabilidad de cada opción antes de elegir. Si maximizas con cantidades enteras, contrasta todas las combinaciones viables o demuestra una cota. Verifica los totales y el efecto de cambiar una condición. Responde a cada parte en orden con los resultados y la comprobación mínima. No expongas tu razonamiento interno. Si faltan datos distingue los supuestos.";
+// Read the latest explicit value of each requested field, not just the
+// last message or a generated summary. No writes or export of history.
+const fields=[
+ {label:"día",ask:/\b(?:dia|fecha)\b/,value:/\b(?:el |para |al |dia |fecha |sera |a |queda |es |: |elegimos |acordamos |decidimos )(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/g},
+ {label:"color",ask:/\bcolor\b/,value:/\bcolor(?: elegido| principal)?(?: es| sera|:| a| cambia a| queda en| pasa a| se cambia a)? (azul marino|azul|rojo|blanco|rosa|negro|turquesa|lila|dorado|verde|violeta|marfil|beige|naranja|gris|morado)\b/g},
+ {label:"presupuesto",ask:/\bpresupuesto\b/,value:/\bpresupuesto(?: total| final| vigente)?(?: es| sera| es de| sera de|:| de| a| cambia a| queda en| pasa a| se reduce a| sube a| baja a| se ajusta a)? (\d{1,6}(?:[.,]\d{1,2})? (?:cup|usd|eur|pesos|euros))\b/g},
+ {label:"canal",ask:/\bcanal\b/,value:/\bcanal(?: elegido| principal)?(?: es| sera|:| a| cambia a| queda en| pasa a)? (whatsapp|instagram|facebook|telegram|tiktok|youtube)\b/g}
+];
+function projectQuestion(q:string){
+ const s=clean(q);
+ const m=s.match(/^(?:en que quedo|como quedo|que (?:decidimos|acordamos|quedo|sigue vigente) (?:para|sobre|en)|(?:dime|resume|recuerdame) (?:los datos (?:actuales|vigentes)|lo acordado|la decision final) (?:de|del)) (?:el |la )?(?:proyecto|campana) ([a-z0-9 ]{2,48})([?,.;].*)?$/);
+ if(!m||/\b(?:y|o|para|sobre|con|del|dime|antes|hoy|ayer|de|que|el|la)\b/.test(m[1]))return null;
+ if(!m[2]&&/^(?:que (?:decidimos|acordamos)|como quedo)/.test(s))return null;
+ const tail=m[2]||"";
+ if(tail.replace(/\b(?:dime|dame|solo|el|la|los|las|un|una|su|sus|del|de|dia|fecha|color|presupuesto|canal|actual|actuales|vigente|vigentes|final|finales|y|sin|valores|anteriores|ahora|ultimo|datos|resumen|por|favor)\b|[\s?,.;:]/g,""))return null;
+ return {topic:m[1].trim(),kind:s.includes("campana ")?"campana":"proyecto",tail};
+}
+function safeHistory(row:Row,now:number){
+ if(!eligible(row,now)||row.body.length>400)return "";
+ const s=clean(row.body);
+ return risk.test(s)||secretText(s)||historyTopic(s)||/\b(?:client[ae]s?|contrato|dni|pasaporte|banc[oa]|whatseli|confidencial|solo para|prohibido)\b/.test(s)?"":s;
+}
+function currentProject(q:NonNullable<ReturnType<typeof projectQuestion>>,rows:Row[],now=Date.now()){
+ const key=q.kind+" "+q.topic;
+ const data=new Map<string,string>();
+ const specific=fields.some(f=>f.ask.test(q.tail));
+ for(const row of rows.slice(0,250)){
+  const s=safeHistory(row,now);
+  if(!s||/[¿?]/.test(row.body)||/\b(?:y|o) (?:el |la )?(?:proyecto|campana)\b/.test(s))continue;
+  const parts=(" "+s).split(" "+key);
+  if(parts.length!==2||/\b(?:proyecto|campana)\b/.test(parts[0])||!/^([.,:;]|\s+(?:elegimos|sera|tendra|acordamos|decidimos|queda|sale|usaremos|color|presupuesto|canal|dia|fecha|cambia|pasa|se lanza|va|el|la|para)\b)/.test(parts[1]))continue;
+  const detail=parts[1].replace(/^\s*[:,;.]?\s*/," ");
+  if(/\b(?:proyecto|campana|tambien para|y para|quizas?|propuesta|posible|tal vez|podria\w*|si|sugiero|propon\w*|preferiria|me gustaria|consideramos|estoy pensando)\b/.test(detail))continue;
+  if(/\b(?:descarta\w*|anula\w*|cancel\w*|olvida\w*)\b/.test(s))break;
+  for(const field of fields){
+   if(data.has(field.label)||specific&&!field.ask.test(q.tail))continue;
+   const values=[...detail.matchAll(field.value)].map(m=>m[1]);
+   if(!values.length){
+    if(field.ask.test(detail)&&!/\b(?:se mantienen?|igual|sin cambios|se conserva\w*)\b/.test(detail))data.set(field.label,"");
+    continue;
+   }
+   const ambiguous=values.length!==1||/\b(?:no|ni|o|entre|tentativo|aproximad\w*)\b/.test(detail);
+   const value=values[0].replace("miercoles","miércoles").replace("sabado","sábado").replace(/\b(?:cup|eur|usd)\b/g,c=>c.toUpperCase());
+   data.set(field.label,ambiguous?"":value);
+  }
+ }
+ const format=new Intl.ListFormat("es",{type:"conjunction"});
+ const labels=["el","el color","un presupuesto de","el canal"];
+ const known=fields.flatMap((f,i)=>data.get(f.label)?[labels[i]+" "+data.get(f.label)]:[]);
+ const name=q.topic.replace(/\b[a-z]/g,c=>c.toUpperCase());
+ if(!known.length)return "No encontré una decisión clara sobre "+name+" en los mensajes disponibles. ¿Qué acordamos para ese proyecto?";
+ const missing=fields.filter(f=>specific&&f.ask.test(q.tail)&&!data.get(f.label)).map(f=>f.label);
+ return "en tus mensajes sobre "+name+" "+(known.length===1?"figura ":"figuran ")+format.format(known)+"."
+  +(missing.length?" No pude confirmar "+format.format(missing)+".":"");
+}
+
 export function historyTopic(msg:string){
  const s=clean(msg);
  if(risk.test(s)||secretText(s))return null;
+ const project=projectQuestion(s);
+ if(project)return project.topic;
  const match=s.match(/^(?:me )?(?:recuerdas|recuerdame|resume|resumeme|reconstruye|retomemos|retoma|repasa|que (?:habiamos |hemos )?(?:hablado|decidido|acordado)|en que quedamos|como quedo) (?:(?:todo|lo|que|hablamos|dijimos|decidimos|acordamos|hablado|antes|del|sobre|de|con|en|el|la|los|las|tema|proyecto|plan|conversacion|historial|mis|mensajes|anteriores) )+([a-z0-9 ]{3,60}?)(?:[,?.;]| y (?:dime|dame|propon|sugiere|resume|que|cual|recomienda|aclara|prepara)|$)/);
  if(!/\b(?:proyecto|historial|anteriores|mensajes|conversacion|hablado|hablamos|decidido|decidimos|acordamos|acordado|quedamos)\b/.test(s)||!match||/^(?:ayer|anteayer|donde|lo dejamos|quedamos)$/.test(match[1])||/^(?:retoma|retomemos) (?:lo de|con|sobre|el tema de) [a-z0-9 ]+$/.test(s)&&!s.includes(" y "))return null;
  return match[1].trim();
@@ -31,11 +89,7 @@ export function timeline(rows:Row[],topic:string,now=Date.now()){
  const words=norm(topic).split(" ").filter(t=>t.length>=3&&!/^(?:los|las|del|con|por|que|para|sobre|proyecto|tema|una|antes)$/.test(t));
  if(!words.length)return [];
  const seen=new Set<string>();
- const safe=(row:Row)=>{
-  if(!eligible(row,now)||row.body.length>400)return "";
-  const s=clean(row.body);
-  return risk.test(s)||secretText(s)||historyTopic(s)||/\b(?:client[ae]s?|contrato|dni|pasaporte|banc[oa]|whatseli|confidencial|solo para|prohibido)\b/.test(s)?"":s;
- };
+ const safe=(row:Row)=>safeHistory(row,now);
  const mentions=(s:string)=>words.every(t=>s.split(/[^a-z0-9]+/).includes(t));
  const window=rows.slice(0,250);
  const valid=window.filter((row,i)=>{
@@ -60,6 +114,8 @@ export function timeline(rows:Row[],topic:string,now=Date.now()){
 const date=(stamp:string)=>new Date(stamp).toLocaleDateString("es-ES",{timeZone:"America/Havana"});
 const safeText=(s:any)=>typeof s==="string"&&s.trim().length>0&&s.length<1500&&!/https?:|www\.|@|[<>]|gsk_|sb_secret_|\b(?:publiqué|envié|agendé|ejecuté|he modificado|he enviado)\b/i.test(s);
 export async function recover(msg:string,topic:string,rows:Row[],ask:Chat,scrub:(s:string)=>string){
+ const project=projectQuestion(msg);
+ if(project&&project.topic===topic)return currentProject(project,rows);
  const hits=timeline(rows,topic);
  if(!hits.length)return "No encontré antecedentes visibles suficientes sobre ese tema. ¿Qué palabra usaste al hablar de él?";
  const data=hits.map(r=>({fecha:date(r.created_at),texto:scrub(r.body)}));

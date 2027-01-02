@@ -1,6 +1,7 @@
+import { allocation, reviseAllocation } from "../_shared/eli-allocation.ts";
 import { historyTopic, jointReply, researchQuery, research, recover } from "../_shared/eli-depth.ts";
 import { depthChat, scrubGroq } from "../_shared/eli-v25-engine.ts";
-import { writingTurn, draftContext, weeklyPlan, goalFollow, readyText, needsStrategy, creativePlan, secretText, wordLimit } from "../_shared/eli-general.ts";
+import { practiceRequest, writingTurn, draftContext, weeklyPlan, goalFollow, readyText, needsStrategy, creativePlan, secretText, wordLimit } from "../_shared/eli-general.ts";
 import { ownerAnalysis, ownerIntent, selector } from "../_shared/eli-owner-analysis.ts";
 import { continuity, continuityMessage } from "../_shared/eli-continuity.ts";
 import { contactCapability, ownerDialogue, isDialogueReply, activeConversation, needsAntecedent, numericRevision } from "../_shared/eli-dialogue.ts";
@@ -92,19 +93,30 @@ Deno.serve(async req=>{
   const result=await fetch(root+filter+"&select=sender,body,created_at&order=id.desc&limit=8",{headers:scoped,signal:AbortSignal.timeout(2000)});
   return recentCache=result.ok?(await result.json()).reverse():[];
  };
- // Route the owner's draft before any business lookup. A failed generation
- // must never fall back to an appointment summary, even when the quota is low.
+ // Keep drafts and self-contained exercises off the operational path,
+ // including when the provider is unavailable or rejects a request.
+ let directAudit:string|null=null;
+ const practice=depth&&!aiReply?practiceRequest(msg):"";
+ if(depth&&!aiReply&&(practice==="clarify"||!secretText(msg))){
+  const follow=continuityOn&&reviseAllocation(msg);
+  const exact=allocation(msg,follow?await readOwnerHistory().catch(()=>[]):[]);
+  if(exact){aiReply=exact;directAudit="razonamiento:verificada"}
+  else if(practice==="clarify"){
+   aiReply="No consultaré datos reales. ¿Quieres que use cifras inventadas o que trabaje solo con las que me des?";
+   directAudit="razonamiento:sin_evidencia";
+  }
+ }
  const kind=general&&!aiReply?writingTurn(msg):"";
  const draft=kind?draftContext(msg,kind==="edit"?await readOwnerHistory().catch(()=>[]):[]):null;
- let directAudit:string|null=null;
- if(draft){
+ const exercise=!aiReply&&!draft&&practice==="explain";
+ if(draft||exercise){
   try{
    if(!groqKey)throw Error("Provider unavailable");
-   aiReply=await ownerReasoning(msg,draft.context,rpc,groqKey,[],[],false,()=>{},brain,true,continuityOn,general,depth,draft);
+   aiReply=await ownerReasoning(msg,draft?.context??[],rpc,groqKey,[],[],false,()=>{},brain,true,continuityOn,general,depth,draft,exercise);
    directAudit=/^(?:No pude|La respuesta quedó|No hice cambios)/i.test(aiReply)?"razonamiento:sin_evidencia":"razonamiento:respondida";
   }catch(e){
    const quota=e?.message==="GROQ_LIMIT";
-   aiReply=quota?"Se agotó la cuota temporal. Puedo volver a preparar el texto cuando esté disponible.":"No pude completar el borrador. Inténtalo de nuevo en un momento.";
+   aiReply=quota?"Se agotó la cuota temporal. Puedo volver a preparar el texto cuando esté disponible.":"No pude completar el "+(exercise?"ejercicio":"borrador")+". Inténtalo de nuevo en un momento.";
    directAudit=quota?"razonamiento:limitada":"razonamiento:error";
   }
  }

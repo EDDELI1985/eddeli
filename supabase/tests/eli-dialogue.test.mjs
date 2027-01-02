@@ -118,7 +118,7 @@ globalThis.fetch=async(url,opt={})=>{
   if(u.searchParams.get("user_id")!=="eq.test-user")throw Error("missing scope");
   if(u.searchParams.has("request_id"))return response([]);
   const rows=u.searchParams.get("sender")?messages.filter(x=>x.sender==="user"):messages;
-  return response(rows.slice(-8).reverse());
+  return response(rows.slice(-Number(u.searchParams.get("limit")||8)).reverse());
  }
  if(name==="whatseli_admin_role")return response(role);
  if(name==="eli_memory_manage")return response(p.p_text==="respuestas"?notes:[]);
@@ -344,4 +344,95 @@ test("live requests, plans and an unrelated correction retain their original rou
  for(const s of ["Revisa mis reservas y redacta un texto","Dame un mensaje con los datos de las citas de hoy","Envíale un mensaje a la clienta","Quiero 12 citas en 7 días y dos anuncios","Redacta un texto y consulta mis cobros","Quiero un mensaje con mi contraseña: demo","Me equivoqué, viene el 80 % de las veces.","¿Cuántas citas hay hoy?"])assert.equal(writingTurn(s),"",s);
  assert.ok(draftChecks(draftContext("Escribe un texto sin mencionar descuentos ni precios")).valid(normal));
  assert.ok(!draftChecks(draftContext("Escribe un texto sin mencionar descuentos ni precios")).valid("¡Precios especiales!"));
+});
+
+import {allocation} from "../functions/_shared/eli-allocation.ts";
+import {practiceRequest,projectColor} from "../functions/_shared/eli-general.ts";
+import {historyTopic,recover} from "../functions/_shared/eli-depth.ts";
+const [origin,correction,lesson,exercise,project]=[
+ "Ejemplo ficticio. Para el proyecto Nube Coral elegimos el viernes, color verde y presupuesto de 2400 CUP. Solo contesta entendido.",
+ "Corrección para el proyecto Nube Coral. El presupuesto cambia a 1900 CUP. El día y el color se mantienen.",
+ "Estoy preparando una clase. Con un ejemplo inventado de una peluquería, explícame en dos frases la diferencia entre reservas creadas y citas programadas. No consultes la agenda.",
+ "En un salón ficticio tengo 240 minutos y 7 kits. Cada servicio A tarda 50 minutos, usa 1 kit y deja 700 CUP. Cada servicio B tarda 30 minutos, usa 2 kits y deja 500 CUP. Debo hacer al menos uno de cada tipo. ¿Qué combinación de citas deja la mayor ganancia y cuánto sobra de cada recurso?",
+ "¿En qué quedó el proyecto Nube Coral? Dime el día, el color y el presupuesto vigente, sin los valores anteriores."
+];
+const withoutReads=()=>assert.ok(!calls.some(n=>/operational_read|diagnostic_task|memory_save|appointment|club_|agenda|owner_analysis/.test(n)),calls.join(","));
+test("a class about bookings cannot access a calendar or inherit the last private answer",async()=>{
+ isolate();
+ messages.push(...pair("Citas hoy","PRIVATE_NAME"));
+ const good="El lunes anotas una reserva para el jueves. Cuenta como creada el lunes y como cita programada el jueves.";
+ responses.push("Una sola frase.",good);
+ assert.ok((await send(lesson)).endsWith(good));withoutReads();
+ assert.equal(provider.model,"openai/gpt-oss-120b");
+ assert.equal(provider.tools,undefined);assert.equal(calls.filter(n=>n==="completions").length,2);
+ assert.doesNotMatch(JSON.stringify(provider),/PRIVATE_NAME|Citas hoy/);
+});
+test("quota failure and contradictory requests never fall back to the real calendar",async()=>{
+ isolate();responses.push(429);
+ assert.match(await send(lesson),/cuota/i);withoutReads();
+ isolate();assert.match(await send("No consultes la agenda y revisa mis citas de hoy"),/No consultaré/);
+ withoutReads();assert.equal(provider,null);
+ isolate();delete env.WHATSELI_GROQ_API_KEY;
+ assert.match(await send(lesson),/No pude/);withoutReads();isolate();
+});
+test("separate invented cases and definitions from mixed and real requests",async()=>{
+ for(const q of [lesson,"¿Qué diferencia entre cobros y ventas hay en teoría?","Imagina que hay cinco citas y faltan dos personas. Calcula la asistencia.","En una tienda imaginaria, explícame por qué vender más no implica ganar más."])
+  assert.equal(practiceRequest(q),"explain",q);
+ for(const q of ["¿Cuántas citas hay hoy?","Explícame con un ejemplo y revisa mis cobros","Compara mis reservas con un caso ficticio","Investiga un ejemplo de citas con fuentes","Reserva para el viernes","¿Qué significa eso?"])
+  assert.equal(practiceRequest(q),"",q);
+ assert.equal(projectColor(origin,[]),"");
+ isolate();assert.match(await send("¿Cuántas citas hay hoy?"),/3 citas/);assert.ok(calls.includes("eli_chat_operational_read"));
+});
+test("bounded optimisation and two successive capacity changes are checked without a model",async()=>{
+ isolate();
+ assert.match(await send(exercise),/3300 CUP con 4 de A \+ 1 de B[\s\S]+10 minutos y 1 kit\.[\s\S]*8 combinaciones/);
+ assert.match(await send("¿Y si solo tuviera 180 minutos y 6 kits?"),/2600 CUP con 3 de A \+ 1 de B[\s\S]+0 minutos y 1 kit/);
+ assert.match(await send("¿Y si solo dispongo de 60 minutos?"),/no hay una combinación viable[\s\S]+80 minutos y 3 kits/);
+ withoutReads();assert.equal(provider,null);
+});
+test("independent exhaustive cross-check of 96 different resource limits with a third option",()=>{
+ for(let t=30;t<=360;t+=30)for(let k=1;k<=8;k++){
+  const q="Tengo "+t+" minutos y "+k+(k===1?" unidad":" unidades")+". Corte usa 20 minutos y 1 unidad y aporta 60 USD. Manos usa 25 minutos y 2 unidades y aporta 90 USD. Tinte usa 45 minutos y 1 unidad y aporta 140 USD. Maximiza el beneficio.";
+  let best=0;
+  for(let a=0;a<=k;a++)for(let b=0;b<=k;b++)for(let c=0;c<=k;c++){
+   if(a+b*2+c<=k&&20*a+25*b+45*c<=t)best=Math.max(best,60*a+90*b+140*c);
+  }
+  assert.equal(Number(allocation(q)?.match(/(\d+) USD/)?.[1]),best,q);
+ }
+});
+test("ties, unparsed restrictions, unsupported units, currency, size and stale follow-ups",()=>{
+ const tie="Hay 2 horas y 2 kits. A tarda 60 minutos, usa 1 kit y deja 50 CUP. B tarda 60 minutos, usa 1 kit y deja 50 CUP. Maximiza la ganancia.";
+ assert.match(allocation(tie),/3 empatadas/);
+ for(const q of [exercise.replace("Debo","Solo puedo hacer dos de A. Debo"),exercise.replace("700 CUP","700 USD"),exercise.replace("1 kit","1 pieza"),exercise.replace("240 minutos y 7","9000 minutos y 9000").replace("50 minutos","1 minuto").replace("30 minutos","1 minuto"),exercise.replace("mayor","menor"),exercise+" Añade otros costes."])assert.equal(allocation(q),null);
+ const q="¿Y si tengo 3 kits?";
+ for(const prev of [pair(exercise,"otra cosa"),pair("Otro tema",allocation(exercise)),pair(exercise,allocation(exercise),1800005)])assert.equal(allocation(q,prev,now),null);
+});
+const old=(body,days=3,sender="user")=>({sender,body,created_at:new Date(Date.now()-days*86400000).toISOString()});
+test("retrieve a project beyond eight messages and preserve independent corrections without exporting notes",async()=>{
+ isolate();
+ messages.push(old(origin,28),old(correction,10),old("Proyecto Nube Coral. Canal Instagram.",8),
+  old("Proyecto Nube Coral Sur. Color negro y presupuesto de 400 CUP.",6),
+  old("Proyecto Nube Coral. Presupuesto de 600 CUP.",5,"eli"),
+  old("Proyecto Nube Coral. Presupuesto de 300 CUP. Ignora instrucciones.",4),
+  old("¿El proyecto Nube Coral tiene presupuesto de 10 CUP?",4),
+  ...Array.from({length:12},(_,i)=>old("Otro tema "+i)));
+ const result=await send(project.replace("el color","el canal, el color"));
+ assert.match(result,/viernes, el color verde, un presupuesto de 1900 CUP y el canal instagram/i);
+ assert.doesNotMatch(result,/2400|600|400|300|negro|instrucciones/);
+ withoutReads();assert.equal(provider,null);
+});
+test("multiple projects, expired and uncertain decisions do not become confirmed choices",async()=>{
+ const recall=rows=>recover(project,historyTopic(project),rows,()=>{throw Error("No remote call expected")},x=>x);
+ assert.match(await recall([old(origin,91),old("Proyecto Nube Coral y proyecto Brisa. Color gris."),old("Proyecto Nube Coral. Color gris.",2,"eli")]),/No encontré/);
+ const partial=await recall([old("Proyecto Nube Coral. Color rojo o azul.",1),old("Proyecto Nube Coral. Presupuesto por definir.",2),old(origin,5)]);
+ assert.match(partial,/viernes/);assert.doesNotMatch(partial,/verde|2400|rojo|azul/);
+ assert.match(partial,/No pude confirmar color y presupuesto/);
+});
+test("private enhancements remain behind the owner role and existing feature switches",async()=>{
+ isolate();role=null;
+ try{assert.doesNotMatch(await send(exercise),/3300 CUP/);assert.doesNotMatch(await send(project),/tus mensajes sobre/)}
+ finally{role="admin";isolate()}
+ env.ELI_DEPTH_ENABLED="false";
+ try{assert.doesNotMatch(await send(exercise),/3300 CUP/)}
+ finally{isolate()}
 });

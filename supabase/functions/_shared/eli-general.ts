@@ -154,10 +154,40 @@ export function weeklyPlan(message:string,history:Row[]=[],now=Date.now()):Plan|
  return planDetails(s,Number(match[1]),/\b(?:aprend\w*|resultados|balance|funciono|experiencia|horarios sugeridos)\b/.test(s));
 }
 
+// Distinguish the requested operation from the nouns in an exercise. An
+// explicit exclusion also wins when the user asks a mixed or ambiguous question.
+export function practiceRequest(message:string){
+ const s=clean(message);
+ const sensitiveInput=secretText(message)||sensitive.test(s)||/[@<>]|https?:|www\.|\d{7,}/.test(s);
+ const stripped=s.replace(/\b(?:no (?:consultes|mires|uses|revises|accedas a|busques en)|sin (?:consultar|mirar|usar|revisar|acceder a|buscar en)) (?:los |las |la |mi |mis |el )?(?:datos(?: reales)?|agenda|reservas|citas|registros|sistema|cuenta|cobros|historial)\b/g," ");
+ const excluded=stripped!==s;
+ if(sensitiveInput)return excluded?"clarify":"";
+ const fictitious=/\b(?:fictici[oa]s?|hipotetic[oa]s?|imaginari[oa]s?|inventad[oa]s?|simulad[oa]s?|supongamos|imagina (?:que|un)|ejercicio|simulacion|ejemplo de (?:clase|libro))\b/.test(s);
+ const lesson=/\b(?:dame un ejemplo|ponme un ejemplo|entender|aprender|clase|diferenci\w*|disting\w*|que signific\w*|explic\w*|ensen\w*|define|concepto|en teoria|como se (?:cuenta|calcula|distingue)\w*)\b/.test(s);
+ const applied=/\b(?:calcul\w*|compar\w*|combin\w*|beneficio|ganancia|cuant\w*|rentab\w*|que har\w*|elige|optimi\w*|maxim\w*|minim\w*|resuelv\w*|resolver|analiz\w*|determina\w*|propon\w*|aconsej\w*|recomiend\w*|razon\w*|evalua\w*|disena\w*)\b/.test(s);
+ const real=/\b(?:consulta|revisa|verifica|busca|investiga|muestrame|accede|mis? (?:agenda|reservas?|citas?|cuenta|cobros?|ventas|ingresos|registros|clientes?|clientas?|datos)|nuestro\w*|nuestra\w*|datos reales|segun (?:la|el)|(?:eddeli|whatseli|elianne|sistema|monitor|historial))\b/.test(stripped);
+ if(action.test(stripped)||real||/\b(?:python|interprete de codigo|internet|fuentes|buscador)\b/.test(stripped))return excluded?"clarify":"";
+ if(excluded)return lesson||applied?"explain":"clarify";
+ if(fictitious&&(lesson||applied))return "explain";
+ // Conceptual comparison even without the word "example", never a live read.
+ return lesson&&!live.test(s)&&/\b(?:diferencia entre|como se distingue|que significa|en teoria|definicion de)\b/.test(s)&&/\b(?:citas?|reservas?|cobros?|pagos?|ventas?|agenda)\b/.test(s)?"explain":"";
+}
+export function sentenceCount(message:string){
+ const m=clean(message).match(/\ben (?:exactamente )?(una|dos|tres|cuatro|cinco|[1-5]) (?:frases?|oraciones?)\b/);
+ return m?Number(m[1])||["","una","dos","tres","cuatro","cinco"].indexOf(m[1]):0;
+}
+export function fitsSentences(text:string,count:number){
+ if(!count)return true;
+ const words=text.trim().split(/[.?!]+(?:\s+|$)/).filter(s=>s.trim());
+ return words.length===count&&words.every(s=>/[a-záéíóúñ]/i.test(s));
+}
+
 // Transfer only the explicitly requested attribute. No complete notes or actions.
 export function projectColor(msg:string, memory:{kind?:string;note?:string;archived_at?:unknown;completed_at?:unknown}[]){
  const q=clean(msg);
  if(!/\bcolor\b/.test(q)||!/\b(?:elegimos|acordamos|decidimos|guardado|escogimos|definimos)\b/.test(q))return "";
+ // A supplied choice is a statement, not a request for a stored color.
+ if(/\bcolor(?: elegido)?(?: es| sera|:)? (?:azul|rojo|blanco|rosa|negro|turquesa|lila|dorado|verde|violeta|marfil|beige)\b/.test(q)&&!/\b(?:que color|cual|usa el color|recuerdas|guardado)\b/.test(q))return "";
  const found=new Set<string>();
  for(const row of memory){
   if(row.kind!=="note"||row.archived_at||row.completed_at||!row.note||row.note.length>150||secretText(row.note))continue;

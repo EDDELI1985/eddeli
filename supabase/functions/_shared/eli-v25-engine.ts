@@ -1,5 +1,5 @@
 import { complexRequest, reasoningGuide } from "./eli-depth.ts";
-import { draftChecks, type Draft, generalPrompt, projectColor, requestedList, fitsList, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
+import { sentenceCount, fitsSentences, draftChecks, type Draft, generalPrompt, projectColor, requestedList, fitsList, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
 import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
 import { large, small, isConstraintProblem, brainBudget, dataset, localStats, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
@@ -1107,7 +1107,7 @@ function isOperationalQuestion(text){
  return /\b(?:cit[ao]s?|reserv[ao]s?|pag[ao]s?|beneficios?|sellos?|in[ vb]?ita[cs]ion(?:es)?|envios?|registros?|incidencias?|automatizaciones?|auditorias?|cancelaciones?|cuotas?|diagnosticos?)\b/.test(normalized);
 }
 
-async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false,depth=false,draft:Draft|null=null){
+async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],isolatedProbe=false,onEvidence=(_)=>{},brain=false,dialogue=false,continuityOn=false,general=false,depth=false,draft:Draft|null=null,practice=false){
  if(msg.toUpperCase()===confirmRestore){
   const res=await rpc("eli_control_restore_monitor",{});
   if(!res.ok) return "No pude verificar el restablecimiento.";
@@ -1115,21 +1115,21 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(typeof restored!=="boolean")return "Supabase devolvió un resultado inesperado."; 
   return (restored?"Restablecí la programación del monitor. ":"El monitor ya estaba configurado. ")+await monitorInvestigation(rpc);
  }
- const businessCase=!draft&&continuityOn&&!isolatedProbe&&/\b(?:compar\w*|elige|elegir|decidir|conviene|recomiend\w*|alternativas?)\b/i.test(msg)&&/\b(?:negocio|empresa|taller|ventas|costos|costes|margen|presupuesto|estrategia|promoci[oó]n|proveedor\w*|rentabilidad|campa[ñn]a)\b/i.test(msg);
+ const businessCase=!practice&&!draft&&continuityOn&&!isolatedProbe&&/\b(?:compar\w*|elige|elegir|decidir|conviene|recomiend\w*|alternativas?)\b/i.test(msg)&&/\b(?:negocio|empresa|taller|ventas|costos|costes|margen|presupuesto|estrategia|promoci[oó]n|proveedor\w*|rentabilidad|campa[ñn]a)\b/i.test(msg);
  // Supplier quotes stated by the user are not payments received by the salon.
  // Keep operational and mixed questions on their existing authenticated path.
  const quotes=businessCase&&/\bproveedor(?:es)?\b/i.test(msg)&&/\d/.test(msg)&&
   !/\b(?:agenda|sal[oó]n|club|eddeli|whatseli|hoy|ayer|ma[nñ]ana|mis?|nuestr[oa]s?|client[ae]s?|cobros?|cobrad[oa]s?|ingresos|registros?|facturas?|caja|cobramos|consulta|revisa|busca)\b/i.test(msg);
- const puzzle=!draft&&brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&(isConstraintProblem(msg)||quotes);
+ const puzzle=!practice&&!draft&&brain&&!isolatedProbe&&!isOperationalQuestion(msg)&&(isConstraintProblem(msg)||quotes);
  const conversational=dialogue&&brain&&!puzzle&&!isolatedProbe;
  let preference;
  const getStyle=()=>preference??=savedStyle(rpc);
  const plainStatus=conversational&&!/\b(?:tecnic[oa]s?|técnic[oa]s?|http|c[oó]digos?|informe|detall\w*|diagn[oó]stico|logs?)\b/i.test(msg);
  const run=choice=>executeOperationalTool(choice,rpc,undefined,plainStatus&&choice.name==="diagnostico"&&choice.args.area==="general");
  const previousRequests=history.filter(row=>row.sender==="user");
- const alternatives=isolatedProbe||puzzle||draft?[]:fallbackOperationalTools(msg,previousRequests);
- const free=general&&conversational&&(!!draft||openReasoning(msg,!!alternatives.length||isOperationalQuestion(msg)));
- if(draft&&!free)throw Error("Writing requires private general dialogue");
+ const alternatives=isolatedProbe||puzzle||draft||practice?[]:fallbackOperationalTools(msg,previousRequests);
+ const free=general&&conversational&&(practice||!!draft||openReasoning(msg,!!alternatives.length||isOperationalQuestion(msg)));
+ if((draft||practice)&&!free)throw Error("Requires private general dialogue");
  if(free)alternatives.length=0;
  const execute=async selected=>{
   const unique=[...new Map(selected.map(choice=>[operationalToolKey(choice),choice])).values()].slice(0,3);
@@ -1163,7 +1163,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  const revise=!draft&&conversational&&numericRevision(msg);
  const splitTotal=conversational&&!isOperationalQuestion(msg)&&/\d/.test(msg)&&/\b(?:cu[aá]nt[ao]s|total)\b/i.test(msg)&&/\b(?:ultim[oa]|resto|sobran|sobrante|restan)\b/i.test(msg.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
  if(conversational){
-  const style=await getStyle();
+  const style=practice?"natural":await getStyle();
   if(revise){
    // Remove anchoring on the previous answer. Keep the sanitized user
    // constraints, with their original order and the latest correction last.
@@ -1195,13 +1195,15 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  const checks=draft?draftChecks(draft):null;
  if(checks)messages[0].content+=checks.hint;
  const cap=checks?checks.limit:free?wordLimit(msg):0;
- const wanted=free&&depth?requestedList(msg):0;
- const color=free&&depth?projectColor(msg,memory):"";
+ const sentences=practice?sentenceCount(msg):0;
+ const wanted=free&&depth&&!sentences?requestedList(msg):0;
+ const color=free&&depth&&!practice?projectColor(msg,memory):"";
+ if(practice)messages[0].content+=" Trata el caso como un ejercicio independiente. Usa solo lo que dice la pregunta y conocimiento general. No tienes acceso a datos reales ni herramientas. Jamás afirmes haber hecho consultas o cambios. Si pide un ejemplo, ilustra la diferencia con un caso concreto inventado. Distingue cuándo se hizo una reserva de cuándo se prestará el servicio. No inventes restricciones.";
  if(color==="?")return "¿Qué color quieres que utilice? No encuentro una única elección confirmada para ese proyecto.";
- const format=wanted?" Entrega exactamente "+wanted+" elementos distintos, uno por línea numerado desde 1 con punto y espacio, sin título ni otras líneas.":"";
+ const format=sentences?" Responde en exactamente "+sentences+" oraciones completas, sin numerar, sin títulos ni abreviaturas.":wanted?" Entrega exactamente "+wanted+" elementos distintos, uno por línea numerado desde 1 con punto y espacio, sin título ni otras líneas.":"";
  if(color)messages[0].content+=" El color elegido que figura en la nota de este proyecto es "+color+". Usa expresamente ese color.";
  messages[0].content+=format;
- const fits=text=>fitsWords(text,cap)&&fitsList(text,wanted)&&(!color||text.toLowerCase().includes(color))&&(!checks||checks.valid(text));
+ const fits=text=>fitsSentences(text,sentences)&&fitsWords(text,cap)&&fitsList(text,wanted)&&(!color||text.toLowerCase().includes(color))&&(!checks||checks.valid(text));
  if(cap)messages[0].content+=" Límite obligatorio de "+cap+" palabras. Para no excederte, apunta a "+Math.max(1,Math.floor(cap*0.68))+" palabras. Devuelve únicamente el texto, sin títulos, etiquetas ni saludo.";
  const signal=AbortSignal.timeout(10500);
  {
@@ -1246,7 +1248,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   }
   if(!reply?.content?.trim())throw Error("Empty response");
   let content=reply.content.trim().slice(0,2400);
-  if((checks||cap||wanted||color)&&!fits(content)){
+  if((checks||cap||wanted||color||sentences)&&!fits(content)){
    // Only the already sanitized conversation is reused. No recursive call or tools.
    const rewrite=[...messages,{role:"user",content:"Rehaz la respuesta."+(checks?.hint||"")+(cap?" Máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras.":"")+format+(color?" Incluye el color "+color+".":"")+" Conserva el tema. Solo el texto final."}];
    const attempt=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages:rewrite,temperature:0,reasoning_effort:"low",max_completion_tokens:650})},signal,{remaining:0}).catch(()=>null);
@@ -1254,7 +1256,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
    const second=attempt?.ok?await attempt.json().catch(()=>null):null;
    const choice=second?.choices?.[0],short=choice?.message?.content;
    if(second)console.info(JSON.stringify({event:"eli_brain_rewrite",model:budget.model,tokens:second.usage?.total_tokens,complete:choice?.finish_reason==="stop"}));
-   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fits(short))return checks||wanted||color?"No pude verificar todos los requisitos del texto. Puedo volver a intentarlo en partes.":"No pude ajustar el texto al límite solicitado.";
+   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fits(short))return checks||wanted||color||sentences?"No pude verificar todos los requisitos del texto. Puedo volver a intentarlo en partes.":"No pude ajustar el texto al límite solicitado.";
    content=short.trim();
   }
   if(free&&!/markdown|asteriscos|formato de c[oó]digo/i.test(msg)&&!content.includes("\x60"))content=content.replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/<br\s*\/?>/gi,"\n");
@@ -1262,7 +1264,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";
   }
-  if((checks||wanted||color||cap)&&!fits(content))return "No pude verificar el formato final solicitado.";
+  if((checks||wanted||color||cap||sentences)&&!fits(content))return "No pude verificar el formato final solicitado.";
   return businessCase?groundedAmounts(msg,content):content;
  }
 }

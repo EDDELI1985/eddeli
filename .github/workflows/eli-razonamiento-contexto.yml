@@ -1,0 +1,20 @@
+name: ELI · razonamiento y memoria
+on:
+  push:
+    branches: [eli-razonamiento-contexto-20270102]
+permissions:
+  contents: read
+jobs:
+  owner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Diálogo, intención, cálculos, permisos y continuidad
+        run: |
+          node --test --test-reporter=spec supabase/tests/eli-{coordinacion,dialogue,depth,general,continuity,owner-analysis}.test.mjs
