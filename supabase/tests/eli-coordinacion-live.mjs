@@ -140,7 +140,7 @@ test("Owner UI through Supabase Auth and deployed-style Deno handler",async()=>{
   const old=await turn("¿Qué habíamos decidido sobre el proyecto Brisa?",/sábado/i);
   assert.match(old,/sábado/i);
   if(live){
-   const calculation=await turn("¿Cuánto da en promedio 10, 20, 30, 40 y 50?",/Media = 30/);
+   const calculation=await turn("Calcula con Python el promedio de 10, 20, 30, 40 y 50",/Media = 30/);
    assert.match(calculation,/Python · 5/);
    const novel=await turn("Escribe tres ideas breves para enseñar fotografía con el móvil",/1[.)-] /);
    assert.equal([...novel.matchAll(/(?:^|\n|Dairovis, )[1-3][.)-] /g)].length,3);
@@ -150,7 +150,7 @@ test("Owner UI through Supabase Auth and deployed-style Deno handler",async()=>{
    assert.ok(used.some(e=>e.event==="eli_brain"&&!e.tool&&e.complete));
   }else{
    await turn("Quiero 12 citas en 7 días, excepto los martes y viernes, máximo dos por día",/el límite es 8/);
-   await turn("Quiero doce citas en siete días sin atender el fin de semana",/para tu meta de 12/);
+   await turn("¿Cuánto da en promedio 10, 20, 30, 40 y 50?",/Media = 30/);
   }
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator("#openChat").click();

@@ -5,14 +5,14 @@ export const dayName=(d:string)=>names[new Date(d+"T00:00:00Z").getUTCDay()];
 const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
 const numbers="cero un dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve treinta".split(" ");
 export function numericWords(s:string){
- return normalize(s).replace(/\b([a-z]+)(?= (?:nuevas? )?(?:citas?|turnos?|reservas?|anuncios?|publicaciones?|mensajes?|textos?|borradores?|copys?|ideas?|ejemplos?|propuestas?|opciones?|versiones?|frases?|por dia|diarias?|al dia)\b)/g,
+ return normalize(s).replace(/\b([a-z]+)(?= (?:nuevas? )?(?:citas?|turnos?|reservas?|anuncios?|publicacion(?:es)?|mensajes?|textos?|borrador(?:es)?|copys?|ideas?|ejemplos?|propuestas?|opciones?|versiones?|frases?|por dia|diarias?|al dia)\b)/g,
   w=>{const n=numbers.indexOf(/^(?:una|uno)$/.test(w)?"un":w);return n<1?w:String(n)});
 }
 const days="(?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|(?:los )?fines de semana|fin de semana|entre semana)";
 const dayList=new RegExp("\\b(?:no (?:trabaj\\w*|abr\\w*|atiend\\w*|atend\\w*|puedo|cuent\\w*|incluy\\w*|quiero|hay citas)|sin(?: (?:trabajar|abrir|atender|incluir|contar|citas))?|excepto|salvo|menos|excluy\\w*|evita\\w*|descans\\w*|cerramos|cerrado|solo|solamente|unicamente|de)(?: (?:el|los|en|para))? ("+days+"(?:(?:, ?| (?:y|ni|o|a) )(?:los |el )?"+days+")*)\\b","g");
 const dayToken=new RegExp("\\b"+days+"\\b","g");
 const asDay=(s:string)=>/fin/.test(s)?[0,6]:s==="entre semana"?[1,2,3,4,5]:[names.map(normalize).findIndex(x=>s===x||s===x+"s")];
-const draftRe=/\b(?:(\d{1,3}) )?(?:anuncios?|publicaciones?|mensajes?|textos?|borradores?|copys?)\b/g;
+const draftRe=/\b(?:(\d{1,3}) )?(?:anuncios?|publicacion(?:es)?|mensajes?|textos?|borrador(?:es)?|copys?)\b/g;
 const unsafe=/[@<>$€%#]|https?:|www\.|\d{7,}|\b(?:confirma\w*|reserva para|contrata|compra|ejecuta|repara|restablece|manda\w*|envia\w*|publica(?:r|lo|la|los|las)?|guarda|recuerda|borra|elimina|cancel\w*|verifica|consulta\w*|busca\w*|investiga\w*|disponibilidad|ingresos|cuenta|telefono|correo|secreto|token|clave|credencial\w*|contrasena|pago\w*|agenda real|datos reales|gsk_|sb_secret_)\b/;
 const dayIssue="¿Qué días debo incluir y cuáles debo dejar libres? El salón cierra los lunes.";
 const weekIssue="¿Quieres contar los próximos siete días desde mañana o solo los días que quedan de esta semana?";

@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test supabase/tests/eli-general.test.mjs supabase/tests/eli-depth.test.mjs supabase/tests/eli-owner-analysis.test.mjs
+      - run: node --test supabase/tests/eli-general.test.mjs supabase/tests/eli-depth.test.mjs supabase/tests/eli-owner-analysis.test.mjs supabase/tests/eli-coordinacion.test.mjs supabase/tests/eli-dialogue.test.mjs supabase/tests/eli-continuity.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.4.5

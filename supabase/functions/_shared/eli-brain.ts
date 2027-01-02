@@ -34,11 +34,20 @@ export function brainBudget(msg:string, base:{effort:string;tokens:number}, hist
 export function safeTopic(topic:string){
  return topic.length<=160&&!privateData.test(topic)&&/^[\p{L}\p{M}\d ,.'¿?¡!()\-]+$/u.test(topic);
 }
-const operations:Record<string,string>={suma:"sum",total:"sum",media:"mean",promedio:"mean",mediana:"median",minimo:"min",maximo:"max",cantidad:"count"};
+const operations:Record<string,string>={suma:"sum",total:"sum",media:"mean",promedio:"mean",mediana:"median",minimo:"min",maximo:"max",cantidad:"count",poblacional:"pstdev",muestral:"stdev"};
 // Only structured numbers and allowed operation names leave this boundary. No user code.
 export function dataset(message:string){
- const m=normalize(message).match(/^([a-z ,¿]+):\s*([+\-\d.,;\s]+)[?]?$/);
- if(!m||!/\b(?:python|calcula|analiza|estadisticas|datos|promedio|mediana|suma)\b/.test(m[1]))return null;
+ const sentence=normalize(message).trim().replace(/[?.!]$/,"");
+ if(/\b(?:contrasena|secreto|clientes?|telefono|correo|dni|tarjeta|clave|identidad|direccion|cuenta|codigo|id)\b/.test(sentence))return null;
+ const parsed=sentence.match(/^([a-z ,¿]+?)(?::\s*|\s+(?:de\s+|entre\s+)?)([+\-]?\d[\d.,;+\-\s]*(?:\s+y\s+[+\-]?\d+(?:[.,]\d+)?)?)$/);
+ if(!parsed)return null;
+ if(!sentence.includes(":")&&!/^(?:¿?(?:eli[, ]+)?(?:cuanto (?:da|es|suman?)|cual es|saca\w*|dime|hall\w*|calcul\w*|suma|promedio|media|mediana|analiza|obten|total|python)\b)/.test(sentence))return null;
+ if(!sentence.includes(":")&&/\b(?:reservas|citas|ventas|ingresos|pagos|saldo|dias|semanas|horas|turnos)\b/.test(parsed[1]))return null;
+ const head=parsed[1].replace(/\bdesviacion estandar (poblacional|muestral)\b/g,(_,t)=>t==="muestral"?"muestral":"poblacional");
+ const tail=parsed[2].replace(/\s+y\s+/g,parsed[2].includes(";")?"; ":" ");
+ const m=[parsed[0],head,tail];
+ if(!/\b(?:python|calcula\w*|analiza|estadisticas|datos|promedio|mediana|suma|media|poblacional|muestral)\b/.test(head))return null;
+ if(/\b(?:desviacion|varianza|moda|percentil\w*|rango|producto|diferencia|ponderad\w*|porcentaje|multiplica\w*|divide|geometrica|excluy\w*|omite\w*|grafic\w*|explica\w*|redonde\w*)\b/.test(head))return null;
  if(/\b(?:excepto|sin|excluye|menos|ignora|solo|quita|resta|elimina|clientes|telefono|clave|cuenta|identificacion|codigo|correo)\b/.test(m[1]))return null;
  const ops=[...new Set(m[1].split(/[^a-z]+/).map(x=>Object.hasOwn(operations,x)?operations[x]:null).filter((x):x is string=>!!x))];
  const raw=m[2].trim();
@@ -66,16 +75,26 @@ function numericRecord(raw:string, ops:string[]){
  }
  return result;
 }
+function statistics(data:Data){
+ const xs=[...data.values].sort((a,b)=>a-b), n=xs.length;
+ const sum=xs.reduce((s,x)=>s+x,0);
+ const squares=xs.reduce((v,x)=>v+(x-sum/n)**2,0);
+ const expected:Record<string,number>={pstdev:Math.sqrt(squares/n),stdev:Math.sqrt(squares/(n-1)),sum,mean:sum/n,count:n,min:xs[0],max:xs[n-1],median:(xs[Math.floor(n/2)]+xs[Math.floor((n-1)/2)])/2};
+ const labels:Record<string,string>={pstdev:"Desviación estándar poblacional",stdev:"Desviación estándar muestral",sum:"Suma",mean:"Media",count:"Cantidad",min:"Mínimo",max:"Máximo",median:"Mediana"};
+ return {expected,labels,n};
+}
+export function localStats(data:Data){
+ const {expected,labels,n}=statistics(data);
+ if(!data.ops.every(op=>Number.isFinite(expected[op])))return null;
+ return "Cálculo local sobre "+n+" valores\n"+data.ops.map(op=>labels[op]+" = "+expected[op].toLocaleString("es-ES",{maximumFractionDigits:8})).join("\n");
+}
 export function checkedPython(choice:Choice, data:Data){
  const tools=choice.message?.executed_tools;
  if(choice.finish_reason!=="stop"||!Array.isArray(tools)||choice.message?.tool_calls?.length)return null;
  const run=tools.filter(t=>t?.name==="python"||t?.type==="code_interpreter").at(-1);
  const output=run?.output||run?.code_results?.at(-1)?.text;
  if(typeof output!=="string"||output.length>800)return null;
- const xs=[...data.values].sort((a,b)=>a-b), n=xs.length;
- const sum=xs.reduce((s,x)=>s+x,0);
- const expected:Record<string,number>={sum,mean:sum/n,count:n,min:xs[0],max:xs[n-1],median:(xs[Math.floor(n/2)]+xs[Math.floor((n-1)/2)])/2};
- const labels:Record<string,string>={sum:"Suma",mean:"Media",count:"Cantidad",min:"Mínimo",max:"Máximo",median:"Mediana"};
+ const {expected,labels,n}=statistics(data);
  try{
   const result=numericRecord(output,data.ops);
   if(!result||!data.ops.every(op=>Number.isFinite(result[op])&&Math.abs(expected[op]-result[op])<1e-7))return null;

@@ -1,8 +1,8 @@
 import { complexRequest, reasoningGuide } from "./eli-depth.ts";
-import { generalPrompt, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
+import { generalPrompt, projectColor, requestedList, fitsList, openReasoning, secretText, isEdit, wordLimit, fitsWords } from "./eli-general.ts";
 import { continuityMessage, groundedAmounts } from "./eli-continuity.ts";
 import { interpretStatus, isDialogueReply, savedStyle, numericRevision } from "./eli-dialogue.ts";
-import { large, small, isConstraintProblem, brainBudget, dataset, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
+import { large, small, isConstraintProblem, brainBudget, dataset, localStats, checkedWeb, checkedPython, safeTopic, recentFailure, webMiss, mathMiss, incomplete } from "./eli-brain.ts";
 import { executeOperationalTool, fallbackOperationalTools, modelTools, operationalToolKey, privateEvidencePrefix } from "./eli-operational-tools.ts";
 async function proposeEvidenceFollowup(task,allowed,secret,observe=()=>{}){
  const last=task.evidence?.at(-1);
@@ -500,9 +500,14 @@ async function brainTool(identity,msg,topic,history,rpc,secret){
    ?(input.values.length%2?"Mediana del conjunto ordenado · valor central.":"Mediana del conjunto ordenado · media de los dos valores centrales."):"";
   return [evidence.slice(0,2180),"Cálculo sobre la serie guardada",calculation,reasoning].filter(Boolean).join("\n");
  }
+ if(!topic&&/\bdesviaci[oó]n est[aá]ndar\b/i.test(msg)&&!/\bdesviaci[oó]n est[aá]ndar (?:poblacional|muestral)\b/i.test(msg)&&/\d/.test(msg)&&/python|calcul/i.test(msg))
+  return "¿Quieres la desviación estándar poblacional o la muestral? La primera usa todos los datos como población y la segunda los trata como una muestra.";
  const data=topic?null:dataset(msg);
  if(!data&&!topic)return null;
  if(topic&&(!safeTopic(topic)||!researchTerms(topic)))return "Indica solo un tema público, sin nombres privados, enlaces ni datos de contacto.";
+ // A plain calculation can finish locally even when the provider is offline.
+ // Explicit requests for Python still require a trace from the interpreter.
+ if(data&&!/\bpython\b/i.test(msg)&&!msg.includes(":"))return localStats(data)??mathMiss;
  if(!secret)return data?mathMiss:null;
  const failure=data?mathMiss:webMiss;
  // Reuse the catalog reader without another inference if the new route fails.
@@ -510,7 +515,7 @@ async function brainTool(identity,msg,topic,history,rpc,secret){
  if(recentFailure(history,failure))return data?"La comprobación con Python está en pausa unos minutos.":null;
  const tool=data?"code_interpreter":"browser_search";
  // Only fixed expressions, whitelisted names from dataset() and parsed finite numbers.
- const stats={sum:"sum(xs)",mean:"statistics.mean(xs)",median:"statistics.median(xs)",count:"len(xs)",min:"min(xs)",max:"max(xs)"};
+ const stats={pstdev:"statistics.pstdev(xs)",stdev:"statistics.stdev(xs)",sum:"sum(xs)",mean:"statistics.mean(xs)",median:"statistics.median(xs)",count:"len(xs)",min:"min(xs)",max:"max(xs)"};
  const script=data?[
    "import json, statistics",
    "xs = "+JSON.stringify(data.values),
@@ -1187,6 +1192,13 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
  if(revise||splitTotal)messages[0].content+=" Para repartos, expresa primero la cantidad total solicitada con su unidad, sin dejar que se deduzca de las partes. Si preguntan por el último grupo, indica cuántas unidades contiene incluso si queda completo. Escribe las cantidades con cifras y usa singular para 1. Comprueba con una igualdad breve. Esto tiene prioridad sobre la preferencia de longitud.";
  const retryBudget={remaining:isolatedProbe||active?0:1};
  const cap=free?wordLimit(msg):0;
+ const wanted=free&&depth?requestedList(msg):0;
+ const color=free&&depth?projectColor(msg,memory):"";
+ if(color==="?")return "¿Qué color quieres que utilice? No encuentro una única elección confirmada para ese proyecto.";
+ const format=wanted?" Entrega exactamente "+wanted+" elementos distintos, uno por línea numerado desde 1 con punto y espacio, sin título ni otras líneas.":"";
+ if(color)messages[0].content+=" El color elegido que figura en la nota de este proyecto es "+color+". Usa expresamente ese color.";
+ messages[0].content+=format;
+ const fits=text=>fitsWords(text,cap)&&fitsList(text,wanted)&&(!color||text.toLowerCase().includes(color));
  if(cap)messages[0].content+=" Límite obligatorio de "+cap+" palabras. Para no excederte, apunta a "+Math.max(1,Math.floor(cap*0.68))+" palabras. Devuelve únicamente el texto, sin títulos, etiquetas ni saludo.";
  const signal=AbortSignal.timeout(10500);
  {
@@ -1231,15 +1243,15 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   }
   if(!reply?.content?.trim())throw Error("Empty response");
   let content=reply.content.trim().slice(0,2400);
-  if(cap&&!fitsWords(content,cap)){
+  if((cap||wanted||color)&&!fits(content)){
    // Only the already sanitized conversation is reused. No recursive call or tools.
-   const rewrite=[...messages,{role:"user",content:"Reformula la respuesta solicitada en un máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras. Conserva el tema. Solo el texto final."}];
+   const rewrite=[...messages,{role:"user",content:"Rehaz la respuesta."+(cap?" Máximo de "+Math.max(1,Math.floor(cap*0.6))+" palabras.":"")+format+(color?" Incluye el color "+color+".":"")+" Conserva el tema. Solo el texto final."}];
    const attempt=await callGroq({method:"POST",signal,headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({model:budget.model,messages:rewrite,temperature:0,reasoning_effort:"low",max_completion_tokens:650})},signal,{remaining:0}).catch(()=>null);
    if(attempt)await recordBrainQuota(attempt,rpc);
    const second=attempt?.ok?await attempt.json().catch(()=>null):null;
    const choice=second?.choices?.[0],short=choice?.message?.content;
    if(second)console.info(JSON.stringify({event:"eli_brain_rewrite",model:budget.model,tokens:second.usage?.total_tokens,complete:choice?.finish_reason==="stop"}));
-   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fitsWords(short,cap))return "No pude ajustar el texto al límite solicitado.";
+   if(choice?.finish_reason!=="stop"||choice?.message?.tool_calls?.length||typeof short!=="string"||short.length>2400||!fits(short))return wanted||color?"No pude verificar todos los requisitos del texto. Puedo volver a intentarlo en partes.":"No pude ajustar el texto al límite solicitado.";
    content=short.trim();
   }
   if(free&&!/markdown|asteriscos|formato de c[oó]digo/i.test(msg)&&!content.includes("\x60"))content=content.replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/<br\s*\/?>/gi,"\n");
@@ -1247,6 +1259,7 @@ async function ownerReasoning(msg,history,rpc,secret,preferences=[],memory=[],is
   if(/(?:seg[uú]n|tras|despu[eé]s de) (?:la informaci[oó]n disponible en )?(?:los |las )?(?:registros|sistemas|datos consultados)|\b(?:consult[eé]|verifiqu[eé]|comprob[eé]|revis[eé]) (?:los |las |el |la )?(?:registros|gitHub|supabase|whatseli|panel|agenda)/i.test(content)){
    return "No pude verificar esa información en las herramientas disponibles.";
   }
+  if((wanted||color||cap)&&!fits(content))return "No pude verificar el formato final solicitado.";
   return businessCase?groundedAmounts(msg,content):content;
  }
 }

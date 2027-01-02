@@ -86,3 +86,35 @@ export function weeklyPlan(message:string,history:Row[]=[],now=Date.now()):Plan|
  if(!match||!growth.test(s)&&!/\bplan\b/.test(s)||!(week.test(s)||/\b(?:esta semana|la semana que viene|proxima semana)\b/.test(s)))return null;
  return planDetails(s,Number(match[1]),/\b(?:aprend\w*|resultados|balance|funciono|experiencia|horarios sugeridos)\b/.test(s));
 }
+
+// Transfer only the explicitly requested attribute. No complete notes or actions.
+export function projectColor(msg:string, memory:{kind?:string;note?:string;archived_at?:unknown;completed_at?:unknown}[]){
+ const q=clean(msg);
+ if(!/\bcolor\b/.test(q)||!/\b(?:elegimos|acordamos|decidimos|guardado|escogimos|definimos)\b/.test(q))return "";
+ const found=new Set<string>();
+ for(const row of memory){
+  if(row.kind!=="note"||row.archived_at||row.completed_at||!row.note||row.note.length>150||secretText(row.note))continue;
+  const m=clean(row.note).match(/^(?:(?:para|en) (?:el )?)?(?:proyecto )?([a-z]{3,30})[:, ]+ *(?:(?:elegimos|escogimos|acordamos|usaremos|usamos|usa) (?:el )?)?color(?: elegido)?(?: es| sera|:)? (azul marino|azul|rojo|blanco|rosa|negro|turquesa|lila|dorado|verde|violeta|marfil|beige)$/);
+  if(m&&q.split(/[^a-z]+/).includes(m[1]))found.add(m[2]);
+ }
+ return found.size===1?[...found][0]:"?";
+}
+export function requestedList(msg:string){
+ const s=numericWords(msg);
+ const hits=[...s.matchAll(/\b([2-8]) (?:ideas|ejemplos|opciones|versiones|anuncios|mensajes|frases|propuestas|textos|publicaciones|borradores)\b/g)];
+ if(hits.length!==1||/\b(?:exactamente una|entre|por cada|cada una|como maximo|hasta|al menos|en un parrafo|tabla|sin numerar|no quiero|sin numeros|sin listas|en una sola linea)\b/.test(s)||/\d+ (?:a|o|y) \d+/.test(s))return 0;
+ return Number(hits[0][1]);
+}
+export function fitsList(text:string,count:number){
+ if(!count)return true;
+ const items=text.trim().split(/\n+/).map(item=>item.trim()).filter(Boolean);
+ const seen=new Set<string>();
+ if(items.length!==count)return false;
+ return items.every((s,i)=>{
+  const m=s.match(/^(\d+)[.)-]\s+(.+)$/);
+  if(!m||Number(m[1])!==i+1)return false;
+  const key=clean(m[2]).replace(/[^a-z0-9]+/g," ").trim();
+  if(!key||seen.has(key))return false;
+  seen.add(key);return true;
+ });
+}
